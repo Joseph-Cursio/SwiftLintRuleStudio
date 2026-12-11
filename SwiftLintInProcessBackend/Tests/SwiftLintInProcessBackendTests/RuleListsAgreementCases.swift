@@ -155,6 +155,26 @@ enum RuleListsAgreementCases {
             settings: ["line_length": "warning: 150"]
         ),
         Case(
+            name: "disabled_rules wins over opt_in_rules and analyzer_rules",
+            yaml: """
+                opt_in_rules:
+                  - empty_count
+                  - force_unwrapping
+                analyzer_rules:
+                  - unused_import
+                  - explicit_self
+                disabled_rules:
+                  - empty_count
+                  - unused_import
+
+                """,
+            rejected: false,
+            expected: .defaultMode(
+                enabled: ["force_unwrapping", "explicit_self", "force_cast"],
+                disabled: ["empty_count", "unused_import"]
+            )
+        ),
+        Case(
             name: "only_rules beside the deprecated enabled_rules alias is rejected",
             yaml: """
                 only_rules:

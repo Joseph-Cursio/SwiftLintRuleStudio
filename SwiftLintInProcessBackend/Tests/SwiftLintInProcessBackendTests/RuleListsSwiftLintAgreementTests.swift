@@ -19,8 +19,9 @@ import Testing
 /// ``SwiftLintConfigurationProbe``.
 ///
 /// Default-mode cases steer clear of resolver divergences that predate #83 and have nothing
-/// to do with `only_rules`: a rule in both `opt_in_rules` and `disabled_rules`, `all`, an
-/// analyzer rule under `opt_in_rules`, and `enabled: false` mappings.
+/// to do with `only_rules`: `all`, an analyzer rule under `opt_in_rules`, and `enabled: false`
+/// mappings. A rule in both `opt_in_rules` and `disabled_rules` was one, until the resolver
+/// learned that `disabled_rules` wins; a case now pins it.
 ///
 /// Core is built with `.defaultIsolation(MainActor.self)`, so the suite runs on the main actor.
 @MainActor

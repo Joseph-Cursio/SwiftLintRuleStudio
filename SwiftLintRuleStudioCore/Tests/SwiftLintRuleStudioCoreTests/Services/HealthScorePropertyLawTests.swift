@@ -168,8 +168,8 @@ struct HealthScorePropertyLawTests {
             // Keep to configs where "on" is unambiguous: no explicit rule
             // entries, opt-ins only for opt-in rules the catalogue knows, and no
             // rule both opted in and disabled. ConfigurationValidator rejects
-            // that last case, and SwiftLint (disabled wins) and this analyzer
-            // (opt-in wins) disagree on it, so the law takes no side.
+            // that last case, so the law takes no side on it (though SwiftLint
+            // and this analyzer now agree that disabled wins).
             var config = Self.config(from: spec)
             config.rules = [:]
             let disabled = Set(config.disabledRules ?? [])
