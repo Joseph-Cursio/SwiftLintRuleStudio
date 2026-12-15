@@ -190,9 +190,9 @@ public class ConfigurationHealthAnalyzer: ConfigurationHealthAnalyzerProtocol {
         "reduce_into",
     ]
 
-    private let deprecatedRules: Set<String> = [
-        // These are examples - in real usage, fetch from SwiftLint CLI
-    ]
+    /// What each deprecated rule takes off the "No Deprecated Rules" score. Flat, so the score
+    /// says how much there is to clean up here, however long the deprecation table grows.
+    private let deprecatedRulePenalty = 25
 
     public func analyze(
         config: YAMLConfigurationEngine.YAMLConfig,
@@ -224,7 +224,7 @@ public class ConfigurationHealthAnalyzer: ConfigurationHealthAnalyzerProtocol {
         let rulesCoverage = calculateRulesCoverage(config: config, knownRules: knownRules)
         let categoryBalance = calculateCategoryBalance(config: config, knownRules: knownRules)
         let optInAdoption = calculateOptInAdoption(config: config)
-        let noDeprecatedRules = calculateNoDeprecatedRules(config: config)
+        let noDeprecatedRules = calculateNoDeprecatedRules(config: config, knownRules: knownRules)
         let pathConfiguration = calculatePathConfiguration(config: config)
 
         return ConfigHealthReport.ScoreBreakdown(
@@ -286,14 +286,26 @@ public class ConfigurationHealthAnalyzer: ConfigurationHealthAnalyzerProtocol {
         return Int(adoption * 100)
     }
 
-    private func calculateNoDeprecatedRules(config: YAMLConfigurationEngine.YAMLConfig) -> Int {
-        let usedDeprecated = config.ruleIds.intersection(deprecatedRules)
+    private func calculateNoDeprecatedRules(
+        config: YAMLConfigurationEngine.YAMLConfig,
+        knownRules: [Rule]
+    ) -> Int {
+        let knownIds = Set(knownRules.map(\.id))
+        // `ruleIdsAsWritten`, as the compatibility check reads them: an old name is what makes a
+        // rule deprecated, so reading it as its current name would hide it.
+        let deprecatedCount = config.ruleIdsAsWritten.count { isDeprecated($0, knownIds: knownIds) }
+        return max(100 - deprecatedCount * deprecatedRulePenalty, 0)
+    }
 
-        if deprecatedRules.isEmpty { return 100 }
-        if usedDeprecated.isEmpty { return 100 }
-
-        let penalty = Double(usedDeprecated.count) / Double(deprecatedRules.count)
-        return Int((1.0 - penalty) * 100)
+    /// Whether SwiftLint has renamed, deprecated or removed `ruleId`.
+    private func isDeprecated(_ ruleId: String, knownIds: Set<String>) -> Bool {
+        if let deprecation = SwiftLintDeprecations.deprecatedRules[ruleId], deprecation.replacement == nil {
+            return true
+        }
+        // A SwiftLint that still has the old name as a rule of its own predates the rename or removal.
+        guard !knownIds.contains(ruleId) else { return false }
+        return SwiftLintDeprecations.deprecatedRules[ruleId] != nil
+            || SwiftLintDeprecations.removedRules[ruleId] != nil
     }
 
     private func calculatePathConfiguration(config: YAMLConfigurationEngine.YAMLConfig) -> Int {
