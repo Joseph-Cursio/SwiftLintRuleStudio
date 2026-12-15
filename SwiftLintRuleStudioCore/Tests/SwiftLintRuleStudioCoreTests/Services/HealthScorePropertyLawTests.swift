@@ -14,8 +14,7 @@
 //      rules coverage is full exactly when at least half the known rules are on
 //      included paths, and excluding a common directory, raise the path score
 //
-//  Not stated: `noDeprecatedRules`. Its `deprecatedRules` set is empty, so the
-//  component is 100 for every configuration and its arithmetic never runs.
+//  Deprecated rules have their own suite, `HealthScoreDeprecatedRulesTests`.
 //
 
 import PropertyBased
