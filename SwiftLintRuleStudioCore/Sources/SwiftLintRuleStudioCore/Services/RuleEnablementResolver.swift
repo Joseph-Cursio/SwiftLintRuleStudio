@@ -20,11 +20,14 @@ public enum RuleEnablementResolver {
     /// 1. A non-empty `only_rules:` is an exclusive allowlist. SwiftLint unions it
     ///    with `analyzer_rules:`, and nothing else matters, not even opt-in status.
     ///    An empty `only_rules:` counts as no list at all.
-    /// 2. Analyzer rules run only when listed under `analyzer_rules:`. SwiftLint
+    /// 2. `disabled_rules:` turns a rule off, whatever its kind. SwiftLint keeps a rule
+    ///    only if `disabled_rules` doesn't name it, and only then asks whether an opt-in
+    ///    or analyzer rule is listed, so an opt-in rule under both `opt_in_rules:` and
+    ///    `disabled_rules:` is off, as `ConfigChangeSummary` also reads it.
+    /// 3. Analyzer rules run only when listed under `analyzer_rules:`. SwiftLint
     ///    also reports them as `opt-in: yes`, so this must be checked *before*
     ///    the opt-in branch or a stray `opt_in_rules:` entry would enable them.
-    /// 3. Opt-in rules are off unless listed under `opt_in_rules:`.
-    /// 4. `disabled_rules:` turns off an otherwise-default rule.
+    /// 4. Opt-in rules are off unless listed under `opt_in_rules:`.
     /// 5. An explicit entry in the rules mapping supplies its own `enabled` flag.
     /// 6. Everything else — a default rule with no configuration — is on.
     ///
@@ -52,6 +55,9 @@ public enum RuleEnablementResolver {
         if normalized.usesOnlyRules {
             return listed(in: normalized.onlyRules) || listed(in: normalized.analyzerRules)
         }
+        if listed(in: normalized.disabledRules) {
+            return false
+        }
         if rule.isAnalyzer {
             if normalized.rules[rule.id]?.enabled == false {
                 return false
@@ -63,9 +69,6 @@ public enum RuleEnablementResolver {
                 return false
             }
             return listed(in: normalized.optInRules)
-        }
-        if listed(in: normalized.disabledRules) {
-            return false
         }
         if let ruleConfig = normalized.rules[rule.id] {
             return ruleConfig.enabled
