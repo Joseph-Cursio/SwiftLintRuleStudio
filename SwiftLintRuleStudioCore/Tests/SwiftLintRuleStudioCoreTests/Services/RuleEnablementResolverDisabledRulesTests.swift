@@ -6,7 +6,6 @@
 //  disabled_rules doesn't name it, before it asks whether an opt-in or analyzer rule is listed.
 //
 
-import Foundation
 @testable import SwiftLintRuleStudioCore
 import Testing
 
