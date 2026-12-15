@@ -1,67 +1,89 @@
-# Freemium model — paid-tier (Team / Enterprise) UI features
+# Free app + RuleStudio Teams — what's free, what the paid product adds
 
-A product proposal for monetizing SwiftLintRuleStudio: **free for individuals,
-paid for teams and organizations.** This document describes, in detail, the
-future UI surfaces reserved for the paid tier — and, just as importantly, what
-stays free.
+**Decided 2026-12-03:** SwiftLint Rule Studio (and its App Store edition, Rule
+Explorer for SwiftLint) is **free, always**: no in-app purchase, no sign-in, no
+feature gate. Paid features ship as a **separate product, RuleStudio Teams**
+([`SwiftLintRuleStudioTeam`](https://github.com/Joseph-Cursio/SwiftLintRuleStudioTeam)).
+The free app never shows an upsell and never depends on a Teams subscription.
+
+This document describes what stays free (§2, §7) and what Teams adds (§3), by
+section letter. Code in the Teams repo cites these letters (§A–§H), so keep
+them stable.
 
 ---
 
-## Implementation status (2026-07-07)
+## Implementation status (2026-12-03)
 
-A macOS **Team-tier client** has been built in a separate repo —
+The Teams client lives in a separate repo,
 [`SwiftLintRuleStudioTeam`](https://github.com/Joseph-Cursio/SwiftLintRuleStudioTeam)
-(Tuist + SwiftUI). It is **sample-data-backed**: every dataset sits behind a
-provider protocol (`FleetDataProviding`, `StandardsDataProviding`,
-`HistoryDataProviding`, …), so the synced backend described in §5 can drop in
-without UI changes. Ten sidebar sections cover the bulk of §A–§E. The four
-provider-seam / testing conventions are documented in that repo's README.
+(Tuist + SwiftUI, proprietary, version 0.1.0, last commit 2026-10-09). It has
+13 sidebar sections covering most of §A–§E, plus parts of §F and §G.
 
-Legend: ✅ built (client) · ◐ partial · ○ UI-buildable, not yet built ·
-⏳ needs the backend service (§5) · — Enterprise tier / not a UI surface.
+**Everything runs on sample data.** Every dataset sits behind a provider
+protocol (`FleetDataProviding`, `StandardsDataProviding`, …), so real data can
+drop in without UI changes. The client does **not** yet link the free app's
+packages (`SwiftLintRuleStudioCore`, `SwiftLintInProcessBackend`), so it can't
+read a repo or run SwiftLint, and it has no network code.
 
-| § | Feature | Status |
-|---|---|:-:|
-| A | Team Standards Library | ✅ |
-| A | Locked rules / required baseline | ✅ |
-| A | Drift detection + Re-align | ✅ |
-| A | Org-layer resolved-config inspector | ○ |
-| B | Fleet dashboard | ✅ |
-| B | Cross-repo config comparison (+ normalize) | ✅ |
-| B | Bulk apply | ✅ |
-| B | Fleet-wide impact simulation | ✅ |
-| B | Nested-config drift audit | ✅ |
-| C | Adoption & trend dashboards | ✅ |
-| C | Compliance reports (Markdown export) | ✅ |
-| C | Hotspot reports | ✅ |
-| D | Config change review (propose → approve, audit trail) | ✅ |
-| D | Rule rationale / annotations | ✅ |
-| D | Shared presets & templates | ○ |
-| E | CI setup (GitHub/GitLab/Bitrise config generation) | ✅ |
-| E | CI *sync* (automated config-sync PR/bot) | ⏳ |
-| E | Chat notifications (Slack/Teams, live "firing now" preview) | ✅ |
-| E | PR annotations | ⏳ |
-| E | Webhooks / API | ⏳ |
-| F | New-repo wizard | ○ |
-| F | Fleet migration assistant | ○ |
-| G | SSO / RBAC / audit log / policy gate / on-prem | — |
-| H | Support / SLA | — |
+Legend: ✅ built (client, sample data) · ◐ partial · ○ UI-buildable, not yet
+built · ⏳ needs the backend service (§5) · — Enterprise tier / not a UI surface.
+
+| § | Feature | Teams section | Status |
+|---|---|---|:-:|
+| A | Team Standards Library | Standards | ✅ |
+| A | Locked rules / required baseline | Standards | ✅ |
+| A | Drift detection + Re-align (with preview) | Fleet | ✅ |
+| A | Org-layer resolved-config inspector | — | ○ |
+| B | Fleet dashboard | Fleet | ✅ |
+| B | Cross-repo config comparison (+ normalize) | Compare | ✅ |
+| B | Bulk apply | Standards | ✅ |
+| B | Fleet-wide impact simulation | Simulate | ✅ |
+| B | Nested-config drift audit | Audit | ✅ |
+| C | Adoption & trend dashboards | Trends | ✅ |
+| C | Compliance reports | Reports | ◐ Markdown export; no PDF or scheduled email |
+| C | Hotspot reports | Hotspots | ✅ |
+| C | Baseline burndown *(added since the first draft)* | Baselines | ✅ |
+| D | Config change review (propose → approve) | Reviews | ✅ |
+| D | Rule rationale / annotations | Standards | ✅ |
+| D | Exemptions from locked rules *(added since the first draft)* | Exemptions | ✅ |
+| D | Shared presets & templates | — | ○ |
+| E | CI setup (GitHub/GitLab/Bitrise config generation) | Standards | ✅ the generated `.swiftlint.yml` is tested to load in SwiftLint |
+| E | CI *sync* (automated config-sync PR/bot) | — | ⏳ |
+| E | Chat notifications (Slack/Teams) | Alerts | ◐ live "firing now" preview; nothing is sent |
+| E | PR annotations | — | ⏳ |
+| E | Webhooks / API | — | ⏳ |
+| F | New-repo wizard | (from Fleet) | ✅ three-step onboarding wizard |
+| F | Fleet migration assistant | — | ○ |
+| G | Audit log | Activity | ✅ read-only, derived from local data; not yet shared between people |
+| G | SSO / RBAC / policy gate / on-prem | — | — |
+| H | Support / SLA | — | — |
 
 **Notes.** Verification per section is three-layered: unit (Swift Testing, logic
 ~95–100%), ViewInspector (pure view bodies in-process), and XCUITest (navigation
 + the re-align / approve / generate-CI flows). The client passes its own strict
-SwiftLint. The **audit trail** on config-change review (who/when on approve/reject)
-is a local seed of §G's audit log. Remaining UI-buildable Team surfaces are the
-four marked ○; everything ⏳ / — genuinely depends on the backend or is the
-Enterprise tier.
+SwiftLint. Remaining UI-buildable surfaces are the three marked ○; everything ⏳ /
+— depends on the backend or is the Enterprise tier.
+
+**Open items for the Teams product:**
+- **Name.** The product is "RuleStudio Teams", but the client's display name is
+  "Rule Studio Team" and its repo `SwiftLintRuleStudioTeam`. Align them before
+  anything public names it.
+- **Bundle ID.** The client uses `name.JosephCursio.SwiftLintRuleStudioTeam`;
+  the free App Store edition uses the LLC's `com.GroovySoftwareLabs.…`. If the
+  LLC sells Teams, change it before the first signed release.
+- **Platform.** The client requires macOS 26.2; the free app supports macOS 14.
+- **Real data.** See §5 for doing this locally before a backend exists.
+- The Teams README still says ten sidebar sections; there are 13.
 
 ---
 
 ## 1. Guiding principle
 
-> The free tier must be a genuinely great tool for one developer on their own
-> projects. The paid tier is **additive value for teams** — capabilities an
+> The free app must be a genuinely great tool for one developer on their own
+> projects. RuleStudio Teams is **additive value for teams** — capabilities an
 > individual literally does not need — not a crippled version of the free one.
+> Keeping Teams a separate app makes this structural: there is nothing in the
+> free app to lock.
 
 Two failure modes to avoid:
 
@@ -73,7 +95,7 @@ Two failure modes to avoid:
 
 The clean dividing line is **cardinality and audience**:
 
-| Dimension | Free (Individual) | Paid (Team / Enterprise) |
+| Dimension | Free app | RuleStudio Teams (Team / Enterprise) |
 |---|---|---|
 | Repos | one at a time | a *fleet* of repos |
 | People | you | a team, with roles |
@@ -86,7 +108,7 @@ paid. Everything a solo dev needs to lint their own code well is free.
 
 ---
 
-## 2. What stays free (the Individual tier)
+## 2. What stays free (the free app)
 
 The full single-developer experience — and it should feel complete, not like a
 demo:
@@ -117,19 +139,20 @@ Free is local and offline. No account required.
 
 ---
 
-## 3. Paid-tier UI features
+## 3. What RuleStudio Teams adds
 
 Grouped by theme. Each entry describes the UI surface and *why it's team value*.
+Build status for each is in the table at the top.
 
 ### A. Shared standards & config governance
 
-The heart of the paid tier: a team defines **one canonical standard** and keeps
+The heart of Teams: a team defines **one canonical standard** and keeps
 every repo aligned to it.
 
 - **Team Standards Library.** A new top-level section listing the org's canonical
   configs ("iOS App Standard," "SwiftUI Package," "Strict"). Each shows an owner,
   description, version history, and a changelog. An individual edits one file; a
-  team needs a *distributed, versioned source of truth*. Free tier: local configs
+  team needs a *distributed, versioned source of truth*. Free app: local configs
   only.
 - **Org-layer resolved-config inspector.** Shows the **resolved** config for a repo
   and *which org layer* contributed each rule/severity (org base → team → repo
@@ -173,12 +196,18 @@ every repo aligned to it.
 
 - **Adoption & trend dashboards.** Charts of rule coverage, health-grade
   trajectory, and violation trends **over time** (requires stored history → a
-  backend). The free tier shows a point-in-time snapshot; paid shows the curve.
+  backend). The free app shows a point-in-time snapshot; Teams shows the curve.
 - **Compliance reports.** "16 of 18 repos meet the baseline" with owners and the
   specific gaps; exportable to PDF and schedulable as a recurring email. This is a
   management/security artifact an individual never produces.
 - **Hotspot reports.** Which repos/files carry the most violations, where to focus
   cleanup effort.
+- **Baseline burndown.** When a repo adopts a locked rule it can't fix overnight,
+  it grandfathers the existing violations into a baseline (SwiftLint's
+  `--baseline`): new violations fail CI, old ones are tracked as debt. The view
+  shows that debt burning down, e.g. "61% through remediation, cleared by
+  mid-August at the current pace." *(Added in the Teams client after the first
+  draft of this doc.)*
 
 ### D. Collaboration & workflow
 
@@ -188,10 +217,16 @@ every repo aligned to it.
   proposal → review → approval.
 - **Rule rationale / annotations.** Attach team-authored notes to a rule
   explaining the org's reason for enabling/disabling it — institutional knowledge
-  that survives turnover. Shared across the team; the free tier has no one to
+  that survives turnover. Shared across the team; the free app has no one to
   share with.
+- **Exemptions (waivers).** The approved way out of a locked rule: a time-limited
+  exemption for one repo and one rule, with a reason, reviewed like a config
+  change. While active it suppresses the compliance gap; when it expires the gap
+  comes back, so relief can't quietly become permanent. Locking without this
+  pushes teams to work around the lock. *(Added in the Teams client after the
+  first draft of this doc.)*
 - **Shared presets & templates.** Publish custom presets to the team library
-  (free tier gets built-in + local-only custom).
+  (the free app has built-in + local-only custom presets).
 
 ### E. CI/CD & integrations
 
@@ -219,6 +254,8 @@ every repo aligned to it.
 - **Role-based access** — admins (own the standard) vs contributors (propose
   changes) vs viewers (dashboards only).
 - **Audit log** — every config change, who/when/why, for SOC2-style compliance.
+  The Teams client already has a local, read-only version (the Activity
+  section); a log shared across people needs the backend.
 - **Policy enforcement gate** — block merges that don't meet the baseline (via the
   CI integration).
 - **On-prem / self-hosted** backend option.
@@ -231,19 +268,22 @@ Priority support, onboarding/training, and an SLA.
 
 ## 4. Suggested packaging
 
-A three-tier ladder is conventional and maps cleanly to the audience split:
+Two products, and three columns. The free app is one product; RuleStudio Teams
+is the other, sold in a Team and an Enterprise plan. A Teams customer still uses
+the free app for single-project work, so Teams doesn't need to repeat it.
 
-| | **Free** (Individual) | **Team** | **Enterprise** |
+| | **Free app** (Studio / Explorer) | **Teams: Team plan** | **Teams: Enterprise plan** |
 |---|:-:|:-:|:-:|
-| Full single-project experience | ✅ | ✅ | ✅ |
-| Within-repo nested-config visibility (Config Tree + resolved inspector) | ✅ | ✅ | ✅ |
-| Team Standards Library + locked rules | — | ✅ | ✅ |
+| Full single-project experience | ✅ | (via the free app) | (via the free app) |
+| Within-repo nested-config visibility (Config Tree + resolved inspector) | ✅ | (via the free app) | (via the free app) |
+| Team Standards Library + locked rules + exemptions | — | ✅ | ✅ |
 | Fleet dashboard + bulk apply + cross-repo | — | ✅ | ✅ |
 | Fleet nested-config drift audit | — | ✅ | ✅ |
-| Trend dashboards + compliance reports | — | ✅ | ✅ |
+| Trend dashboards + compliance reports + baseline burndown | — | ✅ | ✅ |
 | Config review/approval + rule rationale | — | ✅ | ✅ |
 | CI/PR/chat integrations | — | ✅ | ✅ |
-| SSO / RBAC / audit log / policy gate | — | — | ✅ |
+| Local activity log | — | ✅ | ✅ |
+| SSO / RBAC / shared audit log / policy gate | — | — | ✅ |
 | On-prem | — | — | ✅ |
 | Support | community | priority | SLA |
 
@@ -253,40 +293,54 @@ The split on nested configs is deliberate: seeing and editing the nested
 fleet against an org standard* is a team/compliance capability and paid. See
 `nested-config-visibility.md`.
 
-Billing is **per-seat** (or per-repo) for Team; **custom/contract** for
-Enterprise.
+Billing is **per-seat** (or per-repo) for the Team plan; **custom/contract** for
+Enterprise. Billing lives entirely in Teams; the free app has none.
 
 ---
 
 ## 5. Architecture implications (worth flagging early)
 
-Most paid features are inherently **multi-user and stateful** — a shared standard,
-trend history, dashboards, review workflow, integrations — which the current
-**local-only macOS app cannot provide alone**. The paid tier implies:
+Many Teams features are inherently **multi-user and stateful** — a shared
+standard, review workflow, shared audit log, integrations — which a local-only
+app cannot provide alone. Teams implies:
 
 - A **team account + backend service** (the standard library, history, audit log,
-  webhooks live server-side and sync to the app).
-- The **free tier stays fully local and offline** — no account, no network. This
-  keeps the individual experience fast, private, and trust-building, and makes the
-  free/paid boundary also a clean *local vs. synced* boundary.
+  webhooks live server-side and sync to the Teams app).
+- The **free app stays fully local and offline** — no account, no network. Teams
+  being a separate app keeps it that way: no sign-in screen, licensing code or
+  network entitlement ever enters the free app.
 
-This is a significant build, but it can be **incremental**: ship the free local
-app first (it's nearly done), then add the account/backend and light up paid
-surfaces one theme at a time (Standards Library → Fleet → Dashboards →
-Integrations → Enterprise).
+**Local first, before the backend.** Several Teams features don't need a server
+at all if the Teams app links the free app's packages (`SwiftLintRuleStudioCore`,
+`SwiftLintInProcessBackend`) and scans repos already cloned on the user's Mac:
 
-## 6. Gating & licensing (brief)
+| Can run locally | Needs the backend |
+|---|---|
+| Fleet dashboard, cross-repo compare, nested-config audit | Config change review between people |
+| Fleet-wide impact simulation | Shared audit log |
+| Compliance and hotspot reports | Chat notifications, webhooks, PR annotations |
+| Trends and baseline burndown (from local snapshots) | CI sync bot |
+| CI config generation (already real) | SSO / RBAC |
 
-- Free is unauthenticated and local; paid features appear only when signed into a
-  team account with an active subscription.
-- Gate at the **capability** level (a feature requires a team), not by nagging or
-  artificial per-action limits.
-- Graceful downgrade: if a subscription lapses, paid features become read-only /
-  hidden, but the local config the user already saved is never held hostage.
+That would turn the sample-data client into a tool a lead can use on real repos
+with no server, and the backend can follow one theme at a time (Standards
+Library sync → Reviews → Integrations → Enterprise).
 
-## 7. What we should *not* gate
+## 6. Licensing (brief)
 
-To protect the growth engine, keep these free forever:
+- **The free app has no licensing.** No sign-in, no feature flags, no upsell. It
+  never checks for a Teams subscription.
+- **Teams is licensed on its own**, as a separate app, per seat or per repo.
+- **A lapsed Teams subscription never affects the free app.** Teams features become
+  read-only or hidden in Teams. The configs a team saved are plain
+  `.swiftlint.yml` files in their repos, so nothing is held hostage.
+- Don't nag or set artificial per-action limits in Teams either; charge for
+  capabilities a team needs.
+
+## 7. What stays free forever
+
+Not a gating policy any more: the free app has no gates. This list says what
+must stay in the free app and must not move into Teams:
 
 - Linting, rule browsing, and editing **one** config.
 - Single-project impact simulation, health analysis, and the conflict /
@@ -296,10 +350,10 @@ To protect the growth engine, keep these free forever:
   resolved-config inspector, editing any nested `.swiftlint.yml`, and the
   `Effective / This config only` toggle. This is not a premium add-on but
   *baseline correctness*: without it the tool over-reports violations in any
-  folder a nested config relaxes (see `nested-config-visibility.md`). Gating it
+  folder a nested config relaxes (see `nested-config-visibility.md`). Moving it into Teams
   would mean charging to make the tool correct — exactly the kind of move that
   poisons word-of-mouth.
 
 These are the features that earn the word-of-mouth that fills the top of the
-funnel. The paid tier monetizes the moment that single developer becomes "we, the
+funnel. Teams monetizes the moment that single developer becomes "we, the
 team, need everyone aligned" — which is exactly when a budget appears.
