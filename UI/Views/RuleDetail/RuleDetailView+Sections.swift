@@ -85,6 +85,11 @@ extension RuleDetailView {
                 ProgressView()
                     .scaleEffect(0.8)
 
+            case .notAnalyzed:
+                Text("Not analyzed yet")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+
             case .loaded(let violationCount):
                 violationCountRow(violationCount)
 

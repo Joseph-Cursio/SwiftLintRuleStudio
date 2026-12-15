@@ -115,6 +115,12 @@ extension SwiftLintRuleStudioUITests {
                 "Rule detail should render its '\(section)' section"
             )
         }
+
+        // The test's workspace is new, so no analysis has finished: a count of 0 would read as clean.
+        XCTAssertTrue(
+            text(in: window, "Not analyzed yet").waitForExistence(timeout: 5),
+            "Current Violations should say the new workspace isn't analyzed yet"
+        )
     }
 
     // MARK: - Workflow 4: Simulate Rule Impact

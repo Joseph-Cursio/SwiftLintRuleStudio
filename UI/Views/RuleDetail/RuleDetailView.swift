@@ -352,7 +352,8 @@ struct RuleDetailView: View {
         await violationCount.load(
             ruleID: rule.id,
             workspaceID: dependencies.workspaceManager.currentWorkspace?.id,
-            storage: dependencies.violationStorage
+            storage: dependencies.violationStorage,
+            analyzer: dependencies.workspaceAnalyzer
         )
     }
 }
