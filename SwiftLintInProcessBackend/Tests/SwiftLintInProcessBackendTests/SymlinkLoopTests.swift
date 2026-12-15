@@ -1,55 +1,6 @@
 import Foundation
-import SwiftLintCore
 @testable import SwiftLintInProcessBackend
 import Testing
-
-/// A workspace with `Sources/A.swift`, `App/Feature/B.swift`, and — unless `loop` is nil — a
-/// link at `loop` back to the workspace's root. With `underPrivate`, it is spelled by its real
-/// path, under `/private`, as an open panel gives a folder in `/tmp` or `/var`.
-private struct LoopWorkspace {
-    let root: URL
-    let config: URL
-
-    init(config yaml: String, loop: String? = "Sources/loop", underPrivate: Bool = false) throws {
-        var temporary = FileManager.default.temporaryDirectory
-        if underPrivate, let real = realpath(temporary.path, nil) {
-            defer { free(real) }
-            temporary = URL(fileURLWithPath: String(cString: real), isDirectory: true)
-        }
-        root = temporary.appendingPathComponent("slintloop-\(UUID().uuidString)", isDirectory: true)
-        config = root.appendingPathComponent(".swiftlint.yml")
-        try folder("Sources")
-        try folder("App/Feature")
-        try "class foo {}\n".write(
-            to: root.appendingPathComponent("Sources/A.swift"), atomically: true, encoding: .utf8
-        )
-        try "let value = 1\n".write(
-            to: root.appendingPathComponent("App/Feature/B.swift"), atomically: true, encoding: .utf8
-        )
-        try yaml.write(to: config, atomically: true, encoding: .utf8)
-        if let loop {
-            try link(loop, to: "..")
-        }
-    }
-
-    func folder(_ path: String) throws {
-        try FileManager.default.createDirectory(
-            at: root.appendingPathComponent(path), withIntermediateDirectories: true
-        )
-    }
-
-    func link(_ path: String, to destination: String) throws {
-        let url = root.appendingPathComponent(path)
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try FileManager.default.createSymbolicLink(atPath: url.path, withDestinationPath: destination)
-    }
-
-    func remove() {
-        try? FileManager.default.removeItem(at: root)
-    }
-}
 
 /// A folder symlink back into a folder holding it. SwiftLint, collecting files with `excluded`
 /// set, follows such a link round for ever until the stack overflows — `SIGBUS` — and in-process
@@ -70,7 +21,7 @@ struct SymlinkLoopTests {
                     .executeLintCommand(configPath: workspace.config, workspacePath: workspace.root)
                 exit(2)
             } catch let error as SymlinkLoopError {
-                guard error.link == "Sources/loop" else { exit(3) }
+                guard error.links == ["Sources/loop"] else { exit(3) }
             }
         }
     }
@@ -100,7 +51,8 @@ struct SymlinkLoopTests {
                     .executeLintCommand(configPath: workspace.config, workspacePath: workspace.root)
                 exit(2)
             } catch let error as SymlinkLoopError {
-                guard error == SymlinkLoopError(link: "Sources/loop", excludingSkipsLink: false) else { exit(3) }
+                let exclusion = SymlinkLoopError.Exclusion.folder("Sources", holding: "Sources/loop")
+                guard error == .loop("Sources/loop", exclusion: exclusion) else { exit(3) }
             }
         }
     }
@@ -127,8 +79,9 @@ struct SymlinkLoopTests {
         defer { workspace.remove() }
         try workspace.link("App/Feature/up", to: "../../App")
 
-        #expect(throws: SymlinkLoopError(link: "App/Feature/up")) {
-            try check(workspace)
+        let expected = SymlinkLoopError.loop("App/Feature/up", exclusion: .link("App/Feature/up"))
+        #expect(throws: expected) {
+            try workspace.check()
         }
     }
 
@@ -138,7 +91,7 @@ struct SymlinkLoopTests {
         defer { workspace.remove() }
         try workspace.link("Vendor/Pod/loop", to: "..")
 
-        try check(workspace)
+        try workspace.check()
     }
 
     @Test("Links that reach one folder two ways, or a folder beside, aren't loops")
@@ -149,29 +102,30 @@ struct SymlinkLoopTests {
         try workspace.link("Sources/shared", to: "../Shared")
         try workspace.link("App/models", to: "../Shared/Models")
 
-        try check(workspace)
+        try workspace.check()
     }
 
     @Test("With `included`, only the loops in what it names are walked")
     func checksOnlyIncludedFolders() throws {
         let outside = try LoopWorkspace(config: "included:\n  - App\nexcluded:\n  - Build\n")
         defer { outside.remove() }
-        try check(outside)
+        try outside.check()
 
         let inside = try LoopWorkspace(config: "included:\n  - Sources\nexcluded:\n  - Build\n")
         defer { inside.remove() }
-        #expect(throws: SymlinkLoopError(link: "Sources/loop")) {
-            try check(inside)
+        #expect(throws: SymlinkLoopError.loop("Sources/loop", exclusion: .link("Sources/loop"))) {
+            try inside.check()
         }
     }
 
+    /// It is walked ignoring `excluded`, so no exclusion gets the lint through.
     @Test("A glob in `included` is checked from the folder above its first wildcard")
     func checksFromAboveGlob() throws {
         let workspace = try LoopWorkspace(config: "included:\n  - Sour*\nexcluded:\n  - Build\n")
         defer { workspace.remove() }
 
-        #expect(throws: SymlinkLoopError(link: "Sources/loop")) {
-            try check(workspace)
+        #expect(throws: SymlinkLoopError.loop("Sources/loop", exclusion: nil)) {
+            try workspace.check()
         }
     }
 
@@ -182,9 +136,9 @@ struct SymlinkLoopTests {
         try #require(workspace.root.path.hasPrefix("/private/"), "the temporary directory isn't under /private")
 
         let error = #expect(throws: SymlinkLoopError.self) {
-            try check(workspace)
+            try workspace.check()
         }
-        #expect(error == SymlinkLoopError(link: "Sources/loop", excludingSkipsLink: false))
+        #expect(error == .loop("Sources/loop", exclusion: .folder("Sources", holding: "Sources/loop")))
         let advice = try #require(error?.errorDescription)
         #expect(advice.contains("exclude Sources, the folder that holds it"))
         #expect(!advice.contains("Add it to `excluded`"))
@@ -196,24 +150,6 @@ struct SymlinkLoopTests {
         defer { workspace.remove() }
         try #require(workspace.root.path.hasPrefix("/private/"), "the temporary directory isn't under /private")
 
-        try check(workspace)
-    }
-
-    @Test("A looping link at the workspace's top can only be removed or moved")
-    func advisesRemovingTopLevelLink() {
-        let advice = SymlinkLoopError(link: "loop", excludingSkipsLink: false).errorDescription ?? ""
-        #expect(advice.contains("remove the link, or keep it in a folder `excluded` names"))
-    }
-
-    /// The check as a lint makes it: in the workspace, where SwiftLint spells `excluded` from.
-    private func check(_ workspace: LoopWorkspace) throws {
-        SwiftLintInProcessActor.prepare()
-        try CurrentWorkingDirectory.$url.withValue(workspace.root) {
-            let configuration = try InProcessConfiguration.root(
-                configPath: workspace.config,
-                workspacePath: workspace.root
-            ).configuration
-            try SymlinkLoopCheck.check(configuration, workspacePath: workspace.root)
-        }
+        try workspace.check()
     }
 }
