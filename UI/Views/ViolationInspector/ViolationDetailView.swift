@@ -41,10 +41,6 @@ struct ViolationDetailView: View {
 
                 Divider()
 
-                ViolationDetailCodeSnippetView()
-
-                Divider()
-
                 ViolationDetailActionsView(
                     violation: violation,
                     showSuppressDialog: $showSuppressDialog,

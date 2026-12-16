@@ -204,21 +204,6 @@ struct ViolationDetailViewTests {
         #expect(hasMessage == true, "ViolationDetailView should display violation message")
     }
 
-    // MARK: - Code Snippet Section Tests
-
-    @Test("ViolationDetailView shows code snippet section")
-    func testShowsCodeSnippetSection() async throws {
-        let violation = await makeTestViolation()
-        // Workaround: Use ViewResult to bypass Sendable check
-        let result = await Task { @MainActor in createViolationDetailView(violation: violation) }.value
-
-        let hasCodeContext = try await MainActor.run {
-            _ = try result.view.inspect().find(text: "Code Context")
-            return true
-        }
-        #expect(hasCodeContext == true, "ViolationDetailView should show code snippet section")
-    }
-
     // MARK: - Actions Section Tests
 
     @Test("ViolationDetailView shows suppress button when not suppressed")
