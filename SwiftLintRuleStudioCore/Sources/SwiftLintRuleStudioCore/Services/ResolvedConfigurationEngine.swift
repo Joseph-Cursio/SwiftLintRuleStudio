@@ -303,6 +303,9 @@ public struct ResolvedConfigurationEngine {
     /// Rule configuration (severity/params): a deeper layer overrides a shallower
     /// one; the overridden value is kept for "was …" diffs.
     ///
+    /// Settings count however they're written: as a block, a number, a severity on
+    /// its own (`force_cast: error`) or a list of levels (`line_length: [120, 200]`).
+    ///
     /// SwiftLint applies a configuration keyed by an alias to the rule itself, so
     /// a child's `identifier_name:` overrides its parent's `variable_name:`. It
     /// refuses a file that configures one rule under both names; here the entry
@@ -312,9 +315,7 @@ public struct ResolvedConfigurationEngine {
         layer: ConfigLayer,
         into accumulator: inout Accumulator
     ) {
-        for (ruleIdentifier, ruleConfiguration) in config.rules {
-            let rule = SwiftLintDeprecations.currentName(of: ruleIdentifier)
-            if rule != ruleIdentifier, config.rules[rule] != nil { continue }
+        for (rule, ruleConfiguration) in config.ruleSettings {
             let prior = accumulator.ruleConfigurations[rule]
             accumulator.ruleConfigurations[rule] = ResolvedRuleConfiguration(
                 identifier: rule,

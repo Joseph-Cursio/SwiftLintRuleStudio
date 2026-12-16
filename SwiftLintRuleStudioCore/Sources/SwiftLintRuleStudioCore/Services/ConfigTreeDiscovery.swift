@@ -330,7 +330,7 @@ public struct ConfigTreeDiscovery {
             disabledRuleCount: config.disabledRules?.count ?? 0,
             optInRuleCount: config.optInRules?.count ?? 0,
             analyzerRuleCount: config.analyzerRules?.count ?? 0,
-            configuredRuleCount: config.rules.count,
+            configuredRuleCount: config.ruleSettings.count,
             onlyRules: config.usesOnlyRules ? config.onlyRules : nil,
             setsExcluded: !(config.excluded?.isEmpty ?? true),
             setsIncluded: !(config.included?.isEmpty ?? true),
