@@ -8,87 +8,6 @@
 import Foundation
 import Yams
 
-/// One top-level key and the lines that belong to it.
-private struct LayoutSection {
-    let key: String
-    /// Column-0 comment lines directly above the key line.
-    var leading: [String]
-    var keyLine: String
-    /// The value's lines below the key line.
-    var core: [String]
-    /// Blank lines and column-0 comments after the value, up to the next section.
-    var tail: [String]
-
-    var lines: [String] { leading + [keyLine] + core + tail }
-}
-
-/// A file as the lines before its first section, then its sections.
-private struct LayoutDocument {
-    var prefix: [String]
-    var sections: [LayoutSection]
-
-    /// The lines, ending with a newline whether or not the file did, as `serialize(_:)`'s do.
-    var text: String {
-        (prefix + sections.flatMap(\.lines)).joined(separator: "\n") + "\n"
-    }
-
-    /// Nil for anything but a block mapping of unique keys: flow style, several documents, or
-    /// CRLF line endings. Anchors and aliases need no check here: a section that uses another's
-    /// anchor doesn't parse on its own, so it's regenerated rather than kept.
-    init?(_ text: String) {
-        guard !text.isEmpty, !text.contains("\r") else { return nil }
-        var lines = text.components(separatedBy: "\n")
-        if lines.last?.isEmpty == true { lines.removeLast() }
-        guard let keyLines = Self.keyLines(in: lines) else { return nil }
-
-        // A section starts at the comments directly above its key line.
-        let starts = keyLines.enumerated().map { position, keyLine in
-            var start = keyLine.index
-            let floor = position == 0 ? 0 : keyLines[position - 1].index + 1
-            while start > floor, lines[start - 1].hasPrefix("#") {
-                start -= 1
-            }
-            return start
-        }
-
-        prefix = Array(lines[0 ..< starts[0]])
-        sections = keyLines.enumerated().map { position, keyLine in
-            let end = position + 1 < starts.count ? starts[position + 1] : lines.count
-            var core = Array(lines[(keyLine.index + 1) ..< end])
-            var tail: [String] = []
-            while let last = core.last, LayoutPreservingEdit.isBlank(last) || last.hasPrefix("#") {
-                tail.insert(core.removeLast(), at: 0)
-            }
-            return LayoutSection(
-                key: keyLine.key,
-                leading: Array(lines[starts[position] ..< keyLine.index]),
-                keyLine: lines[keyLine.index],
-                core: core,
-                tail: tail
-            )
-        }
-    }
-
-    /// The top-level `key:` lines, or nil if a column-0 line is anything else or a key repeats.
-    private static func keyLines(in lines: [String]) -> [(index: Int, key: String)]? {
-        var keyLines: [(index: Int, key: String)] = []
-        for (index, line) in lines.enumerated() {
-            guard let first = line.first, first != " ", first != "#" else { continue }
-            if line.hasPrefix("---") || line.hasPrefix("...") || first == "\t" { return nil }
-            if first == "-" {
-                // An indentless list item belongs to the key above; one before any key
-                // makes the whole document a list.
-                guard !keyLines.isEmpty else { return nil }
-                continue
-            }
-            guard let key = LayoutPreservingEdit.topLevelKey(in: line) else { return nil }
-            keyLines.append((index, key))
-        }
-        guard !keyLines.isEmpty, Set(keyLines.map(\.key)).count == keyLines.count else { return nil }
-        return keyLines
-    }
-}
-
 /// The line-level editing behind `serialize(_:preservingLayoutOf:)`.
 enum LayoutPreservingEdit {
     // MARK: - Editing
@@ -104,8 +23,20 @@ enum LayoutPreservingEdit {
         // with one; new sections follow it.
         let separatesSections = document.sections.dropLast().contains { $0.tail.contains(where: isBlank) }
 
-        var sections = document.sections.compactMap { section in
-            targetSections[section.key].map { edit(section, toMatch: $0) }
+        let dropped = document.sections.filter { targetSections[$0.key] == nil }
+        var sections: [LayoutSection] = []
+        for section in document.sections {
+            if let wanted = targetSections[section.key] {
+                var kept = edit(section, toMatch: wanted)
+                kept.leading += section.commentsMoved(from: dropped, in: wanted)
+                sections.append(kept)
+            } else if let last = sections.indices.last {
+                let endsWithBlankLine = sections[last].tail.last.map(isBlank) ?? false
+                sections[last].tail += section.standaloneComments(afterBlankLine: endsWithBlankLine)
+            } else {
+                let endsWithBlankLine = document.prefix.last.map(isBlank) ?? true
+                document.prefix += section.standaloneComments(afterBlankLine: endsWithBlankLine)
+            }
         }
         for section in target.sections where !existingKeys.contains(section.key) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
