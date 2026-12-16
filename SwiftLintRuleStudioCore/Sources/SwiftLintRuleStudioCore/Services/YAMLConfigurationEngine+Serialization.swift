@@ -179,7 +179,7 @@ extension YAMLConfigurationEngine {
         // disabled by absence from `opt_in_rules` / `analyzer_rules`, and this layer
         // cannot tell which kind a rule is — `YAMLConfig` carries no rule metadata.
         // The callers that know the kind own that decision, through
-        // YAMLConfig.disableRules(_:kind:).
+        // YAMLConfig.turnOffRules(_:kind:).
         for (ruleId, ruleConfig) in config.rules where ruleConfig.enabled {
             if let node = try ruleNode(ruleId: ruleId, ruleConfig: ruleConfig, config: config) {
                 result[ruleId] = node

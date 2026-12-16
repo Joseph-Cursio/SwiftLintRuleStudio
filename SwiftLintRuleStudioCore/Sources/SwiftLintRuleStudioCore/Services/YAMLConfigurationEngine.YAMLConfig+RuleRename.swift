@@ -98,7 +98,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     /// The severity a `rule: error` shorthand sets, read as SwiftLint reads it.
-    private static func severity(in node: Node?) -> Severity? {
+    internal static func severity(in node: Node?) -> Severity? {
         node?.string.flatMap { Severity(rawValue: $0.lowercased()) }
     }
 

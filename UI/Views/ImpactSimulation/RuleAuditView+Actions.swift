@@ -67,15 +67,11 @@ extension RuleAuditView {
         analyzerRuleIds: Set<String> = []
     ) {
         for ruleId in ruleIds {
-            var ruleConfig = config.rules[ruleId] ?? RuleConfiguration(enabled: true)
-            ruleConfig.enabled = true
-            config.rules[ruleId] = ruleConfig
-
             // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
             // This used to add an opt-in rule to opt_in_rules *and* only_rules, so "Enable
             // all safe rules" duplicated every safe opt-in rule into the combination
             // SwiftLint rejects (issue #83).
-            config.enableRule(
+            config.turnOnRule(
                 ruleId,
                 kind: RuleListKind(
                     isOptIn: optInRuleIds.contains(ruleId),

@@ -20,7 +20,7 @@ extension RuleDetailViewModel {
     }
 
     func applyEnabledRule(to config: inout YAMLConfigurationEngine.YAMLConfig) {
-        var ruleConfig = config.rules[rule.id] ?? RuleConfiguration(enabled: true)
+        var ruleConfig = config.settings(of: rule.id) ?? RuleConfiguration(enabled: true)
         ruleConfig.enabled = true
         if let sev = severity {
             ruleConfig.severity = sev
@@ -33,19 +33,16 @@ extension RuleDetailViewModel {
             // has reset everything back to defaults.
             ruleConfig.parameters = nil
         }
-        config.rules[rule.id] = ruleConfig
+        config.setSettings(ruleConfig, of: rule.id)
         // The rule lists go through the shared routing, which knows only_rules: this
         // used to add an opt-in rule to opt_in_rules *and* only_rules, the combination
         // SwiftLint rejects (issue #83) — on every save, a parameter-only edit included.
-        config.enableRule(rule.id, kind: RuleListKind(rule))
+        config.turnOnRule(rule.id, kind: RuleListKind(rule))
     }
 
     func applyDisabledRule(to config: inout YAMLConfigurationEngine.YAMLConfig) throws {
         // Opt-in and analyzer rules are disabled by absence from their lists, a
         // default rule by disabled_rules — or, under only_rules, by leaving it.
-        try config.disableRule(rule.id, kind: RuleListKind(rule))
-        var ruleConfig = config.rules[rule.id] ?? RuleConfiguration(enabled: false)
-        ruleConfig.enabled = false
-        config.rules[rule.id] = ruleConfig
+        try config.turnOffRules([rule.id]) { _ in RuleListKind(rule) }
     }
 }

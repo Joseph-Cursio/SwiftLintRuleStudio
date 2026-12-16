@@ -270,13 +270,10 @@ class RuleBrowserViewModel {
         guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
 
         for ruleId in selectedRuleIds.sorted() {
-            var ruleConfig = config.rules[ruleId] ?? RuleConfiguration(enabled: true)
-            ruleConfig.enabled = true
-            config.rules[ruleId] = ruleConfig
             // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
             // This used to ignore only_rules: an opt-in rule went into opt_in_rules beside
             // it, which SwiftLint rejects (issue #83), and a default rule went nowhere.
-            config.enableRule(ruleId, kind: ruleListKind(of: ruleId))
+            config.turnOnRule(ruleId, kind: ruleListKind(of: ruleId))
         }
 
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
@@ -290,15 +287,10 @@ class RuleBrowserViewModel {
         // would empty the list, which SwiftLint reads as "run the default rules". Rule by
         // rule, that would trip partway through and leave the earlier ones half-done.
         do {
-            try config.disableRules(ruleIds, kind: ruleListKind(of:))
+            try config.turnOffRules(ruleIds, kind: ruleListKind(of:))
         } catch {
             bulkOperationError = error.localizedDescription
             return
-        }
-        for ruleId in ruleIds {
-            var ruleConfig = config.rules[ruleId] ?? RuleConfiguration(enabled: false)
-            ruleConfig.enabled = false
-            config.rules[ruleId] = ruleConfig
         }
 
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
@@ -329,9 +321,9 @@ class RuleBrowserViewModel {
         guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
 
         for ruleId in selectedRuleIds {
-            var ruleConfig = config.rules[ruleId] ?? RuleConfiguration(enabled: true)
-            ruleConfig.severity = severity
-            config.rules[ruleId] = ruleConfig
+            var settings = config.settings(of: ruleId) ?? RuleConfiguration(enabled: true)
+            settings.severity = severity
+            config.setSettings(settings, of: ruleId)
         }
 
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
