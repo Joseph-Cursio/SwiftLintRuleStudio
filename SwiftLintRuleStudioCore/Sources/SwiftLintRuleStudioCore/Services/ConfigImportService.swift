@@ -81,7 +81,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         }
 
         // Basic validation (only if no errors already added)
-        if validationErrors.isEmpty, parsedConfig.ruleIds.isEmpty {
+        if validationErrors.isEmpty, parsedConfig.ruleIds.isEmpty, parsedConfig.rulesWithSettings.isEmpty {
             validationErrors.append("Configuration appears empty - no rules defined.")
         }
         if parsedConfig.hasOnlyRulesConflict {
@@ -137,9 +137,9 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         }
     }
 
-    /// Merge `imported` onto `existing`: imported rule configs override conflicts,
-    /// every list field unions, and the scalar `reporter` is overridden when the
-    /// import provides one.
+    /// Merge `imported` onto `existing`: imported rule configs override conflicts, matching a
+    /// rule's deprecated name with its current one, every list field unions, and the scalar
+    /// `reporter` is overridden when the import provides one.
     ///
     /// The rule lists combine the way SwiftLint combines a parent config with a child
     /// config, the import playing the child, so two files SwiftLint accepts merge into one it
@@ -159,9 +159,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         imported: YAMLConfigurationEngine.YAMLConfig
     ) -> YAMLConfigurationEngine.YAMLConfig {
         var merged = existing
-        for (ruleId, ruleConfig) in imported.rules {
-            merged.rules[ruleId] = ruleConfig
-        }
+        merged.takeSettings(from: imported)
         merged.excluded = unioned(merged.excluded, imported.excluded)
         merged.analyzerRules = unioned(merged.analyzerRules, imported.analyzerRules)
         merged.included = unioned(merged.included, imported.included)

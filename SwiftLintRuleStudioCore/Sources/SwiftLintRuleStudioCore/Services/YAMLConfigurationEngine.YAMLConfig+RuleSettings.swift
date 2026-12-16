@@ -58,6 +58,24 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
     }
 
+    /// The rules the file has settings for that the engine can read, by their current names.
+    internal var rulesWithSettings: Set<String> {
+        let bareSeverities = unmodeledRuleKeys.filter { Self.severity(in: passthroughNodes[$0]) != nil }
+        return Set(bareSeverities.union(rules.keys).map(SwiftLintDeprecations.currentName(of:)))
+    }
+
+    /// Replaces the settings of every rule `other` configures with the ones it has, under the
+    /// name this file already has them under. A bare severity arrives as one.
+    internal mutating func takeSettings(from other: Self) {
+        for ruleId in other.rulesWithSettings {
+            guard let settings = other.settings(of: ruleId), settings != self.settings(of: ruleId) else { continue }
+            let name = settingsName(of: ruleId)
+            let otherName = other.settingsName(of: ruleId)
+            rules[name] = other.rules[otherName]
+            passthroughNodes[name] = other.rules[otherName] == nil ? other.passthroughNodes[otherName] : nil
+        }
+    }
+
     /// The name to read and write `ruleId`'s settings under: the one the file has, or else
     /// `ruleId`. A file with several is rejected already, and the current name goes first.
     private func settingsName(of ruleId: String) -> String {
