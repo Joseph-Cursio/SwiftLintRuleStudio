@@ -67,13 +67,14 @@ struct MigrationAssistantViewModelPreviewTests {
         return Outcome(preview: preview, offered: offered, saved: try String(contentsOf: configPath, encoding: .utf8))
     }
 
-    /// `rule: error` is a severity shorthand the engine keeps as a passthrough node. Its rename
-    /// changed no key of `rules`, so the preview said "No changes needed" and hid Apply.
-    @Test("A severity-shorthand rename previews as a change and applies")
+    /// `rule: error` is a severity shorthand the engine keeps as a passthrough node. SwiftLint
+    /// reads the alias as `redundant_self`, so the rename is no change to what it checks, as for
+    /// a rename inside a rule list, but it's still offered.
+    @Test("A severity-shorthand rename is offered and applies")
     func shorthandRename() async throws {
         let yaml = "redundant_self_in_closure: error\nline_length:\n  warning: 150\n"
         let outcome = try await migrate(yaml, from: "0.62.0", to: "0.63.0")
-        #expect(outcome.preview.hasChanges)
+        #expect(outcome.preview.hasChanges == false)
         #expect(outcome.offered)
         #expect(outcome.saved.contains("redundant_self: error"))
         #expect(outcome.saved.contains("redundant_self_in_closure") == false)

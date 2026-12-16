@@ -513,7 +513,7 @@ The comparison is by what SwiftLint does with each config, counting `opt_in_rule
 
 Each side is named after the folder its file is in. When both folders have the same name, the sides are told apart by file name, or else by the folders above them.
 
-A rule's old name counts as the rule (`variable_name` is `identifier_name`), but a rule that another rule replaced and that still runs, such as `multiple_closures_with_trailing_closure`, is compared as a rule of its own. A rule's levels written as a list, `type_body_length: [300, 400]`, are the same as the block `warning: 300, error: 400`.
+A rule's old name counts as the rule (`variable_name` is `identifier_name`), but a rule that another rule replaced and that still runs, such as `multiple_closures_with_trailing_closure`, is compared as a rule of its own. A rule's levels written as a list, `type_body_length: [300, 400]`, are the same as the block `warning: 300, error: 400`, and a severity on its own, `force_cast: error`, is the same as the block `severity: error`.
 
 Branch Diff uses the same comparison between the current config and another git branch or tag.
 

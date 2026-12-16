@@ -105,6 +105,36 @@ struct ConfigChangeSummaryTests {
         #expect(changes.turnedOn.isEmpty && changes.turnedOff.isEmpty)
     }
 
+    @Test("A severity on its own is compared as the setting it is", arguments: [
+        ("force_cast: warning\n", "force_cast: error\n", ["severity: warning → error"]),
+        ("force_cast: error\n", "force_cast:\n  severity: warning\n", ["severity: error → warning"]),
+        ("force_cast:\n  severity: warning\n", "force_cast: Error\n", ["severity: warning → error"]),
+        ("force_cast: error\n", "force_cast:\n  severity: error\n", []),
+        ("reporter: json\n", "reporter: json\nforce_cast: warning\n", ["severity: default → warning"]),
+        ("reporter: json\nforce_cast: warning\n", "reporter: json\n", ["severity: warning → default"]),
+    ])
+    func bareSeverity(before: String, after: String, details: [String]) throws {
+        let changes = try summary(before, after)
+
+        #expect(changes.settingsChanged.flatMap(\.details) == details)
+        #expect(changes.otherChanges.isEmpty)
+    }
+
+    @Test("A rule turned off with its bare severity is only turned off")
+    func bareSeverityOfRuleTurnedOff() throws {
+        let changes = try summary("force_cast: error\n", "disabled_rules:\n  - force_cast\n")
+
+        #expect(changes == ConfigChangeSummary(turnedOff: ["force_cast"]))
+    }
+
+    /// `cache_path` is SwiftLint's own option, whatever its value looks like.
+    @Test("An option that holds the word error isn't a rule's severity")
+    func optionHoldingSeverityWord() throws {
+        let changes = try summary("cache_path: warning\n", "cache_path: error\n")
+
+        #expect(changes == ConfigChangeSummary(otherChanges: ["cache_path: warning → error"]))
+    }
+
     @Test("Path changes say what's newly excluded or included, and what no longer is")
     func paths() throws {
         let changes = try summary(
@@ -195,6 +225,7 @@ struct ConfigChangeSummaryTests {
         ("disabled_rules:\n  - variable_name\n", "disabled_rules:\n  - identifier_name\n"),
         ("variable_name:\n  min_length: 2\n", "identifier_name:\n  min_length: 2\n"),
         ("enabled_rules:\n  - empty_count\n", "opt_in_rules:\n  - empty_count\n"),
+        ("redundant_self_in_closure: error\n", "redundant_self: error\n"),
     ])
     func deprecatedNames(before: String, after: String) throws {
         #expect(try summary(before, after).isEmpty)
