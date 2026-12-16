@@ -42,6 +42,7 @@ struct SandboxConfigurationTests {
         #expect(!Self.explorerCapabilities.contains(.openInXcode))
         #expect(!Self.explorerCapabilities.contains(.sourceKitRules))
         #expect(!Self.explorerCapabilities.contains(.suppressViolations))
+        #expect(!Self.explorerCapabilities.contains(.saveToTypedPath))
     }
 
     @Test("SourceKit rules are reported unavailable rather than silently passing")

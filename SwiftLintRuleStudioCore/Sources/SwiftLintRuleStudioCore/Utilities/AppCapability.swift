@@ -33,4 +33,9 @@ public enum AppCapability: String, Sendable, Hashable, CaseIterable {
     /// doesn't prevent it. It's left out of the sandboxed edition because the name suggests more
     /// than it does: the source isn't changed, so SwiftLint reports the violation everywhere else.
     case suppressViolations
+
+    /// Save a file at a path the app fills in or the user types. Absent under the App Sandbox,
+    /// which refuses to write outside the app's container unless the user picked the file in a
+    /// save window. When absent, the UI opens that window instead of showing a path.
+    case saveToTypedPath
 }

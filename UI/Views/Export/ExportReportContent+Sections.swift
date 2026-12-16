@@ -96,13 +96,18 @@ extension ExportReportContent {
                     .accessibilityIdentifier("ExportReportOutputPath")
 
                 Button("Browse...") {
-                    browseForOutputPath()
+                    chooseDestination { url in
+                        if let url {
+                            model.outputPath = url.path
+                        }
+                    }
                 }
             }
         }
     }
 
-    func browseForOutputPath() {
+    /// Asks where to save the report, and hands over the choice, or `nil` if the user cancels.
+    private func chooseDestination(_ onChoice: @escaping @MainActor (URL?) -> Void) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = contentTypesForFormat(model.selectedFormat)
         panel.nameFieldStringValue = defaultFileName()
@@ -113,9 +118,7 @@ extension ExportReportContent {
         }
 
         panel.begin { response in
-            if response == .OK, let url = panel.url {
-                model.outputPath = url.path
-            }
+            onChoice(response == .OK ? panel.url : nil)
         }
     }
 
@@ -157,20 +160,25 @@ extension ExportReportContent {
                     .font(.caption)
             }
 
-            Button("Export") {
+            Button(savesToTypedPath ? "Export" : "Export...") {
                 performExport()
             }
             .buttonStyle(.borderedProminent)
-            .disabled(model.outputPath.isEmpty || model.violations.isEmpty || model.isExporting)
+            .disabled(!canExport)
             .accessibilityIdentifier("ExportReportButton")
         }
+    }
+
+    private var canExport: Bool {
+        let hasDestination = !savesToTypedPath || !model.outputPath.isEmpty
+        return hasDestination && !model.violations.isEmpty && !model.isExporting
     }
 
     func loadViolations() {
         guard let workspace = dependencies.workspaceManager.currentWorkspace else { return }
 
         // Set default output path
-        if model.outputPath.isEmpty {
+        if savesToTypedPath, model.outputPath.isEmpty {
             if let desktop = FileManager.default.urls(
                 for: .desktopDirectory, in: .userDomainMask
             ).first {
@@ -192,12 +200,26 @@ extension ExportReportContent {
     }
 
     func performExport() {
-        guard !model.outputPath.isEmpty, !model.violations.isEmpty else { return }
+        guard canExport else { return }
 
+        // Set before the save window opens, so that Export can't open a second one.
         model.isExporting = true
         model.exportComplete = false
 
-        let url = URL(fileURLWithPath: model.outputPath)
+        if savesToTypedPath {
+            export(to: URL(fileURLWithPath: model.outputPath))
+        } else {
+            chooseDestination { url in
+                if let url {
+                    export(to: url)
+                } else {
+                    model.isExporting = false
+                }
+            }
+        }
+    }
+
+    private func export(to url: URL) {
         let workspace = dependencies.workspaceManager.currentWorkspace
 
         Task {
