@@ -63,6 +63,35 @@ Feature: What a save changes in the file, and what it leaves as it was
         # Nothing below this line
         """
 
+    # yamllint asks for this line by default. It means nothing to SwiftLint.
+    Scenario: A file that starts with ---
+      Given the .swiftlint.yml:
+        """yaml
+        # Agreed with the team
+        ---
+        # Not our code
+        excluded:
+          # Made by a script
+          - Generated # every week
+
+        reporter: json
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Agreed with the team
+        ---
+        # Not our code
+        excluded:
+          # Made by a script
+          - Generated # every week
+
+        reporter: json
+
+        force_cast:
+          severity: error
+        """
+
   Rule: In a rule's settings, only the lines that change are written again
 
     Scenario: A setting changes, one is added, and one goes back to its default
@@ -342,29 +371,4 @@ Feature: What a save changes in the file, and what it leaves as it was
         force_cast:
           severity: error
         swiftlint_version: "0.65"
-        """
-
-    # Should the app edit such a file in place? The line is common, since yamllint asks for it by default, and it means
-    # nothing to SwiftLint. Only the comments right above a section are left.
-    @undecided
-    Scenario: A whole file that starts with ---
-      Given the .swiftlint.yml:
-        """yaml
-        ---
-        # Not our code
-        excluded:
-          # Made by a script
-          - Generated # every week
-
-        reporter: json
-        """
-      When the user sets the severity of force_cast to error
-      Then the .swiftlint.yml is now:
-        """yaml
-        # Not our code
-        excluded:
-          - Generated
-        reporter: json
-        force_cast:
-          severity: error
         """

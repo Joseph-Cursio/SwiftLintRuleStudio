@@ -34,8 +34,7 @@ enum LayoutPreservingEdit {
                 let endsWithBlankLine = sections[last].tail.last.map(isBlank) ?? false
                 sections[last].tail += section.standaloneComments(afterBlankLine: endsWithBlankLine)
             } else {
-                let endsWithBlankLine = document.prefix.last.map(isBlank) ?? true
-                document.prefix += section.standaloneComments(afterBlankLine: endsWithBlankLine)
+                document.prefix += section.standaloneComments(afterBlankLine: document.prefixEndsWithBreak)
             }
         }
         for section in target.sections where !existingKeys.contains(section.key) {

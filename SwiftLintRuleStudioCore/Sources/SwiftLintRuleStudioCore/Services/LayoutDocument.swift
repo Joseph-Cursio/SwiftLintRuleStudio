@@ -44,7 +44,8 @@ struct LayoutSection {
     }
 }
 
-/// A file as the lines before its first section, then its sections.
+/// A file as the lines before its first section, then its sections. A `---` that starts the file
+/// is one of the lines before, with any comments above it.
 struct LayoutDocument {
     var prefix: [String]
     var sections: [LayoutSection]
@@ -54,6 +55,11 @@ struct LayoutDocument {
         (prefix + sections.flatMap(\.lines)).joined(separator: "\n") + "\n"
     }
 
+    /// Whether a line added after the prefix would start the file, or follow a blank line or `---`.
+    var prefixEndsWithBreak: Bool {
+        prefix.last.map { LayoutPreservingEdit.isBlank($0) || Self.isStartMarker($0) } ?? true
+    }
+
     /// Nil for anything but a block mapping of unique keys: flow style, several documents, or
     /// CRLF line endings. Anchors and aliases need no check here: a section that uses another's
     /// anchor doesn't parse on its own, so it's regenerated rather than kept.
@@ -61,7 +67,7 @@ struct LayoutDocument {
         guard !text.isEmpty, !text.contains("\r") else { return nil }
         var lines = text.components(separatedBy: "\n")
         if lines.last?.isEmpty == true { lines.removeLast() }
-        guard let keyLines = Self.keyLines(in: lines) else { return nil }
+        guard let keyLines = Self.keyLines(in: lines, from: Self.bodyStart(in: lines)) else { return nil }
 
         // A section starts at the comments directly above its key line.
         let starts = keyLines.enumerated().map { position, keyLine in
@@ -91,10 +97,23 @@ struct LayoutDocument {
         }
     }
 
-    /// The top-level `key:` lines, or nil if a column-0 line is anything else or a key repeats.
-    private static func keyLines(in lines: [String]) -> [(index: Int, key: String)]? {
+    /// The index after a `---` with only blank lines and comments above it, or 0 without one.
+    private static func bodyStart(in lines: [String]) -> Int {
+        let first = lines.firstIndex { !LayoutPreservingEdit.isBlank($0) && !$0.hasPrefix("#") }
+        guard let first, isStartMarker(lines[first]) else { return 0 }
+        return first + 1
+    }
+
+    /// Whether `line` is YAML's document start marker, with or without a comment after it.
+    private static func isStartMarker(_ line: String) -> Bool {
+        line.range(of: #"^---(\s|$)"#, options: .regularExpression) != nil
+    }
+
+    /// The top-level `key:` lines from `start` on, or nil if a column-0 line there is anything
+    /// else or a key repeats.
+    private static func keyLines(in lines: [String], from start: Int) -> [(index: Int, key: String)]? {
         var keyLines: [(index: Int, key: String)] = []
-        for (index, line) in lines.enumerated() {
+        for (index, line) in lines.enumerated().dropFirst(start) {
             guard let first = line.first, first != " ", first != "#" else { continue }
             if line.hasPrefix("---") || line.hasPrefix("...") || first == "\t" { return nil }
             if first == "-" {
