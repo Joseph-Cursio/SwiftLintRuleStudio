@@ -1,0 +1,73 @@
+//
+//  YAMLConfigurationEngine.YAMLConfig+Options.swift
+//  SwiftLintRuleStudio
+//
+
+import Yams
+
+/// What a file sets besides its rules and paths, as a merge reads it. The engine keeps these
+/// keys as passthrough nodes: it writes them back as they were, and models none of them.
+extension YAMLConfigurationEngine.YAMLConfig {
+
+    // MARK: - Custom rules
+
+    private static let customRulesKey = "custom_rules"
+
+    /// The names of the file's own rules, in its order.
+    var customRuleIds: [String] {
+        passthroughNodes[Self.customRulesKey]?.mapping?.keys.compactMap(\.string) ?? []
+    }
+
+    /// Adds the rules `other` defines to this file's own. One with the same name replaces it
+    /// whole, as SwiftLint does with a child config's.
+    ///
+    /// Beneath an `only_rules`, a custom rule runs only if the list has its name or
+    /// `custom_rules`, so the names join the opt-in rules, which then join the list
+    /// (``normalizedRuleLists()``). An `other` with an `only_rules` has said already which run.
+    mutating func takeCustomRules(from other: Self) {
+        guard let imported = other.passthroughNodes[Self.customRulesKey]?.mapping, !imported.isEmpty else { return }
+        if var own = passthroughNodes[Self.customRulesKey]?.mapping {
+            for (name, rule) in imported { own[name] = rule }
+            passthroughNodes[Self.customRulesKey] = .mapping(own)
+        } else {
+            passthroughNodes[Self.customRulesKey] = .mapping(imported)
+        }
+        let listed = (onlyRules ?? []) + (other.disabledRules ?? [])
+        if usesOnlyRules, !other.usesOnlyRules, !listed.contains(Self.customRulesKey) {
+            optInRules = (optInRules ?? []) + other.customRuleIds
+        }
+    }
+
+    // MARK: - Options
+
+    /// Options of `other` a merge leaves out, sorted: those that name a file. The file isn't
+    /// imported along with the option, and a baseline lists another project's violations. A
+    /// config on the web is the exception, since SwiftLint fetches it wherever it's named from.
+    func optionsLeftOut(of other: Self) -> [String] {
+        ["baseline", "child_config", "parent_config", "write_baseline"].filter { key in
+            guard let node = other.passthroughNodes[key], node != passthroughNodes[key] else { return false }
+            let names = node.string ?? ""
+            let isRemoteConfig = key.hasSuffix("_config")
+                && (names.hasPrefix("https://") || names.hasPrefix("http://"))
+            return !isRemoteConfig
+        }
+    }
+
+    /// Replaces each of SwiftLint's options that `other` sets, such as `warning_threshold`,
+    /// apart from ``optionsLeftOut(of:)``.
+    ///
+    /// SwiftLint crashes on a file that is both `strict` and `lenient`, so turning one on turns
+    /// the other off.
+    mutating func takeOptions(from other: Self) {
+        // `enabled_rules` is here only beside an `opt_in_rules`, where SwiftLint ignores it.
+        let notTaken = Set(optionsLeftOut(of: other) + [Self.customRulesKey, "enabled_rules"])
+        for (option, opposite) in [("strict", "lenient"), ("lenient", "strict")]
+        where other.passthroughNodes[option]?.bool == true && passthroughNodes[opposite]?.bool == true {
+            passthroughNodes[opposite] = nil
+        }
+        for (key, node) in other.passthroughNodes
+        where YAMLConfigurationEngine.reservedTopLevelKeys.contains(key) && !notTaken.contains(key) {
+            passthroughNodes[key] = node
+        }
+    }
+}

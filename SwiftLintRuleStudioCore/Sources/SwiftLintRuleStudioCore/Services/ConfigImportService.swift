@@ -138,8 +138,10 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     }
 
     /// Merge `imported` onto `existing`: imported rule configs override conflicts, matching a
-    /// rule's deprecated name with its current one, every list field unions, and the scalar
-    /// `reporter` is overridden when the import provides one.
+    /// rule's deprecated name with its current one, every list field unions, custom rules join
+    /// the file's own, and `reporter` and SwiftLint's other options are overridden when the
+    /// import provides them. Options that name a file stay behind
+    /// (``YAMLConfigurationEngine/YAMLConfig/optionsLeftOut(of:)``).
     ///
     /// The rule lists combine the way SwiftLint combines a parent config with a child
     /// config, the import playing the child, so two files SwiftLint accepts merge into one it
@@ -176,6 +178,8 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
             merged.optInRules = unioned(merged.optInRules, imported.optInRules)
             merged.onlyRules = unioned(merged.onlyRules, imported.onlyRules)
         }
+        merged.takeCustomRules(from: imported)
+        merged.takeOptions(from: imported)
         return merged.normalizedRuleLists()
     }
 

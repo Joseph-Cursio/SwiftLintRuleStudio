@@ -418,11 +418,116 @@ Feature: Importing a .swiftlint.yml from a URL
         """
       And the app finds nothing to repair
 
-  Rule: Merge leaves some of the import out, and doesn't say so
+  Rule: Merge adds the import's custom rules to the file's own
 
-    # Should Merge bring these in, or the preview say what it leaves out? Replace keeps them all.
-    @undecided
-    Scenario Outline: The preview finds nothing wrong, and the result has no <setting>
+    Scenario: A custom rule that both files have is replaced whole
+      Given the .swiftlint.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'print\('
+            severity: error
+          no_sleep:
+            regex: 'sleep\('
+        reporter: json
+        """
+      And a config to import:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'NSLog\('
+          no_exit:
+            regex: 'exit\('
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'NSLog\('
+          no_sleep:
+            regex: 'sleep\('
+          no_exit:
+            regex: 'exit\('
+        reporter: json
+        """
+
+    # SwiftLint runs a custom rule beside only_rules only if the list has the rule's name, or custom_rules.
+    Scenario Outline: They run in a file with only_rules too, whether or not it has <listed>
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - <listed>
+        """
+      And a config to import:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - <listed><added>
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+
+      Examples:
+        | listed       | added          |
+        | force_cast   | \n  - no_print |
+        | custom_rules |                |
+
+  Rule: Merge takes SwiftLint's other options from the import, apart from those that name a file
+
+    Scenario: The import's options win, and the file keeps those the import doesn't set
+      Given the .swiftlint.yml:
+        """yaml
+        warning_threshold: 50 # for now
+        cache_path: .cache
+        """
+      And a config to import:
+        """yaml
+        warning_threshold: 10
+        allow_zero_lintable_files: true
+        parent_config: https://example.com/base.yml
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        warning_threshold: 10
+        cache_path: .cache
+        allow_zero_lintable_files: true
+        parent_config: https://example.com/base.yml
+        """
+
+    # SwiftLint crashes on a file that has both set to true.
+    Scenario Outline: An import that is <imported> ends the file's <own>
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        <own>: true
+        """
+      And a config to import:
+        """yaml
+        <imported>: true
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        <imported>: true
+        """
+
+      Examples:
+        | own     | imported |
+        | lenient | strict   |
+        | strict  | lenient  |
+
+    # The file that such an option names isn't imported with it.
+    Scenario Outline: An option that names a file stays behind, such as <option>
       Given the .swiftlint.yml:
         """yaml
         disabled_rules:
@@ -431,9 +536,8 @@ Feature: Importing a .swiftlint.yml from a URL
       And a config to import:
         """yaml
         force_try: error
-        <setting>
+        <option>
         """
-      Then the import preview calls it valid
       When the user imports it with Merge
       Then the .swiftlint.yml is now:
         """yaml
@@ -442,17 +546,12 @@ Feature: Importing a .swiftlint.yml from a URL
         force_try: error
         """
 
-      Examples: The import's own rules
-        | setting                                    |
-        | custom_rules: {no_print: {regex: "print"}} |
-
-      Examples: Other options of SwiftLint's
-        | setting                         |
-        | warning_threshold: 10           |
-        | strict: true                    |
-        | baseline: baseline.json         |
-        | parent_config: base.yml         |
-        | allow_zero_lintable_files: true |
+      Examples:
+        | option                            |
+        | parent_config: base.yml           |
+        | child_config: strict.yml          |
+        | baseline: baseline.json           |
+        | write_baseline: out/baseline.json |
 
   Rule: The app refuses when SwiftLint ignores either file
 
