@@ -230,7 +230,7 @@ If your organization maintains a shared SwiftLint config in a company repository
 
 Replace is the right choice when you want the imported config to be your entire config. A backup of your current config is created before the replacement. Use this when you're adopting a standard company config on a project that currently has its own divergent setup.
 
-Merge is more nuanced. It unions your existing config with the imported one: `disabled_rules`, `opt_in_rules`, and `excluded` paths are combined rather than replaced. Where there are conflicts at the rule level — you have a rule enabled, the imported config has it disabled — the imported config wins. Use this when you want to adopt some standards from a shared config without discarding your project-specific customizations entirely.
+Merge is more nuanced. It unions your existing config with the imported one: `disabled_rules`, `opt_in_rules`, and `excluded` paths are combined rather than replaced. Where there are conflicts at the rule level — you have a rule enabled, the imported config has it disabled — the imported config wins. Custom rules and options such as `strict` come along too. The preview tells you about anything that stays behind, such as a `baseline` that names a file you don't have. Use this when you want to adopt some standards from a shared config without discarding your project-specific customizations entirely.
 
 ### Git Branch Diff
 

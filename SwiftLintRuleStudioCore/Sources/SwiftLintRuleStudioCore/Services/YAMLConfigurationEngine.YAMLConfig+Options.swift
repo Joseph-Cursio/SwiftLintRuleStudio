@@ -18,6 +18,11 @@ extension YAMLConfigurationEngine.YAMLConfig {
         passthroughNodes[Self.customRulesKey]?.mapping?.keys.compactMap(\.string) ?? []
     }
 
+    /// Whether the file has no rule in it at all: none listed, configured in any form, or its own.
+    var namesNoRules: Bool {
+        ruleIdsAsWritten.isEmpty && customRuleIds.isEmpty
+    }
+
     /// Adds the rules `other` defines to this file's own. One with the same name replaces it
     /// whole, as SwiftLint does with a child config's.
     ///
