@@ -328,10 +328,8 @@ Feature: Which .swiftlint.yml files apply in a folder
         | root   | -1 disabled     |
         | Tests  | no rule changes |
 
-  Rule: The Config Map leaves some things out
+  Rule: A setting counts however the file writes it
 
-    # It shows only force_try, since it doesn't read a severity on its own, and counts it nowhere. SwiftLint applies it.
-    @wip
     Scenario: A severity on its own is a setting like any other
       Given the file .swiftlint.yml:
         """yaml
@@ -343,10 +341,35 @@ Feature: Which .swiftlint.yml files apply in a folder
         """yaml
         force_cast: warning
         """
-      Then the Config Map shows these settings for Tests:
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | 2 configured |
+        | Tests  | 1 configured |
+      And the Config Map shows these settings for Tests:
         | rule       | state   | detail         | set by |
         | force_cast | warning | overrides root | Tests  |
         | force_try  | error   |                | root   |
+
+    Scenario: So is a list of levels
+      Given the file .swiftlint.yml:
+        """yaml
+        line_length: 120
+        type_body_length: [300, 400]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        line_length: [150, 200]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | 2 configured |
+        | Tests  | 1 configured |
+      And the Config Map shows these settings for Tests:
+        | rule             | state      | detail         | set by |
+        | line_length      | configured | overrides root | Tests  |
+        | type_body_length | configured |                | root   |
+
+  Rule: The Config Map leaves some things out
 
     # Should the folder say so? SwiftLint stops with an error as soon as it needs this file, and lints nothing. For the
     # project's own file the app shows a warning above every section.
