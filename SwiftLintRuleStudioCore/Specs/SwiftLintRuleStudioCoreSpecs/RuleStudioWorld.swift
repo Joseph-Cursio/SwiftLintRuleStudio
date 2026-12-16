@@ -10,7 +10,7 @@ final class RuleStudioWorld {
     /// The .swiftlint.yml as the app reads it: what `Given the .swiftlint.yml:` wrote, until the app saves over it.
     private(set) var config: YAMLConfigurationEngine.YAMLConfig?
     /// The file as it was before the last change to it, for the change summary.
-    private var previous: YAMLConfigurationEngine.YAMLConfig?
+    private(set) var previous: YAMLConfigurationEngine.YAMLConfig?
     /// The rules the app knows, from `Given SwiftLint has these rules:`.
     private var knownRules: [SwiftLintRuleStudioCore.Rule] = []
     /// The projects Compare Configs is given, left one first.

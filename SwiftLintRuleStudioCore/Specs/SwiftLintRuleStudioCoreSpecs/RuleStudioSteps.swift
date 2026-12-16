@@ -32,6 +32,19 @@ enum RuleStudioSteps {
         try registry.define("the user turns off these rules together:") { @MainActor world, context in
             try world.turnOff(makeRules(listedIn: context.dataTable()))
         }
+        try defineChecks(in: &registry)
+        try defineComparisons(in: &registry)
+        try defineMigrations(in: &registry)
+        try defineImporting(in: &registry)
+        try defineSaving(in: &registry)
+        try defineConfigMap(in: &registry)
+        try defineHistory(in: &registry)
+        try defineHealth(in: &registry)
+        return registry
+    }
+
+    /// What the app says about the file's rule lists, and what is in the file.
+    private static func defineChecks(in registry: inout StepRegistry<RuleStudioWorld>) throws {
         try registry.define("these rules run or not:") { @MainActor world, context in
             try checkRuns(under: world.requireConfig(), against: context.dataTable())
         }
@@ -59,13 +72,6 @@ enum RuleStudioSteps {
                 what: "The .swiftlint.yml"
             )
         }
-        try defineComparisons(in: &registry)
-        try defineMigrations(in: &registry)
-        try defineImporting(in: &registry)
-        try defineSaving(in: &registry)
-        try defineConfigMap(in: &registry)
-        try defineHistory(in: &registry)
-        return registry
     }
 
     /// What the app's warning about the rule lists says, to follow "The app".
@@ -152,24 +158,37 @@ enum RuleStudioSteps {
     }
 
     /// The rules of a table with the columns rule and kind.
+    /// The rules a table lists. Only the health score needs to know their categories, so a table may leave them out.
     static func makeRules(listedIn table: DataTable) throws -> [SwiftLintRuleStudioCore.Rule] {
-        try expect(table.header == ["rule", "kind"], "The table has to have two columns, rule and kind.")
+        let hasCategories = table.header == ["rule", "kind", "category"]
+        try expect(
+            hasCategories || table.header == ["rule", "kind"],
+            "The table has to have the columns rule and kind, and may have a third, category."
+        )
         let rows = table.rows.dropFirst()
         try expect(!rows.isEmpty, "The table lists no rules.")
-        return try rows.map { try makeRule(named: $0[0], kind: $0[1]) }
+        return try rows.map { try makeRule(named: $0[0], kind: $0[1], category: hasCategories ? $0[2] : "lint") }
     }
 
     /// A rule as the app's catalog has it. An analyzer rule is opt-in too, as `swiftlint rules` reports every one.
     /// The type is qualified because Gherkin has a `Rule` of its own, a feature file's `Rule:`.
-    private static func makeRule(named name: String, kind: String) throws -> SwiftLintRuleStudioCore.Rule {
+    private static func makeRule(
+        named name: String,
+        kind: String,
+        category: String = "lint"
+    ) throws -> SwiftLintRuleStudioCore.Rule {
         guard let listKind = kinds[kind] else {
             throw StepFailure("\"\(kind)\" is no kind of rule. A rule is standard, opt-in or analyzer.")
+        }
+        guard let ruleCategory = RuleCategory(rawValue: category) else {
+            let categories = RuleCategory.allCases.map(\.rawValue).joined(separator: ", ")
+            throw StepFailure("\"\(category)\" is no category. SwiftLint has these: \(categories).")
         }
         return SwiftLintRuleStudioCore.Rule(
             id: name,
             name: name,
             description: "",
-            category: .lint,
+            category: ruleCategory,
             isOptIn: listKind != .standard,
             isAnalyzer: listKind == .analyzer
         )

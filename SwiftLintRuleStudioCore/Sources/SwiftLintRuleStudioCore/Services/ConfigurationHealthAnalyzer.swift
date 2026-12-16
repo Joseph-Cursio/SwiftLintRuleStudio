@@ -194,6 +194,10 @@ public class ConfigurationHealthAnalyzer: ConfigurationHealthAnalyzerProtocol {
     /// says how much there is to clean up here, however long the deprecation table grows.
     private let deprecatedRulePenalty = 25
 
+    public init() {
+        // Declared only to make the initializer public.
+    }
+
     public func analyze(
         config: YAMLConfigurationEngine.YAMLConfig,
         knownRules: [Rule]

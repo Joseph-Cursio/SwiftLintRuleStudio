@@ -13,7 +13,7 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | Phrase | Means | Step definition |
 |---|---|---|
 | `Given the .swiftlint.yml:` and a `"""yaml` doc string | The one config the app reads, as written. A file the app can't read fails the step. | `YAMLConfigurationEngine.parse(_:)` of the doc string. |
-| `Given SwiftLint has these rules:` and a table with the columns `rule` and `kind` | Every rule the app knows, with its kind. The app reads them from the SwiftLint installed here. The steps that compare need them, and fail without. | A `Rule` for each row, given to the comparison as `knownRules`. |
+| `Given SwiftLint has these rules:` and a table with the columns `rule` and `kind`, and `category` if the scenario is about the health score | Every rule the app knows, with its kind, and its category, such as `idiomatic`. The app reads them from the SwiftLint installed here. The steps that compare or score need them, and fail without. | A `Rule` for each row, given to the comparison as `knownRules`. |
 | `Given the .swiftlint.yml of {word}:` and a `"""yaml` doc string | A project's file, for Compare Configs. The word is the project's name. The first project is on the left, the second on the right. | The doc string, written to a file of its own when a step compares the two. |
 | `Given the project has no .swiftlint.yml` | The project the app has open has no file yet. A scenario that has given it one fails the step. | Nothing is written. |
 | `Given the file {word}:` and a `"""yaml` doc string | A file of the project, for the Config Map. The word is its path from the project's folder, such as `Tests/.swiftlint.yml`, or `../Shared/base.yml` for one outside it. It may be one the app can't read. | The doc string, written to that path. The other steps read the project's own file only after `Given the .swiftlint.yml:`. |
@@ -79,6 +79,11 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then Version History lists {int} backups` | How many there are. | The same, counted. |
 | `Then Version History has a backup of these files or not:` and a table with the columns `file` and `listed` | Whether one of the backups has this text: `yes` or `no`. Only the texts listed are checked, for when the backups are too many to write out. | The same, searched. |
 | `Then the project folder has {int} backups` | How many Version History says are in the project folder. | `legacyBackupCount(for:)`. |
+| `Then health scores are graded:` and a table with the columns `from`, `to`, `grade` and `name` | The grade of every score from 100 down to 0, one row for each range. | `HealthGrade.from(score:)` for each. |
+| `Then the health score changes:` and a table with the columns `part` and `change` | What the last change to the file did to the Health Score, then to each of its five parts, in the Dashboard's order: `up` or `down`. A part that stayed as it was isn't listed, and one that moved has to be. It needs the rules, with their categories. | `ConfigurationHealthAnalyzer.analyze(config:knownRules:)` for the file before and after. |
+| `Then the health score doesn't change` | The same, with nothing that moved. | The same. |
+| `Then the app recommends:` and a table with the columns `priority` and `title` | Every recommendation under the score, in order. Their descriptions aren't covered. It needs the rules too. | The report's `recommendations`. |
+| `Then the app recommends nothing` | The same, with none. | The same. |
 
 The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts and the Config Map's notes too. If one changes on screen, change it there and in the features too.
 

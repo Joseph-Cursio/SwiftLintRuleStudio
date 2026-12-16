@@ -47,7 +47,7 @@ extension RuleStudioStepsTests {
 
                 """,
             failingStep: "the user turns off these rules together:",
-            message: "The table has to have two columns, rule and kind."
+            message: "The table has to have the columns rule and kind"
         ),
         FailingCase(
             testDescription: "no rules turned off together",
