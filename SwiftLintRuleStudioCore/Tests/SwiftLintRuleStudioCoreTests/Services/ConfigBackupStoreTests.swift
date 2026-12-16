@@ -204,6 +204,34 @@ struct ConfigBackupStoreTests {
         #expect(kept == ["v2\n", "v3\n", "v1\n"])
     }
 
+    @Test("the oldest backup stays when a newer one repeats it, and so does the newest repeat")
+    func retentionKeepsARepeatedOldest() throws {
+        let fixture = try makeFixture(retention: 4)
+        for (second, content) in ["v1", "v2", "v1", "v3", "v1"].enumerated() {
+            try "\(content)\n".write(to: fixture.config, atomically: true, encoding: .utf8)
+            try fixture.store.backUp(fixture.config, at: at(1_700_000_000 + second))
+        }
+
+        fixture.store.applyRetention(to: fixture.config)
+
+        let kept = fixture.store.storedBackups(for: fixture.config).map(\.timestamp)
+        #expect(kept == [at(1_700_000_004), at(1_700_000_003), at(1_700_000_001), at(1_700_000_000)])
+    }
+
+    @Test("the oldest backup outlasts every save made after it was restored")
+    func restoredOldestIsNeverLost() throws {
+        let fixture = try makeFixture(retention: 3)
+        for (second, content) in ["v1", "v2", "v3", "v1", "v4", "v5", "v6"].enumerated() {
+            try "\(content)\n".write(to: fixture.config, atomically: true, encoding: .utf8)
+            try fixture.store.backUp(fixture.config, at: at(1_700_000_000 + second))
+            fixture.store.applyRetention(to: fixture.config)
+        }
+
+        let stored = fixture.store.storedBackups(for: fixture.config)
+        #expect(stored.last?.timestamp == at(1_700_000_000))
+        #expect(try stored.map { try text($0.path) } == ["v6\n", "v5\n", "v1\n"])
+    }
+
     @Test("a retention below two still keeps the newest backup")
     func retentionFloor() {
         #expect(ConfigBackupStore(root: URL(fileURLWithPath: "/store"), retention: 1).retention == 2)

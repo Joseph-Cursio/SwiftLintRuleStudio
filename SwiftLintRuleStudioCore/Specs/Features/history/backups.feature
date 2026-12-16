@@ -127,6 +127,23 @@ Feature: When the app backs up the .swiftlint.yml, which backups it keeps, and w
         | line_length: 148 | yes    |
         | line_length: 149 | yes    |
 
+    # A repeat of the oldest is no reason to remove it.
+    Scenario: The oldest stays after it has been restored
+      Given the .swiftlint.yml:
+        """yaml
+        line_length: 100
+        """
+      When each minute the user saves line_length, from 101 to 160
+      And the user restores the backup from 09:01:00
+      And each minute the user saves line_length, from 201 to 260
+      Then Version History lists 50 backups
+      And Version History has a backup of these files or not:
+        | file             | listed |
+        | line_length: 100 | yes    |
+        | line_length: 210 | no     |
+        | line_length: 211 | yes    |
+        | line_length: 259 | yes    |
+
     Scenario: The user can keep fewer, and then the oldest goes too
       Given the .swiftlint.yml:
         """yaml
@@ -194,25 +211,6 @@ Feature: When the app backs up the .swiftlint.yml, which backups it keeps, and w
         | setting | value |
         | warning | 120   |
       Then Version History lists 50 backups
-
-    # Of two backups with the same text the app removes the older. Once the first file is restored and changed again,
-    # its older backup goes, the next version is the oldest, and 49 saves later the first file is gone. Should the
-    # backup that stays be the older one, when it is the oldest of all?
-    @undecided
-    Scenario: Once restored, the oldest backup can be lost
-      Given the .swiftlint.yml:
-        """yaml
-        line_length: 100
-        """
-      When each minute the user saves line_length, from 101 to 160
-      And the user restores the backup from 09:01:00
-      And each minute the user saves line_length, from 201 to 260
-      Then Version History lists 50 backups
-      And Version History has a backup of these files or not:
-        | file             | listed |
-        | line_length: 100 | no     |
-        | line_length: 111 | yes    |
-        | line_length: 259 | yes    |
 
   Rule: Backups in the project folder stay there until the user moves them
 
