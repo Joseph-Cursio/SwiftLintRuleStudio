@@ -63,6 +63,7 @@ struct HTMLReportGeneratorEscapingTests {
             options: HTMLReportOptions(
                 violations: [],
                 workspaceName: "Test",
+                workspaceFolder: nil,
                 generatedAt: ReportFixture.instant,
                 includeSummary: false,
                 includeDetailedList: false,
@@ -88,6 +89,7 @@ struct HTMLReportGeneratorEscapingTests {
             options: HTMLReportOptions(
                 violations: [],
                 workspaceName: "Test",
+                workspaceFolder: nil,
                 generatedAt: ReportFixture.instant,
                 includeSummary: false,
                 includeDetailedList: false,
@@ -148,6 +150,7 @@ struct HTMLReportGeneratorTests {
         return HTMLReportOptions(
             violations: violations,
             workspaceName: workspaceName,
+            workspaceFolder: nil,
             generatedAt: ReportFixture.instant,
             includeSummary: includeSummary,
             includeDetailedList: includeDetailedList,
@@ -323,6 +326,7 @@ struct HTMLReportGeneratorTests {
         let options = HTMLReportOptions(
             violations: violations,
             workspaceName: "TestProject",
+            workspaceFolder: nil,
             generatedAt: ReportFixture.instant,
             includeSummary: false,
             includeDetailedList: false,
