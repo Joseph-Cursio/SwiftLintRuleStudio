@@ -121,7 +121,8 @@ class RuleDetailViewModel {
         // no entry falls back to its default. An entry with no explicit severity
         // deliberately yields nil rather than the default, so saving does not
         // emit a severity the user never set.
-        if let ruleConfig = config.rules[rule.id] {
+        let ruleConfig = config.settings(of: rule.id)
+        if let ruleConfig {
             self.severity = ruleConfig.severity
         } else {
             self.severity = rule.defaultSeverity
@@ -132,8 +133,7 @@ class RuleDetailViewModel {
         // time via RuleParameterValues. Pre-filling defaults here would cause
         // generateDiff/applyEnabledRule to emit the full default block on save,
         // polluting the workspace YAML with redundant entries.
-        if let ruleConfig = config.rules[rule.id],
-           let params = ruleConfig.parameters {
+        if let params = ruleConfig?.parameters {
             self.parameterValues = params
         } else {
             self.parameterValues = [:]
