@@ -308,6 +308,26 @@ Feature: Importing a .swiftlint.yml from a URL
         """
       And the app finds nothing to repair
 
+    Scenario: A rule the file disables is on when the import's only_rules has it
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - force_cast
+        """
+      And a config to import:
+        """yaml
+        only_rules:
+          - force_cast
+          - todo
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - todo
+        """
+
     Scenario: The only_rules of both files are joined
       Given the .swiftlint.yml:
         """yaml
