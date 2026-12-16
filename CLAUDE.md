@@ -137,6 +137,7 @@ Services use protocols for testability:
 
 - **Framework:** Swift Testing (migrated from XCTest); UI tests use XCTest
 - **Test Location:** `SwiftLintRuleStudioCore/Tests/`, `SwiftLintInProcessBackend/Tests/`, `SwiftLintRuleStudioTests/`, and `SwiftLintRuleStudioUITests/`
+- **Specs:** `SwiftLintRuleStudioCore/Specs/` holds Gherkin scenarios of what the app does with a `.swiftlint.yml`, run by `swift test --package-path SwiftLintRuleStudioCore` with the unit tests. When behaviour a feature describes changes, change the feature with it; a new step phrase goes in `Specs/STEPS.md` too
 - **Coverage:** 1,400+ tests, organized by Core/ and UI/
 - **Isolation:** Tests use isolated UserDefaults, file system, and workspace instances. `ConfigBackupStore.standard` resolves to a temporary folder in any test run; a test that asserts on backups injects its own store (`ConfigBackupStore(root:)`)
 
