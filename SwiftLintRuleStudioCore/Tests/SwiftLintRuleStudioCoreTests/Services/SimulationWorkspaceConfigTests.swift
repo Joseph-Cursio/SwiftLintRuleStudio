@@ -107,12 +107,15 @@ struct SimulationWorkspaceConfigTests {
         #expect(try loadConfig(at: shadow.root.appendingPathComponent(".swiftlint.yml")).disabledRules == nil)
     }
 
-    @Test("a nested config with nothing but comments is mirrored, so lookups stop there as in SwiftLint")
-    func commentOnlyNestedConfigIsMirrored() throws {
+    @Test(
+        "a nested config with nothing in it is mirrored, so lookups stop there as in SwiftLint",
+        arguments: ["# nothing yet\n", "---\n"]
+    )
+    func emptyNestedConfigIsMirrored(content: String) throws {
         let layout = try makeLayout(config: "disabled_rules:\n  - todo\n")
         defer { layout.remove() }
         try write("line_length: 60\n", to: layout.workspace.appendingPathComponent("Sources/.swiftlint.yml"))
-        try write("# nothing yet\n", to: layout.workspace.appendingPathComponent("Sources/Sub/.swiftlint.yml"))
+        try write(content, to: layout.workspace.appendingPathComponent("Sources/Sub/.swiftlint.yml"))
         try write("let b = 1\n", to: layout.workspace.appendingPathComponent("Sources/Sub/B.swift"))
 
         let shadow = try makeShadow(layout)

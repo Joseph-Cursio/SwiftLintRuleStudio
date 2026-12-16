@@ -224,6 +224,43 @@ struct ConfigTreeDiscoveryTests {
         #expect(only.parentID == nil)
     }
 
+    // MARK: - Files with nothing in them
+
+    @Test(
+        "a file with nothing in it is an empty config, as SwiftLint reads it",
+        arguments: ["", "\n\n", "# Nothing here yet\n", "---\n", "---\n# Nothing here yet\n", "~\n"]
+    )
+    @MainActor
+    func testFileWithNothingInIt(content: String) throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("disabled_rules:\n  - todo\n", at: "", in: root)
+        try writeConfig(content, at: "Tests", in: root)
+
+        let tree = ConfigTreeDiscovery().discover(in: root)
+        let config = try #require(tree.configs.first { $0.relativePath == "Tests/.swiftlint.yml" })
+
+        #expect(config.parseError == nil)
+        #expect(config.config != nil)
+        #expect(config.summary.declaresNoChanges)
+    }
+
+    @Test(
+        "a file that holds something other than settings is still a parse error",
+        arguments: ["disabled_rules: [todo\n", "- todo\n", "todo\n", "---\n# One\n---\n"]
+    )
+    @MainActor
+    func testFileWithoutSettingsIsAParseError(content: String) throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig(content, at: "Tests", in: root)
+
+        let config = try #require(ConfigTreeDiscovery().discover(in: root).configs.first)
+
+        #expect(config.parseError != nil)
+        #expect(config.config == nil)
+    }
+
     // MARK: - Discovery is a function of the directory tree
 
     /// The law the minted id made unstatable.

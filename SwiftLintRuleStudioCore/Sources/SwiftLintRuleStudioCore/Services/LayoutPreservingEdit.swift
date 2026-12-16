@@ -14,10 +14,12 @@ enum LayoutPreservingEdit {
 
     /// `existing` with every section edited to hold the value it has in `regenerated`;
     /// sections only `regenerated` has are appended. Nil when either text isn't a plain
-    /// block mapping.
+    /// block mapping, or when nothing at all would be left.
     static func text(editing existing: String, toMatch regenerated: String) -> String? {
-        guard var document = LayoutDocument(existing), let target = LayoutDocument(regenerated) else { return nil }
-        let targetSections = Dictionary(uniqueKeysWithValues: target.sections.map { ($0.key, $0) })
+        // An empty configuration is regenerated as `{}`, which has no sections.
+        let target = isEmptyConfiguration(regenerated) ? [] : LayoutDocument(regenerated)?.sections
+        guard var document = LayoutDocument(existing), let target else { return nil }
+        let targetSections = Dictionary(uniqueKeysWithValues: target.map { ($0.key, $0) })
         let existingKeys = Set(document.sections.map(\.key))
         // Blank lines between sections are the file's style if any section but the last ends
         // with one; new sections follow it.
@@ -37,7 +39,14 @@ enum LayoutPreservingEdit {
                 document.prefix += section.standaloneComments(afterBlankLine: document.prefixEndsWithBreak)
             }
         }
-        for section in target.sections where !existingKeys.contains(section.key) {
+        if target.isEmpty {
+            return textWithoutSections(document.prefix, trimmed: !dropped.isEmpty)
+        }
+        // What's in a file with no sections isn't about the first one it gets.
+        if document.sections.isEmpty, !document.prefixEndsWithBreak {
+            document.prefix.append("")
+        }
+        for section in target where !existingKeys.contains(section.key) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
                 sections[last].tail.append("")
             }
@@ -45,6 +54,13 @@ enum LayoutPreservingEdit {
         }
         document.sections = sections
         return document.text
+    }
+
+    /// What's left of a file once it has no sections: its `lines` before the first one, without
+    /// the blank lines that set them apart from it if `trimmed`. Nil when they're all blank.
+    private static func textWithoutSections(_ lines: [String], trimmed: Bool) -> String? {
+        guard let last = lines.lastIndex(where: { !isBlank($0) }) else { return nil }
+        return (trimmed ? lines[...last] : lines[...]).joined(separator: "\n") + "\n"
     }
 
     /// `section` changed as little as possible to hold `target`'s value.
@@ -238,6 +254,11 @@ enum LayoutPreservingEdit {
     static func load(_ yaml: String) -> Any? {
         guard let node = try? Yams.compose(yaml: yaml) else { return nil }
         return try? YAMLConfigurationEngine.nodeToAny(node)
+    }
+
+    /// Whether `yaml` is a configuration with no settings: `{}`, or a file with nothing in it.
+    static func isEmptyConfiguration(_ yaml: String) -> Bool {
+        (try? YAMLConfigurationEngine.parse(yaml)) == YAMLConfigurationEngine.YAMLConfig()
     }
 
     /// Equality that keeps types apart: `true`, `1` and `1.0` are three different values to

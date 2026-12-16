@@ -66,7 +66,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         do {
             parsedConfig = try YAMLConfigurationEngine.parse(yamlContent)
         } catch {
-            // Empty or comment-only YAML: return empty config with validation warning
+            // YAML that isn't a configuration: return empty config with validation warning
             parsedConfig = YAMLConfigurationEngine.YAMLConfig()
             validationErrors.append("Configuration appears empty - no rules defined.")
         }

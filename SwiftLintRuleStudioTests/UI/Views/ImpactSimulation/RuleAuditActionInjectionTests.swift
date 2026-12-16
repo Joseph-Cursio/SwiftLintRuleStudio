@@ -224,7 +224,7 @@ struct RuleAuditActionInjectionTests {
 
     @Test("A configuration that cannot be parsed surfaces as a thrown error")
     func enableRulesThrowsOnUnreadableConfig() throws {
-        let workspace = try Self.makeWorkspace(configContents: "")
+        let workspace = try Self.makeWorkspace(configContents: "disabled_rules: [todo\n")
         let configPath = try #require(workspace.configPath)
         defer { try? FileManager.default.removeItem(at: workspace.path) }
 

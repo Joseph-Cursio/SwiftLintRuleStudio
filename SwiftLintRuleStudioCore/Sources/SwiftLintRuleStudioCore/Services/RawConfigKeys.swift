@@ -37,17 +37,6 @@ nonisolated struct RawConfigKeys: Sendable {
         )
     }
 
-    /// Whether the YAML at `url` holds anything — a value, not just comments — or can't be read
-    /// as YAML at all. SwiftLint reads one holding nothing as an empty config.
-    static func hasContent(_ url: URL) -> Bool {
-        guard let text = try? String(contentsOf: url, encoding: .utf8) else { return true }
-        do {
-            return try Yams.compose(yaml: text) != nil
-        } catch {
-            return true
-        }
-    }
-
     /// A key's value as SwiftLint takes it: a list of strings, or one string as a list of one.
     /// A list with anything but strings in it — `2024`, unquoted — SwiftLint doesn't read at
     /// all, so neither is it read here: keeping its strings would apply a list SwiftLint ignores.

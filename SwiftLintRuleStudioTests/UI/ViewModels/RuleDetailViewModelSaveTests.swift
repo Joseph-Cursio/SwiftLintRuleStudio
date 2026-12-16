@@ -56,6 +56,28 @@ struct RuleDetailViewModelSaveTests {
         #expect(snapshot.pendingChangesCleared)
     }
 
+    @Test("RuleDetailViewModel turns on a rule in a file with nothing but comments, which stay")
+    func testSaveToCommentsOnlyFile() async throws {
+        let configPath = try RuleDetailViewModelTestHelpers.createTempConfigFile(content: "# Nothing here yet\n")
+        defer { RuleDetailViewModelTestHelpers.cleanupTempFile(configPath) }
+
+        let yamlEngine = await RuleDetailViewModelTestHelpers.createYAMLConfigurationEngine(configPath: configPath)
+        let viewModel = await RuleDetailViewModelTestHelpers.createRuleDetailViewModel(
+            rule: RuleDetailViewModelTestHelpers.createTestRule(id: "test_rule", isOptIn: true),
+            yamlEngine: yamlEngine
+        )
+        try viewModel.loadConfiguration()
+        #expect(viewModel.isEnabled == false)
+
+        viewModel.updateEnabled(true)
+        #expect(viewModel.generateDiff() != nil)
+        try viewModel.saveConfiguration()
+
+        let saved = try String(contentsOf: configPath, encoding: .utf8)
+        #expect(saved.hasPrefix("# Nothing here yet\n\nopt_in_rules:\n  - test_rule\n"))
+        #expect(viewModel.saveError == nil)
+    }
+
     @Test("RuleDetailViewModel saves disabled rule to config")
     func testSaveConfigurationDisableRule() async throws {
         let configContent = """

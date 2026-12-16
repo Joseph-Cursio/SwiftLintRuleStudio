@@ -213,6 +213,17 @@ struct DashboardViewModelTests {
         #expect(viewModel.errorMessage == nil)
     }
 
+    @Test("A config file with nothing but comments is scored as SwiftLint's defaults")
+    func testReportFromCommentsOnlyFile() async throws {
+        let viewModel = makeViewModel()
+        await viewModel.load(rules: rules, workspace: try makeWorkspace(config: "# Nothing here yet\n"))
+
+        #expect(viewModel.hasConfigFile)
+        #expect(viewModel.errorMessage == nil)
+        #expect(viewModel.report != nil)
+        #expect(viewModel.stats?.enabledRules == 2)
+    }
+
     @Test("An unreadable config gives no report or enabled counts, and explains why")
     func testUnreadableConfig() async throws {
         let viewModel = makeViewModel { _ in FailingConfigEngine() }

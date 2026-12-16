@@ -51,6 +51,21 @@ struct YAMLConfigEngineLayoutBoundaryTests {
         #expect(result == "\"disabled_rules\":\n  - todo\n  - force_cast\n'line_length': 120\n")
     }
 
+    @Test("The first section goes below what a file with nothing in it has", arguments: [
+        ("# Agreed with the team\n", "# Agreed with the team\n\n"),
+        ("# Agreed with the team\n\n", "# Agreed with the team\n\n"),
+        ("# One\n\n# Two\n", "# One\n\n# Two\n\n"),
+        ("  # Indented\n", "  # Indented\n\n"),
+        ("---\n", "---\n"),
+        ("---\n# Agreed with the team\n", "---\n# Agreed with the team\n\n"),
+        ("", ""),
+    ])
+    func firstSection(yaml: String, opening: String) throws {
+        let result = try edited(yaml) { $0.optInRules = ["empty_count"] }
+
+        #expect(result == opening + "opt_in_rules:\n  - empty_count\n")
+    }
+
     // MARK: - Comments of a section that goes
 
     @Test("A repair keeps the comments of the lists it drops, in the order its preview shows")
@@ -119,6 +134,30 @@ struct YAMLConfigEngineLayoutBoundaryTests {
         let saved = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
 
         #expect(saved == "# TODO\nexcluded:\n  - Pods\n")
+    }
+
+    @Test("When the last section goes, the comments that aren't about it stay", arguments: [
+        ("# Team\n\nopt_in_rules:\n  - empty_count\n", "# Team\n"),
+        ("# One\n\n# Two\n\n# About the list\nopt_in_rules:\n  - empty_count\n", "# One\n\n# Two\n"),
+        ("opt_in_rules:\n  - empty_count\n\n# For later\n", "# For later\n"),
+        ("---\n# Team\n\nopt_in_rules:\n  - empty_count\n", "---\n# Team\n"),
+        ("---\nopt_in_rules:\n  - empty_count\n", "---\n"),
+        // Nothing is left, so it's written as an empty mapping.
+        ("# About the list\nopt_in_rules:\n  - empty_count\n", "{}\n"),
+        ("\nopt_in_rules:\n  - empty_count\n", "{}\n"),
+    ])
+    func lastSectionGoes(yaml: String, expected: String) throws {
+        let result = try edited(yaml) { $0.optInRules = nil }
+
+        #expect(result == expected)
+        #expect(try YAMLConfigurationEngine.parse(result) == YAMLConfigurationEngine.YAMLConfig())
+    }
+
+    @Test("A file with nothing but comments is saved as it was when nothing is added")
+    func unchangedCommentsOnlyFile() throws {
+        let yaml = "# One\n\n  # Two\n\n"
+
+        #expect(try edited(yaml) { _ in } == yaml)
     }
 
     @Test("A comment standing on its own below a removed section stays", arguments: [

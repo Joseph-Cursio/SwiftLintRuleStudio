@@ -62,7 +62,8 @@ struct LayoutDocument {
 
     /// Nil for anything but a block mapping of unique keys: flow style, several documents, or
     /// CRLF line endings. Anchors and aliases need no check here: a section that uses another's
-    /// anchor doesn't parse on its own, so it's regenerated rather than kept.
+    /// anchor doesn't parse on its own, so it's regenerated rather than kept. A file with nothing
+    /// in it, no more than comments or a `---`, is all prefix.
     init?(_ text: String) {
         guard !text.isEmpty, !text.contains("\r") else { return nil }
         var lines = text.components(separatedBy: "\n")
@@ -79,7 +80,7 @@ struct LayoutDocument {
             return start
         }
 
-        prefix = Array(lines[0 ..< starts[0]])
+        prefix = Array(lines[0 ..< (starts.first ?? lines.count)])
         sections = keyLines.enumerated().map { position, keyLine in
             let end = position + 1 < starts.count ? starts[position + 1] : lines.count
             var core = Array(lines[(keyLine.index + 1) ..< end])
@@ -110,7 +111,7 @@ struct LayoutDocument {
     }
 
     /// The top-level `key:` lines from `start` on, or nil if a column-0 line there is anything
-    /// else or a key repeats.
+    /// else, a key repeats, or there's no such line but something other than comments.
     private static func keyLines(in lines: [String], from start: Int) -> [(index: Int, key: String)]? {
         var keyLines: [(index: Int, key: String)] = []
         for (index, line) in lines.enumerated().dropFirst(start) {
@@ -125,7 +126,12 @@ struct LayoutDocument {
             guard let key = LayoutPreservingEdit.topLevelKey(in: line) else { return nil }
             keyLines.append((index, key))
         }
-        guard !keyLines.isEmpty, Set(keyLines.map(\.key)).count == keyLines.count else { return nil }
-        return keyLines
+        if keyLines.isEmpty {
+            let holdsNothing = lines.dropFirst(start).allSatisfy { line in
+                line.drop(while: \.isWhitespace).first.map { $0 == "#" } ?? true
+            }
+            return holdsNothing ? [] : nil
+        }
+        return Set(keyLines.map(\.key)).count == keyLines.count ? keyLines : nil
     }
 }
