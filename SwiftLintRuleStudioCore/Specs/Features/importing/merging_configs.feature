@@ -94,7 +94,7 @@ Feature: Importing a .swiftlint.yml from a URL
 
     # Should the app refuse? Nothing is left of the project's settings, and the warning doesn't say so.
     @undecided
-    Scenario: A file with nothing but comments empties the project's file
+    Scenario: A file with nothing but comments takes the project's settings away
       Given the .swiftlint.yml:
         """yaml
         line_length: 140
@@ -109,7 +109,7 @@ Feature: Importing a .swiftlint.yml from a URL
       When the user imports it with Replace
       Then the .swiftlint.yml is now:
         """yaml
-        {}
+        # Nothing here yet
         """
 
   Rule: Merge takes the import's settings over the file's own

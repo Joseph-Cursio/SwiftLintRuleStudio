@@ -28,14 +28,17 @@ extension YAMLConfigurationEngine {
     ///
     /// Every edited section must parse to the same value as its regenerated form, and the whole
     /// result to the same value as `serialize(_:)`; otherwise this returns `serialize(_:)`.
+    /// A file left with comments but no settings is the same as the `{}` regenerated for it.
     static func serialize(_ config: YAMLConfig, preservingLayoutOf existing: String?) throws -> String {
         let regenerated = try serialize(config)
         guard let existing,
               let edited = LayoutPreservingEdit.text(editing: existing, toMatch: regenerated),
-              LayoutPreservingEdit.sameValue(
-                  LayoutPreservingEdit.load(edited),
-                  LayoutPreservingEdit.load(regenerated)
-              ) else {
+              LayoutPreservingEdit.isEmptyConfiguration(regenerated)
+                  ? LayoutPreservingEdit.isEmptyConfiguration(edited)
+                  : LayoutPreservingEdit.sameValue(
+                      LayoutPreservingEdit.load(edited),
+                      LayoutPreservingEdit.load(regenerated)
+                  ) else {
             return regenerated
         }
         return edited

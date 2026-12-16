@@ -136,6 +136,30 @@ struct YAMLConfigEngineLayoutBoundaryTests {
         #expect(saved == "# TODO\nexcluded:\n  - Pods\n")
     }
 
+    @Test("When the last section goes, the comments that aren't about it stay", arguments: [
+        ("# Team\n\nopt_in_rules:\n  - empty_count\n", "# Team\n"),
+        ("# One\n\n# Two\n\n# About the list\nopt_in_rules:\n  - empty_count\n", "# One\n\n# Two\n"),
+        ("opt_in_rules:\n  - empty_count\n\n# For later\n", "# For later\n"),
+        ("---\n# Team\n\nopt_in_rules:\n  - empty_count\n", "---\n# Team\n"),
+        ("---\nopt_in_rules:\n  - empty_count\n", "---\n"),
+        // Nothing is left, so it's written as an empty mapping.
+        ("# About the list\nopt_in_rules:\n  - empty_count\n", "{}\n"),
+        ("\nopt_in_rules:\n  - empty_count\n", "{}\n"),
+    ])
+    func lastSectionGoes(yaml: String, expected: String) throws {
+        let result = try edited(yaml) { $0.optInRules = nil }
+
+        #expect(result == expected)
+        #expect(try YAMLConfigurationEngine.parse(result) == YAMLConfigurationEngine.YAMLConfig())
+    }
+
+    @Test("A file with nothing but comments is saved as it was when nothing is added")
+    func unchangedCommentsOnlyFile() throws {
+        let yaml = "# One\n\n  # Two\n\n"
+
+        #expect(try edited(yaml) { _ in } == yaml)
+    }
+
     @Test("A comment standing on its own below a removed section stays", arguments: [
         // Between two sections, at the top of the file, and at its end.
         (

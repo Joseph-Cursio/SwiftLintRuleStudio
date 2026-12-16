@@ -463,6 +463,12 @@ Feature: Turning a rule on or off
         opt_in_rules:
           - empty_count
         """
+      When the user turns off the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Agreed with the team
+        # Nothing to change yet
+        """
 
     Scenario: The line that starts a YAML document stays first
       Given the .swiftlint.yml:
@@ -475,4 +481,18 @@ Feature: Turning a rule on or off
         ---
         disabled_rules:
           - todo
+        """
+
+    # SwiftLint reads {} as a file with no settings.
+    Scenario: A file with no comments of its own to keep is left with {}
+      Given the .swiftlint.yml:
+        """yaml
+        # Noisy
+        disabled_rules:
+          - todo
+        """
+      When the user turns on the standard rule todo
+      Then the .swiftlint.yml is now:
+        """yaml
+        {}
         """
