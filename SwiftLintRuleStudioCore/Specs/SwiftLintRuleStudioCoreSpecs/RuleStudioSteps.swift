@@ -53,9 +53,8 @@ enum RuleStudioSteps {
             try world.expectRefusal { if case .onlyRulesConflict = $0 { true } else { false } }
         }
         try registry.define("the .swiftlint.yml is now:") { @MainActor world, context in
-            _ = try world.requireConfig()
             try expectEqual(
-                rows: lines(of: world.text ?? ""),
+                rows: lines(of: world.requireText()),
                 lines(of: context.docString().content + "\n"),
                 what: "The .swiftlint.yml"
             )
