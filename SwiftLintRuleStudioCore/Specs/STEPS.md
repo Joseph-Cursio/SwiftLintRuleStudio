@@ -14,11 +14,21 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 |---|---|---|
 | `Given the .swiftlint.yml:` and a `"""yaml` doc string | The one config the app reads, as written. A file the app can't read fails the step. | `YAMLConfigurationEngine.parse(_:)` of the doc string. |
 
+### When
+
+| Phrase | Means | Step definition |
+|---|---|---|
+| `When the app repairs the file` | The user opens **Review Fix…** on the app's warning and saves the fix. The steps after it are about the saved file. A file the app doesn't warn about fails the step, since the app offers no repair. | `YAMLConfigurationEngine.save(_:to:)` of `normalizedRuleLists()`, over a copy of the file in a temporary folder, then read back. |
+
 ### Then
 
 | Phrase | Means | Step definition |
 |---|---|---|
 | `Then these rules run or not:` and a table with the columns `rule`, `kind` and `runs` | Whether the app says each rule runs under the config. **rule** is its identifier. **kind** is `standard`, `opt-in` or `analyzer`, as SwiftLint has it. **runs** is `yes` or `no`. Only the rules listed are checked. A table with other columns, or with no rules, fails. | `RuleEnablementResolver.isRuleEnabled(_:config:)` for a `Rule` made from the row's name and kind. An analyzer rule is made opt-in too, as `swiftlint rules` reports every one. |
+| `Then the app warns that SwiftLint ignores the file` | The red warning above every section: `only_rules` beside `opt_in_rules` or `disabled_rules`. | `ConfigRuleListsProblem(_:)` is `.onlyRulesConflict`. |
+| `Then the app warns that these rules are listed twice:` and a table with the column `rule` | The orange warning: the rules in both `only_rules` and `analyzer_rules`, all of them, in `only_rules` order. | `ConfigRuleListsProblem(_:)` is `.analyzerRulesInOnlyRules` with those rules. |
+| `Then the app finds nothing to repair` | The app shows neither warning. | `ConfigRuleListsProblem(_:)` is nil. |
+| `Then the .swiftlint.yml is now:` and a `"""yaml` doc string | The whole file as the app saved it, every line of it, comments and blank lines too. | The text read back after the save. |
 
 The library doesn't know SwiftLint's rules, so the step can't tell a misspelt rule or a wrong kind: check both with `swiftlint rules` when writing a row.
 
