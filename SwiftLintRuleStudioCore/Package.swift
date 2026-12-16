@@ -41,6 +41,10 @@ let package = Package(
         // which must stay free of PropertyBased/Testing (putting this on the library
         // target is what broke the app build in 404e6fd; reverted in 1cc635c).
         .package(url: "https://github.com/Joseph-Cursio/SwiftPropertyLaws.git", from: "3.0.0"),
+        // Test-only: the Gherkin runner for the specs in Specs/. Only the
+        // SwiftLintRuleStudioCoreSpecs test target uses it, so neither the app nor the
+        // SwiftLintInProcessBackend package fetches it.
+        .package(url: "https://github.com/Joseph-Cursio/SwiftGherkin.git", from: "0.1.0"),
     ],
     targets: [
         // Deliberately omits `.defaultIsolation(MainActor.self)`: the seam is
@@ -89,6 +93,18 @@ let package = Package(
                 "SwiftLintRuleStudioCoreTestSupport",
                 .product(name: "PropertyLawKit", package: "SwiftPropertyLaws"),
             ],
+            swiftSettings: swiftSettings
+        ),
+        // The living documentation: Specs/Features run as tests against the library.
+        // See Specs/README.md.
+        .testTarget(
+            name: "SwiftLintRuleStudioCoreSpecs",
+            dependencies: [
+                "SwiftLintRuleStudioCore",
+                .product(name: "Gherkin", package: "SwiftGherkin"),
+                .product(name: "GherkinTesting", package: "SwiftGherkin"),
+            ],
+            path: "Specs/SwiftLintRuleStudioCoreSpecs",
             swiftSettings: swiftSettings
         ),
     ]

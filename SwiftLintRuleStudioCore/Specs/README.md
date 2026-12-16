@@ -1,0 +1,51 @@
+# Specs: living documentation
+
+What SwiftLint Rule Studio does with a `.swiftlint.yml`, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a config and says exactly what the app makes of it.
+
+**Status: executed by `swift test`.** Every scenario is a test case of the `SwiftLintRuleStudioCoreSpecs` target, run against the library the app is built on. A file that doesn't parse fails the run, naming its file and line, rather than being left out. The repo has no CI, so the specs run when somebody runs the package's tests, which `scripts/ci_test.sh` does.
+
+## Running them
+
+From the repo's root:
+
+```
+swift test --package-path SwiftLintRuleStudioCore                                                # with the unit tests
+swift test --package-path SwiftLintRuleStudioCore --filter '^SwiftLintRuleStudioCoreSpecs\.'     # the specs alone
+```
+
+Each scenario's test case is named by its file, line and name, such as `rule_enablement.feature:60 A rule listed as both on and off is off`; an outline's line is its example row's. A failure says which step failed and why, with the feature's rows beside the actual ones, and points at the step's line in the `.feature` file, so Xcode opens the feature there. A step no definition matches fails too, with the definition to write, and so does a scenario with no steps.
+
+## Layout
+
+```
+Specs/
+  README.md                        this file
+  STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
+  Features/
+    rules/                         which rules run
+  SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
+```
+
+`Specs/` is inside the package, not at the repo's root, because SwiftPM takes no target from outside the package's folder.
+
+So far: [rules/rule_enablement.feature](Features/rules/rule_enablement.feature), whether a rule runs under a config: how the rule lists, the rule's kind, deprecated names and a rule's own settings decide it.
+
+Planned, from [issue 126](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/126):
+
+- `rules/only_rules_repair.feature`: how a file SwiftLint rejects, with `only_rules` beside `opt_in_rules` or `disabled_rules`, is repaired.
+- `rules/toggling_rules.feature`: which list a rule goes into or leaves when it is switched on or off.
+- `comparison/change_summary.feature`: what the change summary and Compare Configs report between two configs.
+- `migration/renamed_rules.feature`: which renamed, deprecated and removed rules the Migration Assistant and Version Check report.
+
+The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
+
+## Reading a feature
+
+- A `Rule:` groups the scenarios that show one rule of the app's behaviour. A lint rule is always called by its identifier, such as `force_cast`, or "a rule" in a sentence.
+- A feature states what the app does. A comment above a scenario says where SwiftLint does something else.
+- `@undecided` marks a scenario that states what happens today, which may not be what should happen. Its comment says what the question is. It runs like any other.
+- `@wip` marks a scenario that isn't expected to pass yet. Its failure is recorded as a known issue, and once it passes the test fails at the scenario's line, saying to take the tag off.
+
+## What they don't check
+
+The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. A change to how SwiftLint reads a config would fail there, not here.
