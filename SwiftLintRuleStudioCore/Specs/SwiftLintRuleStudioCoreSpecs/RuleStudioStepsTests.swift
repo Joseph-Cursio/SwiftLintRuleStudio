@@ -142,7 +142,7 @@ struct RuleStudioStepsTests {
         ),
     ]
 
-    @Test(arguments: reading + repairing + toggling + comparing)
+    @Test(arguments: reading + repairing + toggling + comparing + migrating)
     func theStepFails(_ failingCase: FailingCase) async throws {
         let result = try await Self.run(failingCase.steps)
         let failure = try #require(result.failure, "It passed: \(result.steps.map(\.step.text))")

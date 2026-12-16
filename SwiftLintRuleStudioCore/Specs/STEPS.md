@@ -2,7 +2,7 @@
 
 The phrases the feature files in `Features/` may use, what each one means to a reader, and what its step definition does. Keep the list small: a new phrase belongs here only when no existing one can say it. Steps describe what a user of the app sees (the config, and what the app says about it), never how the app is built.
 
-The step definitions are in `SwiftLintRuleStudioCoreSpecs/RuleStudioSteps.swift`, with those about comparing in `RuleStudioSteps+Comparing.swift`, exactly the phrases below, and the state a scenario builds up is in `SwiftLintRuleStudioCoreSpecs/RuleStudioWorld.swift`. `SwiftLintRuleStudioCoreSpecs/RuleStudioStepsTests.swift` runs the steps against scenarios that say something false, so a check that stopped checking would fail there. The steps use only the library's public API, with a plain `import SwiftLintRuleStudioCore`, as the app does. Each scenario gets a world of its own, so no scenario sees another's config.
+The step definitions are in `SwiftLintRuleStudioCoreSpecs/RuleStudioSteps.swift`, with those about comparing in `RuleStudioSteps+Comparing.swift` and those about old rules in `RuleStudioSteps+Migrating.swift`, exactly the phrases below, and the state a scenario builds up is in `SwiftLintRuleStudioCoreSpecs/RuleStudioWorld.swift`. `SwiftLintRuleStudioCoreSpecs/RuleStudioStepsTests.swift` runs the steps against scenarios that say something false, so a check that stopped checking would fail there. The steps use only the library's public API, with a plain `import SwiftLintRuleStudioCore`, as the app does. Each scenario gets a world of its own, so no scenario sees another's config.
 
 A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (anything up to whitespace) and `{string}` (in double or single quotes, which the value leaves out). That is SwiftGherkin's subset of Cucumber Expressions: `(s)` and `/` are literal, not optional text or alternatives, and `\{` stands for a brace. A phrase matches a step's whole text, whatever its keyword. A step two phrases match fails as ambiguous.
 
@@ -15,6 +15,7 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `Given the .swiftlint.yml:` and a `"""yaml` doc string | The one config the app reads, as written. A file the app can't read fails the step. | `YAMLConfigurationEngine.parse(_:)` of the doc string. |
 | `Given SwiftLint has these rules:` and a table with the columns `rule` and `kind` | Every rule the app knows, with its kind. The app reads them from the SwiftLint installed here. The steps that compare need them, and fail without. | A `Rule` for each row, given to the comparison as `knownRules`. |
 | `Given the .swiftlint.yml of {word}:` and a `"""yaml` doc string | A project's file, for Compare Configs. The word is the project's name. The first project is on the left, the second on the right. | The doc string, written to a file of its own when a step compares the two. |
+| `Given SwiftLint {word} is installed` | The version of the SwiftLint the app runs, such as `0.65.1`. The steps about the Migration Assistant and Version Check need it, and fail without. | Kept, and given to both as the current version. |
 
 ### When
 
@@ -25,10 +26,12 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `When the user turns on the {word} rule {word}`, such as `the user turns on the opt-in rule empty_count` | The user turns the rule on in the Rule Browser, Rule Detail or Rule Audit, accepts the change and saves it. The first word is the rule's kind, `standard`, `opt-in` or `analyzer`. A rule that is on already fails the step. | `turnOnRule(_:kind:)`, then `YAMLConfigurationEngine.save(_:to:)` as for a repair. |
 | `When the user turns off the {word} rule {word}` | The same, turning it off in the Rule Browser or Rule Detail. A rule that is off already fails the step. | `turnOffRules(_:kind:)`, then the same save. |
 | `When the user turns off these rules together:` and a table with the columns `rule` and `kind` | The user selects the rules in the Rule Browser's multi-select mode and disables them in one go. | The same, with every rule in one call. |
+| `When the user applies the migration from SwiftLint {word}` | The user gives this as the previous version in the Migration Assistant, then previews the plan and applies it. A plan with no Auto step fails the step, since there is nothing to apply. | `MigrationAssistant.detectMigrations(config:fromVersion:toVersion:)` and `applyMigration(_:to:)`, then the same save. |
+| `When the user fixes the renamed rule {word} in Version Check` | The user clicks **Fix** beside the rule, given by its old name. A rule Version Check doesn't list as renamed fails the step. **Fix All Renames** does the same for each rule in turn. | `renameRule(_:to:)`, then the same save. |
 
-The app may refuse to turn a rule on or off. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal.
+The app may refuse to change the file. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal.
 
-The screens themselves are in the app, which the specs can't reach. They call the same two functions, and their own tests in `SwiftLintRuleStudioTests` show that they do. Rule Detail also saves the severity and options in its form, which no step covers.
+The screens themselves are in the app, which the specs can't reach. They call the same functions, and their own tests in `SwiftLintRuleStudioTests` show that they do. Rule Detail also saves the severity and options in its form, which no step covers.
 
 ### Then
 
@@ -45,6 +48,11 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then the change summary shows no change in what SwiftLint checks` | The same, with no entries. The tab says so in a sentence. | The same. |
 | `Then Compare Configs shows:` and a table with the columns `section`, `rule` and `line` | The sections of Compare Configs, the same way. Its counts and the full files aren't covered. Branch Diff compares the same way. | `ConfigComparisonService.compare(config1:label1:config2:label2:knownRules:)`, with the projects' names as the labels. |
 | `Then Compare Configs shows no differences` | The same, with no entries. | The same. |
+| `Then the Migration Assistant, from SwiftLint {word}, plans:` and a table with the columns `tag` and `step` | The Migration Plan for the file, given this as the previous version: every step, in the order shown. **tag** is `Auto` or `Manual`, as beside the step, and **step** is its text. | `MigrationAssistant.detectMigrations(config:fromVersion:toVersion:)`. |
+| `Then the Migration Assistant, from SwiftLint {word}, plans nothing` | The app says no migrations are needed. | The same. |
+| `Then Version Check reports:` and a table with the columns `section`, `rule` and `label` | Every issue, in the order shown. **section** is the title on screen. **label** is the text beside the rule, or for a renamed rule the arrow and its new name. A deprecated rule with no replacement has none. The explanation under a rule isn't covered, and neither are the new rules, which have a step of their own. | `VersionCompatibilityChecker.checkCompatibility(config:swiftLintVersion:)`. |
+| `Then Version Check finds no issues` | The same, with no issues. | The same. |
+| `Then Version Check offers these rules as new or not:` and a table with the columns `rule` and `offered` | Whether each rule is under **New Rules Available**: `yes` or `no`. Only the rules listed are checked, since the list is long. | The same report's `availableNewRules`. |
 
 The section titles are the app's, which the specs can't reach, so the step definitions repeat them. If a title changes on screen, change it there and in the features too.
 

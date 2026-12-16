@@ -15,6 +15,8 @@ final class RuleStudioWorld {
     private var knownRules: [SwiftLintRuleStudioCore.Rule] = []
     /// The projects Compare Configs is given, left one first.
     private var projects: [(name: String, yaml: String)] = []
+    /// The SwiftLint the app finds on this Mac, from `Given SwiftLint … is installed`.
+    private var installedVersion: String?
     /// Why the app refused the last change, until a step asks. No other step runs before one does.
     private var refusal: YAMLConfigError?
 
@@ -86,6 +88,60 @@ final class RuleStudioWorld {
                 knownRules: rules
             )
         }
+    }
+
+    /// `Given SwiftLint … is installed`. The app asks the SwiftLint it runs for its version.
+    func install(_ version: String) {
+        installedVersion = version
+    }
+
+    /// What the Migration Assistant plans when the user gives `version` as the previous one.
+    func migrationPlan(from version: String) throws -> MigrationPlan {
+        try MigrationAssistant().detectMigrations(
+            config: requireConfig(),
+            fromVersion: version,
+            toVersion: requireInstalledVersion()
+        )
+    }
+
+    /// `When the user applies the migration from SwiftLint …`. Every Auto step of the plan, in one save.
+    func migrate(from version: String) throws {
+        var changed = try requireConfig()
+        let plan = try migrationPlan(from: version)
+        guard !plan.autoApplyableSteps.isEmpty else {
+            throw StepFailure("The plan has no Auto step, so the app offers nothing to apply.")
+        }
+        try change {
+            MigrationAssistant().applyMigration(plan, to: &changed)
+            try save(changed)
+        }
+    }
+
+    /// What Version Check says about the file and the SwiftLint installed.
+    func compatibilityReport() throws -> CompatibilityReport {
+        try VersionCompatibilityChecker().checkCompatibility(
+            config: requireConfig(),
+            swiftLintVersion: requireInstalledVersion()
+        )
+    }
+
+    /// `When the user fixes the renamed rule … in Version Check`. What its Fix button does.
+    func fixRename(of name: String) throws {
+        var changed = try requireConfig()
+        guard let rename = try compatibilityReport().renamedRules.first(where: { $0.oldRuleId == name }) else {
+            throw StepFailure("Version Check doesn't list \(name) as renamed, so it has no Fix button.")
+        }
+        try change {
+            changed.renameRule(rename.oldRuleId, to: rename.newRuleId)
+            try save(changed)
+        }
+    }
+
+    private func requireInstalledVersion() throws -> String {
+        guard let installedVersion else {
+            throw StepFailure("No SwiftLint yet: the scenario needs \"Given SwiftLint 0.65.1 is installed\".")
+        }
+        return installedVersion
     }
 
     /// The rules the app knows. Without them it would guess each rule's kind, so a step that needs them fails.

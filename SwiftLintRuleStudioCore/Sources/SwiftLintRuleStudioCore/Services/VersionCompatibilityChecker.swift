@@ -110,6 +110,10 @@ public protocol VersionCompatibilityCheckerProtocol: Sendable {
 
 public final class VersionCompatibilityChecker: VersionCompatibilityCheckerProtocol {
 
+    public init() {
+        // Declared only to make the initializer public.
+    }
+
     public func checkCompatibility(
         config: YAMLConfigurationEngine.YAMLConfig,
         swiftLintVersion: String

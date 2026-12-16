@@ -21,16 +21,26 @@ extension RuleStudioSteps {
             try world.addProject(named: name, yaml: context.docString().content + "\n")
         }
         try registry.define("the change summary shows:") { @MainActor world, context in
-            try check(rows(of: world.changeSummary()), against: context.dataTable(), what: "The change summary")
+            try checkRows(
+                rows(of: world.changeSummary()),
+                against: context.dataTable(),
+                columns: changeColumns,
+                what: "The change summary"
+            )
         }
         try registry.define("the change summary shows no change in what SwiftLint checks") { @MainActor world, _ in
-            try expectNone(rows(of: world.changeSummary()), what: "The change summary")
+            try expectNoRows(rows(of: world.changeSummary()), what: "The change summary")
         }
         try registry.define("Compare Configs shows:") { @MainActor world, context in
-            try check(rows(of: world.comparison()), against: context.dataTable(), what: "Compare Configs")
+            try checkRows(
+                rows(of: world.comparison()),
+                against: context.dataTable(),
+                columns: changeColumns,
+                what: "Compare Configs"
+            )
         }
         try registry.define("Compare Configs shows no differences") { @MainActor world, _ in
-            try expectNone(rows(of: world.comparison()), what: "Compare Configs")
+            try expectNoRows(rows(of: world.comparison()), what: "Compare Configs")
         }
     }
 
@@ -54,21 +64,5 @@ extension RuleStudioSteps {
             }
             + result.pathDifferences.map { ["Paths", "", $0] }
             + result.otherDifferences.map { ["Other Settings", "", $0] }
-    }
-
-    /// Whether the table has exactly the app's entries, in its order.
-    private static func check(_ rows: [[String]], against table: DataTable, what: String) throws {
-        let header = table.header ?? []
-        try expect(
-            header == changeColumns,
-            "The table's columns are \(header.joined(separator: ", ")). "
-                + "They have to be \(changeColumns.joined(separator: ", "))."
-        )
-        try expectEqual(rows: rows, Array(table.rows.dropFirst()), what: what, header: header)
-    }
-
-    private static func expectNone(_ rows: [[String]], what: String) throws {
-        let entries = rows.map { $0.filter { !$0.isEmpty }.joined(separator: ": ") }
-        try expect(rows.isEmpty, "\(what) shows \(entries.joined(separator: "; ")).")
     }
 }
