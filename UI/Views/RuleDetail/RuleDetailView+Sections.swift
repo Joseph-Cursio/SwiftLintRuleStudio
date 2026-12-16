@@ -73,6 +73,7 @@ extension RuleDetailView {
         .buttonStyle(.borderedProminent)
         .help("Write unsaved changes to .swiftlint.yml")
         .disabled(!hasPendingChanges || model.isSaving)
+        .accessibilityIdentifier("RuleDetailSaveButton")
     }
 
     func violationsCountView(state: RuleViolationCount.State) -> some View {
