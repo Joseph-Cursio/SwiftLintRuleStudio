@@ -13,6 +13,10 @@ struct HTMLReportOptions {
     let violations: [Violation]
     let workspaceName: String
 
+    /// The folder that a violation's relative path starts from, so its source can be read for a
+    /// snippet. Nil leaves out the snippets of files with a relative path.
+    let workspaceFolder: URL?
+
     /// When the report was produced, supplied rather than read.
     ///
     /// `generate(options:)` is otherwise a function of this struct alone — the same violations and
@@ -55,7 +59,8 @@ enum HTMLReportGenerator {
         if options.includeDetailedList {
             body += detailedListSection(
                 violations: violations,
-                includeCodeSnippets: options.includeCodeSnippets
+                includeCodeSnippets: options.includeCodeSnippets,
+                workspaceFolder: options.workspaceFolder
             )
         }
 
@@ -113,7 +118,8 @@ enum HTMLReportGenerator {
 
     private static func detailedListSection(
         violations: [Violation],
-        includeCodeSnippets: Bool
+        includeCodeSnippets: Bool,
+        workspaceFolder: URL?
     ) -> String {
         let grouped = Dictionary(grouping: violations, by: \.filePath)
         let sortedFiles = grouped.keys.sorted()
@@ -123,6 +129,7 @@ enum HTMLReportGenerator {
         for file in sortedFiles {
             let fileViolations = grouped[file] ?? []
             let fileName = URL(fileURLWithPath: file).lastPathComponent
+            let lines = includeCodeSnippets ? sourceLines(of: file, in: workspaceFolder) : nil
             html += """
               <div class="file-group">
                 <h3>\(HTMLEscaping.escape(fileName))
@@ -150,17 +157,12 @@ enum HTMLReportGenerator {
                     </tr>
                 """
 
-                if includeCodeSnippets {
-                    if let snippet = loadCodeSnippet(
-                        filePath: file,
-                        line: violation.line
-                    ) {
-                        html += """
-                            <tr class="snippet-row">
-                              <td colspan="4"><pre class="snippet">\(HTMLEscaping.escape(snippet))</pre></td>
-                            </tr>
-                        """
-                    }
+                if let lines, let snippet = codeSnippet(from: lines, line: violation.line) {
+                    html += """
+                        <tr class="snippet-row">
+                          <td colspan="4"><pre class="snippet">\(HTMLEscaping.escape(snippet))</pre></td>
+                        </tr>
+                    """
                 }
             }
 
@@ -206,15 +208,27 @@ enum HTMLReportGenerator {
 
     // MARK: - Helpers
 
-    private static func loadCodeSnippet(filePath: String, line: Int) -> String? {
-        guard let content = try? String(contentsOfFile: filePath, encoding: .utf8) else {
+    /// The lines of a violation's file, or nil when it can't be read.
+    ///
+    /// Analysis stores a path relative to the workspace for a file inside it, and an absolute
+    /// path for any other.
+    private static func sourceLines(of filePath: String, in workspaceFolder: URL?) -> [Substring]? {
+        let file = filePath.hasPrefix("/")
+            ? URL(fileURLWithPath: filePath)
+            : workspaceFolder?.appendingPathComponent(filePath)
+        guard let file, let content = try? String(contentsOf: file, encoding: .utf8) else {
             return nil
         }
-        let lines = content.components(separatedBy: .newlines)
+        // Not `components(separatedBy: .newlines)`, which counts a Windows line ending as two.
+        return content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    }
+
+    /// The violation's line, marked, with the line before it and the two after. Nil when the file
+    /// no longer has that line.
+    private static func codeSnippet(from lines: [Substring], line: Int) -> String? {
+        guard lines.indices.contains(line - 1) else { return nil }
         let start = max(0, line - 2)
         let end = min(lines.count - 1, line + 1)
-
-        guard start <= end else { return nil }
 
         let formatted = (start...end).map { idx in
             let marker = idx == line - 1 ? ">" : " "

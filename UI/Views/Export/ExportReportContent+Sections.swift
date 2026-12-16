@@ -207,11 +207,11 @@ extension ExportReportContent {
         model.exportComplete = false
 
         let url = URL(fileURLWithPath: model.outputPath)
-        let workspaceName = dependencies.workspaceManager.currentWorkspace?.name ?? "Unknown"
+        let workspace = dependencies.workspaceManager.currentWorkspace
 
         Task {
             do {
-                try writeReport(to: url, workspaceName: workspaceName)
+                try writeReport(to: url, workspace: workspace)
 
                 model.isExporting = false
                 model.exportComplete = true
@@ -228,13 +228,14 @@ extension ExportReportContent {
     }
 
     /// Writes the violations to `url` in the selected format.
-    private func writeReport(to url: URL, workspaceName: String) throws {
+    private func writeReport(to url: URL, workspace: Workspace?) throws {
         switch model.selectedFormat {
         case .html:
             let html = HTMLReportGenerator.generate(
                 options: HTMLReportOptions(
                     violations: model.violations,
-                    workspaceName: workspaceName,
+                    workspaceName: workspace?.name ?? "Unknown",
+                    workspaceFolder: workspace?.path,
                     // The composition root is where the clock belongs: everything below
                     // this line is a function of what it is handed. Spelled `Date.now`
                     // rather than `.now` on purpose: a leading-dot `.now` has no
