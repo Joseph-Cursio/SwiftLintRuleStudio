@@ -295,7 +295,7 @@ Selecting a violation opens its detail in the right panel.
 | **Location** | File path, line number, column (optional) |
 | **Message** | Full violation message text |
 | **Code Context** | Placeholder — code snippet loading is not yet implemented |
-| **Actions** | Suppress button (if not already suppressed); Mark as Resolved button (if not already resolved) |
+| **Actions** | Suppress button (SwiftLint Rule Studio only, if not already suppressed); Mark as Resolved button (if not already resolved) |
 
 ### Suppress Action
 
@@ -304,6 +304,8 @@ Clicking **Suppress** opens a dialog with an optional "Suppression Reason" text 
 The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark while the rule, file, line and message stay the same.
 
 To suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
+
+Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the button, the menu item and the Suppressed count.
 
 To mark violations as resolved, use **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected.
 
@@ -569,7 +571,7 @@ If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` b
 | ⌘⇧A | Violation Inspector | Clear selection |
 | ⌘→ | Violation Inspector | Select next violation |
 | ⌘← | Violation Inspector | Select previous violation |
-| ⌘⇧S | Violation Inspector (selection active) | Suppress selected violations |
+| ⌘⇧S | Violation Inspector (selection active) | Suppress selected violations (SwiftLint Rule Studio only) |
 | ⌘⇧R | Violation Inspector (selection active) | Mark selected violations as resolved |
 
 ---

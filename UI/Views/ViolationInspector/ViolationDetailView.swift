@@ -48,6 +48,7 @@ struct ViolationDetailView: View {
                 ViolationDetailActionsView(
                     violation: violation,
                     showSuppressDialog: $showSuppressDialog,
+                    canSuppress: capabilities.contains(.suppressViolations),
                     onResolve: onResolve
                 )
             }

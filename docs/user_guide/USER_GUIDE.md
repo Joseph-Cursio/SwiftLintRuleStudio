@@ -152,6 +152,8 @@ The export capability is worth mentioning for teams. If you're doing a code qual
 
 ## 9. When Rules Disagree with You: Suppression
 
+> Suppress is in SwiftLint Rule Studio only. Rule Explorer for SwiftLint, the App Store edition, doesn't include it.
+
 Suppression is a sensitive topic in linting culture. There's a school of thought that says suppression is always a code smell — if your code is triggering a lint rule, the right answer is to fix the code, not silence the rule. There's a competing school of thought that says lint rules are heuristics, heuristics are sometimes wrong, and any rule that can't be overridden on a case-by-case basis is a tool that causes more friction than it prevents.
 
 The practical reality is somewhere in the middle. There are genuinely legitimate reasons to suppress a lint violation: a third-party API that requires a force cast because of Objective-C interop, a closure where the parameter really does need to be ignored but `_` would be less readable than the actual name, a line that's 122 characters long because breaking it across two lines would be significantly harder to read. These are real situations that happen in real projects.

@@ -9,6 +9,7 @@ import SwiftUI
 struct ViolationDetailActionsView: View {
     let violation: Violation
     @Binding var showSuppressDialog: Bool
+    let canSuppress: Bool
     let onResolve: () -> Void
 
     var body: some View {
@@ -17,7 +18,7 @@ struct ViolationDetailActionsView: View {
                 .font(.headline)
 
             HStack(spacing: 12) {
-                if !violation.suppressed {
+                if canSuppress, !violation.suppressed {
                     // A single store into a `@Binding` the parent owns and a test supplies, so
                     // the effect is already reachable; naming it would produce a method whose
                     // whole content is the store. `Unreachable Effect Closure` reports it because

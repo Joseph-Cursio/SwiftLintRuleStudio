@@ -3,7 +3,7 @@
 //  SwiftLintRuleStudio
 //
 //  Edition-specific capabilities the shared UI conditions on. The non-sandboxed
-//  Studio target has all of them; the sandboxed Explorer target has none of these
+//  Studio target has all of them; the sandboxed Explorer target has none. Most are
 //  external-tool integrations (the App Sandbox blocks launching other executables,
 //  and SwiftLint is linked in-process rather than detected on disk).
 //
@@ -28,4 +28,9 @@ public enum AppCapability: String, Sendable, Hashable, CaseIterable {
     /// Compare the configuration with the one on another git branch, which runs the `git` tool.
     /// Left out of the sandboxed edition, where Branch Diff isn't offered.
     case gitBranchDiff
+
+    /// Mark violations as suppressed, with a reason, in the app's own database. The sandbox
+    /// doesn't prevent it. It's left out of the sandboxed edition because the name suggests more
+    /// than it does: the source isn't changed, so SwiftLint reports the violation everywhere else.
+    case suppressViolations
 }

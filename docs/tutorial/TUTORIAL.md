@@ -285,6 +285,8 @@ Use **Refresh** (↺) to reload the backup list if you made changes outside the 
 
 When a violation is intentional or acceptable in a specific location, you can mark it as suppressed, with a reason. The app keeps this in its own database and doesn't change your source, so SwiftLint still reports the violation on the command line, in Xcode and in CI. To silence it there too, add a `// swiftlint:disable:next <ruleID>` comment above the line yourself.
 
+Suppress is in SwiftLint Rule Studio only. Rule Explorer for SwiftLint, the App Store edition, doesn't include it.
+
 1. Select a violation in the Violation Inspector.
 2. In the detail panel, click **Suppress**.
 3. Enter an optional reason in the suppression dialog.
