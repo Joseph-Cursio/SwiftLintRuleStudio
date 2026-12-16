@@ -13,10 +13,7 @@ extension RuleStudioSteps {
             world.configToImport = try context.docString().content + "\n"
         }
         try registry.define("the user imports it with {word}") { @MainActor world, context in
-            guard let mode = modes[context.arguments[0].text] else {
-                throw StepFailure("\"\(context.arguments[0].text)\" is no way to import. It is Merge or Replace.")
-            }
-            try await world.importConfig(mode)
+            try await world.importConfig(mode(named: context.arguments[0].text))
         }
         try registry.define("the import preview warns:") { @MainActor world, context in
             try await checkRows(
@@ -32,23 +29,39 @@ extension RuleStudioSteps {
                 what: "The import preview"
             )
         }
-        try registry.define("the import preview counts these changes:") { @MainActor world, context in
-            try await checkRows(
-                rows(of: world.importPreview(), knowing: world.requireKnownRules()),
+        try registry.define("the import preview counts these changes for {word}:") { @MainActor world, context in
+            let name = context.arguments[0].text
+            guard let diff = try await world.importPreview().diffs[mode(named: name)] else {
+                throw StepFailure("The import preview has no count for \(name).")
+            }
+            try checkRows(
+                rows(of: diff, knowing: world.requireKnownRules()),
                 against: context.dataTable(),
                 columns: ["change"],
                 what: "The import preview"
             )
         }
+        try registry.define("the import preview has no count for {word}") { @MainActor world, context in
+            let name = context.arguments[0].text
+            let diff = try await world.importPreview().diffs[mode(named: name)]
+            try expect(diff == nil, "The import preview has a count for \(name).")
+        }
+    }
+
+    private static func mode(named name: String) throws -> ImportMode {
+        guard let mode = modes[name] else {
+            throw StepFailure("\"\(name)\" is no way to import. It is Merge or Replace.")
+        }
+        return mode
     }
 
     /// The lines under Changes from Current Config, in the order and the words `RuleChangeSummary` gives them.
     private static func rows(
-        of preview: ConfigImportPreview,
+        of diff: YAMLConfigurationEngine.ConfigDiff,
         knowing rules: [SwiftLintRuleStudioCore.Rule]
     ) throws -> [[String]] {
-        guard let changes = preview.diff?.knowing(rules).changes else {
-            throw StepFailure("There is no .swiftlint.yml to compare the import with, so the preview counts nothing.")
+        guard let changes = diff.knowing(rules).changes else {
+            throw StepFailure("The import preview has no summary of the changes to count.")
         }
         let counts = [
             (changes.turnedOn.count, "rule(s) turned on"),

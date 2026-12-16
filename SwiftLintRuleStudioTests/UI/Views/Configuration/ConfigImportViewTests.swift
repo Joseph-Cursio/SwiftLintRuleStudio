@@ -19,7 +19,6 @@ private struct StubConfigImportService: ConfigImportServiceProtocol {
             sourceURL: url,
             fetchedYAML: "",
             parsedConfig: YAMLConfigurationEngine.YAMLConfig(),
-            diff: nil,
             validationErrors: []
         )
     }

@@ -40,7 +40,6 @@ private final class SpyConfigImportService: ConfigImportServiceProtocol, @unchec
             sourceURL: url,
             fetchedYAML: "",
             parsedConfig: YAMLConfigurationEngine.YAMLConfig(),
-            diff: nil,
             validationErrors: []
         )
     }
@@ -93,7 +92,6 @@ struct ConfigImportViewModelTests {
             sourceURL: Self.previewSourceURL,
             fetchedYAML: "disabled_rules: []",
             parsedConfig: YAMLConfigurationEngine.YAMLConfig(),
-            diff: nil,
             validationErrors: []
         )
     }
@@ -213,11 +211,11 @@ struct ConfigImportViewModelTests {
         let url = Self.previewSourceURL
         let previewV1 = ConfigImportPreview(
             sourceURL: url, fetchedYAML: "v1",
-            parsedConfig: YAMLConfigurationEngine.YAMLConfig(), diff: nil, validationErrors: []
+            parsedConfig: YAMLConfigurationEngine.YAMLConfig(), validationErrors: []
         )
         let previewV2 = ConfigImportPreview(
             sourceURL: url, fetchedYAML: "v2",
-            parsedConfig: YAMLConfigurationEngine.YAMLConfig(), diff: nil, validationErrors: []
+            parsedConfig: YAMLConfigurationEngine.YAMLConfig(), validationErrors: []
         )
         let gate = SupersededTaskGate()
         let service = GatedImportService(gate: gate, previews: [previewV1, previewV2])
@@ -234,6 +232,33 @@ struct ConfigImportViewModelTests {
 
         #expect(viewModel.preview?.fetchedYAML == "v2", "the superseded fetch must not overwrite the preview")
         #expect(viewModel.isFetching == false)
+    }
+
+    @Test("The diff shown is the chosen mode's, and changes with it")
+    func testDiffFollowsImportMode() async {
+        func diff(adding rule: String) -> YAMLConfigurationEngine.ConfigDiff {
+            YAMLConfigurationEngine.ConfigDiff(
+                addedRules: [rule], removedRules: [], modifiedRules: [], before: "", after: ""
+            )
+        }
+        let preview = ConfigImportPreview(
+            sourceURL: Self.previewSourceURL,
+            fetchedYAML: "",
+            parsedConfig: YAMLConfigurationEngine.YAMLConfig(),
+            validationErrors: [],
+            diffs: [.merge: diff(adding: "merged"), .replace: diff(adding: "replaced")]
+        )
+        let service = SpyConfigImportService(previewToReturn: preview)
+        let viewModel = ConfigImportViewModel(importService: service, configPath: Self.configPath)
+        viewModel.urlString = "https://example.com/.swiftlint.yml"
+        #expect(viewModel.diff == nil)
+
+        viewModel.fetchPreview()
+        await viewModel.fetchTask?.value
+
+        #expect(viewModel.diff?.addedRules == ["merged"])
+        viewModel.importMode = .replace
+        #expect(viewModel.diff?.addedRules == ["replaced"])
     }
 
     // MARK: - applyImport()

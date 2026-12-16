@@ -270,7 +270,6 @@ struct YAMLConfigEngineLayoutTests {
             sourceURL: URL(fileURLWithPath: "/org/.swiftlint.yml"),
             fetchedYAML: imported,
             parsedConfig: try YAMLConfigurationEngine.parse(imported),
-            diff: nil,
             validationErrors: []
         )
         try ConfigImportService().applyImport(preview: preview, mode: .replace, to: file)
