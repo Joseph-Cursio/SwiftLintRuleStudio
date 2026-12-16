@@ -119,6 +119,13 @@ extension SwiftLintRuleStudioUITests {
             .firstMatch
     }
 
+    /// Any element with this identifier, label or text.
+    func element(in root: XCUIElement, marked marker: String) -> XCUIElement {
+        root.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@ OR value == %@", marker, marker, marker))
+            .firstMatch
+    }
+
     /// Asserts the destination identified by `present` is on screen and that every
     /// other section's marker is gone. Checking the absences is the point: a
     /// navigation that never happened leaves the previous screen's markers behind,
@@ -193,5 +200,17 @@ extension SwiftLintRuleStudioUITests {
             "ViolationInspectorSearchField",
         ]
         static let audit = ["RunAuditButton"]
+        /// The other sections' sidebar links, each with an identifier or text only that section shows.
+        static let otherSections = [
+            ("SidebarExportReportLink", "ExportReportButton"),
+            ("SidebarDashboardLink", "DashboardRefreshButton"),
+            ("SidebarVersionCheckLink", "SwiftLint Version"),
+            ("SidebarConfigMapLink", "ConfigMapRefreshButton"),
+            ("SidebarVersionHistoryLink", "ConfigHistoryRefreshButton"),
+            ("SidebarCompareConfigsLink", "Left Config"),
+            ("SidebarImportConfigLink", "Import from URL"),
+            ("SidebarBranchDiffLink", "Not a Git Repository"),
+            ("SidebarMigrationLink", "MigrationDetectButton"),
+        ]
     }
 }

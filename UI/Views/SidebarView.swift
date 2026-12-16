@@ -72,6 +72,7 @@ private struct AnalysisSection: View {
     var body: some View {
         SwiftUI.Section("Analysis") {
             Label("Dashboard", systemImage: "chart.bar").tag(AppSection.dashboard)
+                .accessibilityIdentifier("SidebarDashboardLink")
             Label("Disabled Rule Audit", systemImage: "checklist").tag(AppSection.ruleAudit)
                 .accessibilityIdentifier("SidebarRuleAuditLink")
             Label("Version Check", systemImage: "checkmark.shield").tag(AppSection.versionCheck)

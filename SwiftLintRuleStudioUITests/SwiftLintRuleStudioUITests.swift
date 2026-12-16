@@ -95,5 +95,19 @@ final class SwiftLintRuleStudioUITests: XCTestCase {
             absent: Marker.rules + Marker.violations,
             "Rule Audit"
         )
+
+        var previous = Marker.audit[0]
+        for (link, marker) in Marker.otherSections {
+            findElement(in: window, identifier: link).click()
+            XCTAssertTrue(
+                element(in: window, marked: marker).waitForExistence(timeout: 8),
+                "\(link) should open its section, but '\(marker)' never appeared"
+            )
+            XCTAssertTrue(
+                element(in: window, marked: previous).waitForNonExistence(timeout: 8),
+                "'\(previous)' is still on screen, so \(link) didn't replace the section before it"
+            )
+            previous = marker
+        }
     }
 }
