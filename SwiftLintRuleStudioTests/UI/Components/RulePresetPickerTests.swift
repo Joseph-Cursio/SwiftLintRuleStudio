@@ -61,33 +61,7 @@ struct RulePresetPickerTests {
         let picker = Self.makePicker()
         let buttons = try picker.inspect().findAll(ViewType.Button.self)
 
-        // One button per preset, plus the browser's entry point.
-        #expect(buttons.count == RulePresets.allPresets.count + 1)
-    }
-
-    // MARK: - Unfinished browser disclosure
-
-    @Test("The browser's entry point is shown rather than hidden")
-    func showsBrowserEntryPoint() {
-        #expect(Self.menuContains(Self.makePicker(), text: Feature.presetBrowser.title))
-    }
-
-    @Test("The browser is labelled as unfinished")
-    func disclosesBrowserIsUnfinished() throws {
-        let disclosure = try #require(Feature.presetBrowser.status.disclosure)
-
-        #expect(Self.menuContains(Self.makePicker(), text: disclosure))
-    }
-
-    @Test("Choosing the unfinished browser reports no preset")
-    func browserEntrySelectsNothing() throws {
-        nonisolated(unsafe) var chosen: [RulePreset] = []
-        let picker = Self.makePicker { chosen.append($0) }
-
-        let entry = try picker.inspect().find(button: Feature.presetBrowser.title)
-        try? entry.tap()
-
-        #expect(chosen.isEmpty, "an unfinished entry point must not apply a preset")
+        #expect(buttons.count == RulePresets.allPresets.count)
     }
 
     // MARK: - Selection

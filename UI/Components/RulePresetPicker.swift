@@ -10,9 +10,9 @@ import SwiftUI
 
 /// A full-screen sheet view for browsing and selecting presets with details.
 ///
-/// Staged, not yet wired to an entry point — see `Feature.presetBrowser`. Kept
-/// internal so it stays under test while it waits, rather than rotting behind a
-/// `#Preview`.
+/// Nothing in the app opens it yet, and the preset menu doesn't mention it: every preset can
+/// already be applied from there. Kept internal so it stays under test while it waits, rather
+/// than rotting behind a `#Preview`.
 struct RulePresetBrowserView: View {
     let onPresetSelected: (RulePreset) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -214,8 +214,6 @@ struct RulePresetPicker: View {
                     }
                 }
             }
-
-            browserEntry
         } label: {
             Label("Presets", systemImage: activePreset == nil ? "rectangle.stack" : "rectangle.stack.fill")
         }
@@ -237,33 +235,6 @@ struct RulePresetPicker: View {
         } label: {
             Label(preset.name, systemImage: isActive ? "checkmark" : preset.icon)
         }
-    }
-
-    /// The browser's entry point. Shown even while unfinished, under a heading
-    /// that says so, rather than hidden until it ships — every preset here can
-    /// already be applied from the menu above, so nothing is withheld.
-    @ViewBuilder
-    private var browserEntry: some View {
-        let feature = Feature.presetBrowser
-        if let disclosure = feature.status.disclosure {
-            SwiftUI.Section(disclosure) {
-                browserButton(feature, isEnabled: false)
-            }
-        } else {
-            SwiftUI.Section {
-                browserButton(feature, isEnabled: true)
-            }
-        }
-    }
-
-    private func browserButton(_ feature: Feature, isEnabled: Bool) -> some View {
-        Button {
-            // Inert until the browser ships; the heading above says as much.
-        } label: {
-            Label(feature.title, systemImage: "square.grid.2x2")
-        }
-        .disabled(!isEnabled)
-        .accessibilityIdentifier("PresetBrowserMenuItem")
     }
 }
 
