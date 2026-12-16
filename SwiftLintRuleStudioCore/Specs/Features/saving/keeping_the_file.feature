@@ -1,0 +1,370 @@
+Feature: What a save changes in the file, and what it leaves as it was
+  A save edits the .swiftlint.yml instead of writing a new one, so that what people wrote in it stays: their comments,
+  blank lines, order and quotes. Only the lines the change is about are different.
+
+  These scenarios change a rule's severity, as Set Severity does in the Rule Browser, or its settings, as Rule Detail's
+  form does. The file that follows is the whole file as saved. What turning a rule on or off changes is in
+  rules/toggling_rules.feature.
+
+  Rule: The sections a change isn't about stay as they were
+
+    Scenario: Comments, blank lines, quotes and layout
+      Given the .swiftlint.yml:
+        """yaml
+        # Agreed with the team
+
+
+        swiftlint_version: "0.65" # a number in quotes is text
+        disabled_rules: [todo,   line_length]
+
+        # Not our code
+        excluded:
+            # Made by a script
+            - Generated # every week
+
+            - 'Pods'
+        custom_rules:
+          no_print:
+            regex: |
+              print\(
+              # this line is part of the text
+            message: "Use the log: always"
+
+        type_body_length:
+          warning: 300
+        # Nothing below this line
+        """
+      When the user saves these settings of type_body_length:
+        | setting | value |
+        | warning | 400   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Agreed with the team
+
+
+        swiftlint_version: "0.65" # a number in quotes is text
+        disabled_rules: [todo,   line_length]
+
+        # Not our code
+        excluded:
+            # Made by a script
+            - Generated # every week
+
+            - 'Pods'
+        custom_rules:
+          no_print:
+            regex: |
+              print\(
+              # this line is part of the text
+            message: "Use the log: always"
+
+        type_body_length:
+          warning: 400
+        # Nothing below this line
+        """
+
+  Rule: In a rule's settings, only the lines that change are written again
+
+    Scenario: A setting changes, one is added, and one goes back to its default
+      Given the .swiftlint.yml:
+        """yaml
+        line_length: # for wide screens
+          # Agreed in May
+          warning: 120
+          ignores_urls: true # they can't be broken
+          error: 200
+        """
+      When the user saves these settings of line_length:
+        | setting          | value |
+        | warning          | 140   |
+        | error            |       |
+        | ignores_comments | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length: # for wide screens
+          # Agreed in May
+          warning: 140
+          ignores_urls: true # they can't be broken
+          ignores_comments: true
+        """
+
+    # SwiftLint refuses a setting of the wrong type, so "15.0" can't lose its quotes.
+    Scenario: The other settings keep their type
+      Given the .swiftlint.yml:
+        """yaml
+        deployment_target:
+          iOS_deployment_target: "15.0"
+          macOS_deployment_target: '14'
+        """
+      When the user sets the severity of deployment_target to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        deployment_target:
+          iOS_deployment_target: "15.0"
+          macOS_deployment_target: '14'
+          severity: error
+        """
+
+    # Should the comment stay? It may be about the old value, but nothing says that it went.
+    @undecided
+    Scenario: A comment at the end of a line goes when the line changes
+      Given the .swiftlint.yml:
+        """yaml
+        line_length:
+          warning: 120 # agreed with the team
+        type_body_length: 300 # agreed with the team
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning | 140   |
+      And the user saves these settings of type_body_length:
+        | setting | value |
+        | warning | 400   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          warning: 140
+        type_body_length: 400
+        """
+
+    # Should the comment go too, as it does above a rule that leaves a list? It now reads as a note on ignores_urls.
+    @undecided
+    Scenario: A comment above a setting stays when the setting goes
+      Given the .swiftlint.yml:
+        """yaml
+        line_length:
+          warning: 120
+          # Nobody reads this far
+          error: 200
+          ignores_urls: true
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | error   |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          warning: 120
+          # Nobody reads this far
+          ignores_urls: true
+        """
+
+    Scenario: The section goes with its last setting, and the comment above it too
+      Given the .swiftlint.yml:
+        """yaml
+        included:
+          - Sources
+
+        # Wide screens
+        line_length:
+          warning: 140
+
+        # For the next release
+        todo: error
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+
+        # For the next release
+        todo: error
+        """
+
+  Rule: Settings written on one line stay on one line only while they fit there
+
+    Scenario: A limit on its own stays on its own, until the rule has another setting
+      Given the .swiftlint.yml:
+        """yaml
+        line_length: 120
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning | 140   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length: 140
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | error   | 200   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          error: 200
+          warning: 140
+        """
+
+    Scenario: A severity on its own is kept when the rule gets an option
+      Given the .swiftlint.yml:
+        """yaml
+        # No exceptions
+        trailing_whitespace: error
+
+        todo: warning
+        """
+      When the user saves these settings of trailing_whitespace:
+        | setting             | value |
+        | ignores_empty_lines | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        # No exceptions
+        trailing_whitespace:
+          ignores_empty_lines: true
+          severity: error
+
+        todo: warning
+        """
+
+    Scenario: A severity on its own becomes a section when it changes
+      Given the .swiftlint.yml:
+        """yaml
+        force_cast: error
+        """
+      When the user sets the severity of force_cast to warning
+      Then the .swiftlint.yml is now:
+        """yaml
+        force_cast:
+          severity: warning
+        """
+
+  Rule: A new section goes at the end
+
+    Scenario Outline: It follows a blank line if the file's other sections do, as in a file with <style>
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json<gap>
+        included:
+          - Sources
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json<gap>
+        included:
+          - Sources<gap>
+        force_cast:
+          severity: error
+        """
+
+      Examples:
+        | style                        | gap |
+        | no blank lines               |     |
+        | blank lines between sections | \n  |
+
+    # SwiftLint warns on every run about settings for a rule that is off, which is why turning a rule off removes them.
+    # Should Set Severity leave out the rules that are off?
+    @undecided
+    Scenario: A rule that is off gets a severity too
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - todo
+        """
+      When the user sets the severity of todo to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo
+        todo:
+          severity: error
+        """
+
+  Rule: What can't be edited in place is written out again
+
+    The values stay the same. The comments, blank lines and order in what is written out again don't.
+
+    Scenario: A rule's settings with a list among them
+      Given the .swiftlint.yml:
+        """yaml
+        identifier_name:
+          # Coordinates
+          excluded: [x, y]
+          min_length: 2
+
+        # Nothing is urgent
+        todo: warning
+        """
+      When the user saves these settings of identifier_name:
+        | setting    | value |
+        | min_length | 3     |
+      Then the .swiftlint.yml is now:
+        """yaml
+        identifier_name:
+          excluded:
+            - x
+            - y
+          min_length: 3
+
+        # Nothing is urgent
+        todo: warning
+        """
+
+    Scenario: A section that repeats another by its anchor
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # The same
+        closure_body_length: *limits
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # The same
+        closure_body_length:
+          error: 100
+          warning: 50
+
+        force_cast:
+          severity: error
+        """
+
+    Scenario: A whole file written in braces
+      Given the .swiftlint.yml:
+        """yaml
+        {included: [Sources], swiftlint_version: "0.65"}
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        force_cast:
+          severity: error
+        swiftlint_version: "0.65"
+        """
+
+    # Should the app edit such a file in place? The line is common, since yamllint asks for it by default, and it means
+    # nothing to SwiftLint. Only the comments right above a section are left.
+    @undecided
+    Scenario: A whole file that starts with ---
+      Given the .swiftlint.yml:
+        """yaml
+        ---
+        # Not our code
+        excluded:
+          # Made by a script
+          - Generated # every week
+
+        reporter: json
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Not our code
+        excluded:
+          - Generated
+        reporter: json
+        force_cast:
+          severity: error
+        """

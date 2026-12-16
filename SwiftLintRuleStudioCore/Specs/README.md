@@ -26,6 +26,7 @@ Specs/
     importing/                     what importing a config from a URL leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
     rules/                         which rules run, and the lists that decide it
+    saving/                        what a save changes in the file, and what it leaves as it was
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
 ```
 
@@ -39,6 +40,7 @@ So far:
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
+- [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
 
 [Issue 141](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/141) lists the features to write next.
 
