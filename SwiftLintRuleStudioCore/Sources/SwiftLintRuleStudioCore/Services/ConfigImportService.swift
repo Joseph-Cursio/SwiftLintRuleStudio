@@ -18,20 +18,22 @@ public struct ConfigImportPreview: Sendable {
     public let sourceURL: URL
     public let fetchedYAML: String
     public let parsedConfig: YAMLConfigurationEngine.YAMLConfig
-    public let diff: YAMLConfigurationEngine.ConfigDiff?
+    /// What each mode would change in the project's file. A mode isn't here when there is no file
+    /// to compare with, or when applying the import that way is refused.
+    public let diffs: [ImportMode: YAMLConfigurationEngine.ConfigDiff]
     public let validationErrors: [String]
 
     public init(
         sourceURL: URL,
         fetchedYAML: String,
         parsedConfig: YAMLConfigurationEngine.YAMLConfig,
-        diff: YAMLConfigurationEngine.ConfigDiff?,
-        validationErrors: [String]
+        validationErrors: [String],
+        diffs: [ImportMode: YAMLConfigurationEngine.ConfigDiff] = [:]
     ) {
         self.sourceURL = sourceURL
         self.fetchedYAML = fetchedYAML
         self.parsedConfig = parsedConfig
-        self.diff = diff
+        self.diffs = diffs
         self.validationErrors = validationErrors
     }
 }
@@ -69,14 +71,16 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
             validationErrors.append("Configuration appears empty - no rules defined.")
         }
 
-        // Generate diff against current config if it exists
-        var diff: YAMLConfigurationEngine.ConfigDiff?
+        // Compare with the current config if it exists
+        var diffs: [ImportMode: YAMLConfigurationEngine.ConfigDiff] = [:]
         var optionsLeftOut: [String] = []
+        var mergeNeedsRepair = false
 
         if let currentPath = currentConfigPath,
            FileManager.default.fileExists(atPath: currentPath.path) {
             let current = try YAMLConfigurationEngine.loadConfig(at: currentPath)
-            diff = YAMLConfigurationEngine.diff(from: current, to: parsedConfig)
+            diffs = Self.diffs(from: current, importing: parsedConfig)
+            mergeNeedsRepair = current.hasOnlyRulesConflict
             // With no file to merge into, the whole import becomes the file.
             optionsLeftOut = current.optionsLeftOut(of: parsedConfig)
         }
@@ -94,20 +98,40 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         }
         if parsedConfig.hasOnlyRulesConflict {
             validationErrors.append(Self.onlyRulesConflictWarning)
+        } else if mergeNeedsRepair {
+            validationErrors.append(Self.mergeNeedsRepairWarning)
         }
 
         return ConfigImportPreview(
             sourceURL: url,
             fetchedYAML: yamlContent,
             parsedConfig: parsedConfig,
-            diff: diff,
-            validationErrors: validationErrors
+            validationErrors: validationErrors,
+            diffs: diffs
         )
+    }
+
+    /// What `applyImport` would change in `current`, for each mode it wouldn't refuse.
+    private static func diffs(
+        from current: YAMLConfigurationEngine.YAMLConfig,
+        importing imported: YAMLConfigurationEngine.YAMLConfig
+    ) -> [ImportMode: YAMLConfigurationEngine.ConfigDiff] {
+        guard !imported.hasOnlyRulesConflict else { return [:] }
+        var diffs = [ImportMode.replace: YAMLConfigurationEngine.diff(from: current, to: imported)]
+        if !current.hasOnlyRulesConflict {
+            let merged = merge(existing: current, imported: imported)
+            diffs[.merge] = YAMLConfigurationEngine.diff(from: current, to: merged)
+        }
+        return diffs
     }
 
     /// Shown for an import SwiftLint itself would reject (issue #83); applying it is refused.
     static let onlyRulesConflictWarning = "SwiftLint rejects this configuration: it lists rules under "
         + "only_rules and also under opt_in_rules or disabled_rules, so it can't be imported."
+
+    /// Shown when SwiftLint rejects the project's own file, which a merge would build on.
+    static let mergeNeedsRepairWarning = "Merge can't be used until your .swiftlint.yml is repaired: it lists "
+        + "rules under only_rules and also under opt_in_rules or disabled_rules, which SwiftLint rejects."
 
     /// Shown for rules whose lines in the import do nothing, such as `force_cast: false`.
     private static func invalidSettingsWarning(for rules: [String]) -> String {

@@ -27,7 +27,8 @@ extension RuleStudioStepsTests {
     nonisolated private static let noFile = "the project has no .swiftlint.yml"
     nonisolated private static let warns = "the import preview warns:"
     nonisolated private static let valid = "the import preview calls it valid"
-    nonisolated private static let counts = "the import preview counts these changes:"
+    nonisolated private static let counts = "the import preview counts these changes for Merge:"
+    nonisolated private static let hasNoCount = "the import preview has no count for Merge"
 
     nonisolated static let importing: [FailingCase] = applyingImports + previewingImports
 
@@ -107,7 +108,7 @@ extension RuleStudioStepsTests {
 
                 """,
             failingStep: counts,
-            message: "+ | 2 rule(s) turned off |"
+            message: "+ | 1 rule(s) turned off |"
         ),
         FailingCase(
             testDescription: "a count with no file to compare",
@@ -117,7 +118,13 @@ extension RuleStudioStepsTests {
 
                 """,
             failingStep: counts,
-            message: "There is no .swiftlint.yml to compare the import with"
+            message: "The import preview has no count for Merge."
+        ),
+        FailingCase(
+            testDescription: "an import with a count, said to have none",
+            steps: config + validImport + "    Then \(hasNoCount)\n",
+            failingStep: hasNoCount,
+            message: "The import preview has a count for Merge."
         ),
     ]
 }

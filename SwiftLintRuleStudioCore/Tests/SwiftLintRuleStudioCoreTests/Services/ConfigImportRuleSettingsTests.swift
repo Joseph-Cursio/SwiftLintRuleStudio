@@ -31,8 +31,11 @@ struct ConfigImportRuleSettingsTests {
 
     private static let source = URL(fileURLWithPath: "/imported/.swiftlint.yml")
 
-    /// The file `existing` becomes once `imported` is previewed and merged into it.
-    private func merged(existing: String, imported: String) async throws -> String {
+    /// The file `existing` becomes once `imported` is previewed and merged into it, and the preview.
+    private func merged(
+        existing: String,
+        imported: String
+    ) async throws -> (file: String, preview: ConfigImportPreview) {
         let folder = TestTempDirectory.make("importsettings")
         defer { try? FileManager.default.removeItem(at: folder) }
         let file = folder.appendingPathComponent(".swiftlint.yml")
@@ -40,7 +43,7 @@ struct ConfigImportRuleSettingsTests {
         let service = ConfigImportService(fetcher: FixedFetcher(yaml: imported))
         let preview = try await service.fetchAndPreview(from: Self.source, currentConfigPath: file)
         try service.applyImport(preview: preview, mode: .merge, to: file)
-        return try String(contentsOf: file, encoding: .utf8)
+        return try (String(contentsOf: file, encoding: .utf8), preview)
     }
 
     nonisolated static let merges: [Merge] = [
@@ -138,7 +141,15 @@ struct ConfigImportRuleSettingsTests {
 
     @Test("An import's settings replace the rule's, once, under the name the file has", arguments: merges)
     func importedSettingsReplaceTheRules(merge: Merge) async throws {
-        #expect(try await merged(existing: merge.existing, imported: merge.imported) == merge.expected)
+        #expect(try await merged(existing: merge.existing, imported: merge.imported).file == merge.expected)
+    }
+
+    @Test("The preview's changes for Merge are the ones the file gets", arguments: merges)
+    func previewShowsWhatTheMergeChanges(merge: Merge) async throws {
+        let result = try await merged(existing: merge.existing, imported: merge.imported)
+        let before = try YAMLConfigurationEngine.parse(merge.existing)
+        let after = try YAMLConfigurationEngine.parse(result.file)
+        #expect(result.preview.diffs[.merge]?.changes == ConfigChangeSummary(from: before, to: after))
     }
 
     @Test("An import of nothing but a bare severity isn't called empty")

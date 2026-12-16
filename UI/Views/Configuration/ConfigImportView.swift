@@ -114,8 +114,8 @@ struct ConfigImportView: View {
             // Show fetched YAML
             fetchedYAMLSection(preview)
 
-            // Show diff if available
-            if let diff = preview.diff, diff.hasChanges {
+            // Show the chosen mode's diff if available
+            if let diff = viewModel.diff, diff.hasChanges {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Changes from Current Config")
                         .font(.subheadline)

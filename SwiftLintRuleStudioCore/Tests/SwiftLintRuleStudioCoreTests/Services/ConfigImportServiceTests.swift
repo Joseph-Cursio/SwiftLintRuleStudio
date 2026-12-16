@@ -60,7 +60,6 @@ struct ConfigImportServiceTests {
             sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
             fetchedYAML: "line_length:\n  severity: warning\n",
             parsedConfig: importedConfig,
-            diff: nil,
             validationErrors: []
         )
 
@@ -91,7 +90,6 @@ struct ConfigImportServiceTests {
             sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
             fetchedYAML: "line_length:\n  severity: warning\n",
             parsedConfig: importedConfig,
-            diff: nil,
             validationErrors: []
         )
 
@@ -122,7 +120,6 @@ struct ConfigImportServiceTests {
             sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
             fetchedYAML: "analyzer_rules:\n  - unused_import\n",
             parsedConfig: importedConfig,
-            diff: nil,
             validationErrors: []
         )
 
@@ -147,7 +144,6 @@ struct ConfigImportServiceTests {
             sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
             fetchedYAML: "",
             parsedConfig: imported,
-            diff: nil,
             validationErrors: []
         )
         try ConfigImportService().applyImport(preview: preview, mode: .merge, to: existingConfig)
@@ -209,7 +205,6 @@ struct ConfigImportServiceTests {
                 sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
                 fetchedYAML: "",
                 parsedConfig: imported,
-                diff: nil,
                 validationErrors: []
             )
             #expect(throws: YAMLConfigError.self) {
@@ -255,7 +250,6 @@ struct ConfigImportServiceTests {
             sourceURL: try #require(URL(string: "https://example.com/.swiftlint.yml")),
             fetchedYAML: "rules:\n  line_length:\n    severity: error\n",
             parsedConfig: importedConfig,
-            diff: nil,
             validationErrors: []
         )
 
@@ -290,7 +284,7 @@ struct ConfigImportServiceTests {
         let existingConfig = try createTempConfig(content: "rules:\n  force_cast: true\n")
         defer { cleanup(existingConfig) }
 
-        let fetcher = MockURLConfigFetcher(yamlContent: "rules:\n  line_length: true\n")
+        let fetcher = MockURLConfigFetcher(yamlContent: "line_length:\n  warning: 100\n")
         let service = ConfigImportService(fetcher: fetcher)
 
         let preview = try await service.fetchAndPreview(
@@ -298,7 +292,7 @@ struct ConfigImportServiceTests {
             currentConfigPath: existingConfig
         )
 
-        #expect(preview.diff != nil)
-        #expect(preview.diff?.hasChanges == true)
+        #expect(preview.diffs[.merge]?.hasChanges == true)
+        #expect(preview.diffs[.replace]?.hasChanges == true)
     }
 }

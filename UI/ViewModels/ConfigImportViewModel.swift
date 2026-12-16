@@ -20,6 +20,11 @@ class ConfigImportViewModel {
     var error: Error?
     var importComplete: Bool = false
 
+    /// What Apply Import would change in the project's file, in the chosen mode.
+    var diff: YAMLConfigurationEngine.ConfigDiff? {
+        preview?.diffs[importMode]
+    }
+
     /// The in-flight preview fetch, if any. Cancelled and replaced on
     /// re-invocation so a superseded fetch cannot overwrite the newer one's result.
     @ObservationIgnored private(set) var fetchTask: Task<Void, Never>?

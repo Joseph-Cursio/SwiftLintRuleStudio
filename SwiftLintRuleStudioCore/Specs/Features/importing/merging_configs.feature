@@ -673,12 +673,9 @@ Feature: Importing a .swiftlint.yml from a URL
         | force_cast: error                          |
         | custom_rules: {no_print: {regex: "print"}} |
 
-  Rule: The preview counts the changes between the file and the import
+  Rule: The preview counts the changes that the chosen mode makes
 
-    # Should the count follow the mode? These are the changes Replace makes. Merge, which is the mode chosen at first,
-    # only turns off todo.
-    @undecided
-    Scenario: The count is the same for Merge as for Replace
+    Scenario: Merge keeps what the import doesn't mention, and Replace doesn't
       Given SwiftLint has these rules:
         | rule        | kind     |
         | todo        | standard |
@@ -695,7 +692,10 @@ Feature: Importing a .swiftlint.yml from a URL
         disabled_rules:
           - todo
         """
-      Then the import preview counts these changes:
+      Then the import preview counts these changes for Merge:
+        | change               |
+        | 1 rule(s) turned off |
+      And the import preview counts these changes for Replace:
         | change                          |
         | 2 rule(s) turned off            |
         | 1 rule(s) with changed settings |
@@ -703,6 +703,50 @@ Feature: Importing a .swiftlint.yml from a URL
       Then the change summary shows:
         | section          | rule | line |
         | Rules turned off | todo |      |
+
+    Scenario: Merge has no count for a file that has to be repaired first
+      Given SwiftLint has these rules:
+        | rule        | kind     |
+        | force_cast  | standard |
+        | todo        | standard |
+        | empty_count | opt-in   |
+      And the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      And a config to import:
+        """yaml
+        only_rules:
+          - todo
+        """
+      Then the import preview has no count for Merge
+      And the import preview warns:
+        | warning                                                                                                                                                            |
+        | Merge can't be used until your .swiftlint.yml is repaired: it lists rules under only_rules and also under opt_in_rules or disabled_rules, which SwiftLint rejects. |
+      And the import preview counts these changes for Replace:
+        | change               |
+        | 1 rule(s) turned on  |
+        | 1 rule(s) turned off |
+
+    Scenario Outline: An import that can't be applied has no count for <mode>
+      Given the .swiftlint.yml:
+        """yaml
+        line_length: 140
+        """
+      And a config to import:
+        """yaml
+        only_rules: [force_cast]
+        opt_in_rules: [empty_count]
+        """
+      Then the import preview has no count for <mode>
+
+      Examples:
+        | mode    |
+        | Merge   |
+        | Replace |
 
   Rule: A project with no .swiftlint.yml gets the import as its file
 
