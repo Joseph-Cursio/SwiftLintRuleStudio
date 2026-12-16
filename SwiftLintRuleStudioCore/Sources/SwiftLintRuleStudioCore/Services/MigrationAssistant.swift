@@ -121,21 +121,13 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             steps.append(.renameRule(from: ruleId, newName: newId))
         }
 
-        // Check removed rules
-        for ruleId in allRuleIds.sorted() {
-            if let entry = SwiftLintDeprecations.removedRules[ruleId] {
-                if SwiftLintDeprecations.isVersion(fromVersion, lessThan: entry.removedInVersion),
-                   !SwiftLintDeprecations.isVersion(toVersion, lessThan: entry.removedInVersion) {
-                    // Only add if not already handled by rename
-                    if !steps.contains(where: {
-                        if case .renameRule(let from, _) = $0, from == ruleId { return true }
-                        return false
-                    }) {
-                        steps.append(.removeDeprecatedRule(ruleId: ruleId, reason: entry.message))
-                    }
-                }
-            }
-        }
+        let renamed = Set(steps.compactMap { step -> String? in
+            guard case .renameRule(let from, _) = step else { return nil }
+            return from
+        })
+        steps += removalSteps(
+            for: allRuleIds.subtracting(renamed), in: config, fromVersion: fromVersion, toVersion: toVersion
+        )
 
         // Check for new rules available (informational). A rule the target version has retired
         // is not available: `anyobject_protocol` arrived in 0.27.0, was deprecated in 0.50.0 and
@@ -167,12 +159,55 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
 
     // MARK: - Private
 
+    /// The steps for the rules among `ruleIds` removed after `fromVersion`, up to `toVersion`.
+    ///
+    /// When those are all `only_rules` lists, the list's rules get one manual step instead. An empty
+    /// `only_rules` is SwiftLint's default mode, so removing them would turn on every default rule in a
+    /// file that runs none; only the user can say which rules it should run.
+    private func removalSteps(
+        for ruleIds: Set<String>,
+        in config: YAMLConfigurationEngine.YAMLConfig,
+        fromVersion: String,
+        toVersion: String
+    ) -> [MigrationStep] {
+        let removed = ruleIds.sorted().filter { ruleId in
+            guard let entry = SwiftLintDeprecations.removedRules[ruleId] else { return false }
+            return SwiftLintDeprecations.isVersion(fromVersion, lessThan: entry.removedInVersion)
+                && !SwiftLintDeprecations.isVersion(toVersion, lessThan: entry.removedInVersion)
+        }
+        let kept = wouldEmptyOnlyRules(removing: removed, from: config) ? Set(config.onlyRules ?? []) : []
+
+        var steps = removed.filter { !kept.contains($0) }.map { ruleId in
+            MigrationStep.removeDeprecatedRule(
+                ruleId: ruleId,
+                reason: SwiftLintDeprecations.removedRules[ruleId]?.message ?? ""
+            )
+        }
+        if !kept.isEmpty {
+            steps.append(.manualAction(
+                description: "only_rules lists only rules SwiftLint has removed: "
+                    + "\(kept.sorted().joined(separator: ", ")). Add the rules you want to run, then detect "
+                    + "migrations again. Emptying the list would turn on SwiftLint's default rules."
+            ))
+        }
+        return steps
+    }
+
+    private func wouldEmptyOnlyRules(
+        removing ruleIds: [String],
+        from config: YAMLConfigurationEngine.YAMLConfig
+    ) -> Bool {
+        config.usesOnlyRules && (config.onlyRules ?? []).allSatisfy(ruleIds.contains)
+    }
+
     private func applyStep(_ step: MigrationStep, to config: inout YAMLConfigurationEngine.YAMLConfig) {
         switch step {
         case let .renameRule(from, newName):
             config.renameRule(from, to: newName)
 
         case .removeDeprecatedRule(let ruleId, _):
+            // The plan has no such step, unless the file has changed since it was made.
+            guard !wouldEmptyOnlyRules(removing: [ruleId], from: config) else { return }
             config.rules.removeValue(forKey: ruleId)
             // A key the engine does not model (`inert_defer: error`) is held as a passthrough node.
             config.passthroughNodes.removeValue(forKey: ruleId)

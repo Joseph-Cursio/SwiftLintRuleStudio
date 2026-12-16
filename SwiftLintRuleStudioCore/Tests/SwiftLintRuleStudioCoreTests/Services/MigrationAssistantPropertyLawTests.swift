@@ -18,7 +18,9 @@
 //                       replacement), t ≠ r, and the target version has t: not
 //                       below the version r was renamed in
 //      remove r         r is configured, r was removed in a version v with
-//                       from < v ≤ to, and r is not being renamed
+//                       from < v ≤ to, and r is not being renamed, unless r is in
+//                       an only_rules that names nothing but such rules
+//      emptied-list note  names the rules of such an only_rules; absent otherwise
 //      new-rules note   names each rule added after `from`, up to `to`, that
 //                       `to` has not retired (removed, or deprecated with no
 //                       replacement) and the config does not use under its own
@@ -26,8 +28,9 @@
 //
 //  and two laws over `applyMigration`. It is idempotent, the law swift-infer
 //  proposed for it once the linter seeded it as a pure mutator. And it leaves
-//  no renamed or removed id behind, nothing else touched, and no list empty
-//  rather than absent.
+//  no renamed or removed id behind, nothing else touched, no list empty rather
+//  than absent, and an only_rules still there: without it SwiftLint runs its
+//  default rules.
 //
 //  Writing the rename law found a defect, fixed in the same change: renames
 //  ignored the target version, so a 0.10 → 0.16 migration renamed
@@ -168,12 +171,22 @@ struct MigrationAssistantPropertyLawTests {
 
     /// The rules the plan's new-rules note lists, or nil when it has no note.
     private static func noteRules(in plan: MigrationPlan) -> [String]? {
-        for case .manualAction(let text) in plan.steps {
+        for case .manualAction(let text) in plan.steps where text.hasPrefix("New rules available") {
             // "New rules available: a, b. Consider enabling them." — rule ids hold no '.' or ':'
             guard let list = text.split(separator: ":").last?.split(separator: ".").first else { return [] }
             return list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         }
         return nil
+    }
+
+    /// The rules of an `only_rules` that names nothing but rules removed between the two versions, whose
+    /// removal would leave it empty. No rule is both renamed and removed.
+    private static func rulesKeptInOnlyRules(for spec: MigrationSpec) -> Set<String> {
+        let only = config(for: spec).onlyRules ?? []
+        let allRemoved = only.allSatisfy {
+            removedBetween($0, from: versions[spec.fromIndex], to: versions[spec.toIndex])
+        }
+        return allRemoved ? Set(only) : []
     }
 
     private static func renames(in plan: MigrationPlan) -> [String: String] {
@@ -225,7 +238,11 @@ struct MigrationAssistantPropertyLawTests {
             let expected = Self.configuredIds(Self.config(for: spec)).filter {
                 Self.removedBetween($0, from: fromVersion, to: toVersion) && renamed[$0] == nil
             }
-            #expect(Self.removals(in: plan) == expected)
+            let kept = Self.rulesKeptInOnlyRules(for: spec)
+            #expect(Self.removals(in: plan) == expected.subtracting(kept))
+            let notes = plan.manualSteps.map(\.description).filter { $0.hasPrefix("only_rules") }
+            #expect(notes.count == (kept.isEmpty ? 0 : 1))
+            #expect(kept.allSatisfy { notes.first?.contains($0) == true })
         }
     }
 
@@ -246,7 +263,6 @@ struct MigrationAssistantPropertyLawTests {
             let added = SwiftLintDeprecations.rulesAdded(from: Self.versions[spec.fromIndex], to: target)
                 .filter { !Self.retired($0, by: target) && !used.contains($0) }
             let plan = Self.plan(for: spec)
-            #expect(plan.manualSteps.count == (added.isEmpty ? 0 : 1))
             #expect(Self.noteRules(in: plan) == (added.isEmpty ? nil : added))
         }
     }
@@ -295,6 +311,7 @@ struct MigrationAssistantPropertyLawTests {
             for list in [after.disabledRules, after.optInRules, after.analyzerRules, after.onlyRules] {
                 #expect(list.map { !$0.isEmpty } ?? true)
             }
+            #expect(after.usesOnlyRules == before.usesOnlyRules)
         }
     }
 
