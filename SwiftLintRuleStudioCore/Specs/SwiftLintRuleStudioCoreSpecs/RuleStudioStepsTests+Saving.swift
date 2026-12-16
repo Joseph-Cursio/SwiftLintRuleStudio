@@ -1,0 +1,95 @@
+/// The scenarios about a rule's severity and options that a step must fail.
+extension RuleStudioStepsTests {
+    nonisolated private static let limits = """
+            Given the .swiftlint.yml:
+              \"""
+              line_length:
+                warning: 120
+                severity: error
+              \"""
+
+        """
+
+    nonisolated private static let settings = "the user saves these settings of line_length:"
+
+    nonisolated static let saving: [FailingCase] = [
+        FailingCase(
+            testDescription: "a severity that doesn't exist",
+            steps: limits + "    When the user sets the severity of line_length to fatal\n",
+            failingStep: "the user sets the severity of line_length to fatal",
+            message: "\"fatal\" is no severity. It is warning or error."
+        ),
+        FailingCase(
+            testDescription: "the severity the rule has already",
+            steps: limits + "    When the user sets the severity of line_length to error\n",
+            failingStep: "the user sets the severity of line_length to error",
+            message: "The file has these settings for line_length already"
+        ),
+        FailingCase(
+            testDescription: "a severity with no config",
+            steps: "    When the user sets the severity of line_length to error\n",
+            failingStep: "the user sets the severity of line_length to error",
+            message: "No .swiftlint.yml yet"
+        ),
+        FailingCase(
+            testDescription: "a setting the file has already",
+            steps: limits + """
+                    When \(settings)
+                      | setting | value |
+                      | warning | 120   |
+
+                """,
+            failingStep: settings,
+            message: "The file has these settings for line_length already"
+        ),
+        FailingCase(
+            testDescription: "a severity that doesn't exist, among the settings",
+            steps: limits + """
+                    When \(settings)
+                      | setting  | value |
+                      | severity | fatal |
+
+                """,
+            failingStep: settings,
+            message: "\"fatal\" is no severity."
+        ),
+        FailingCase(
+            testDescription: "no settings",
+            steps: limits + """
+                    When \(settings)
+                      | setting | value |
+
+                """,
+            failingStep: settings,
+            message: "The table lists no settings."
+        ),
+        FailingCase(
+            testDescription: "settings under columns the step doesn't know",
+            steps: limits + """
+                    When \(settings)
+                      | option  | value |
+                      | warning | 140   |
+
+                """,
+            failingStep: settings,
+            message: "two columns, setting and value"
+        ),
+        FailingCase(
+            testDescription: "a save that changes a line, said to leave it",
+            steps: limits + """
+                    When \(settings)
+                      | setting | value |
+                      | warning | 140   |
+                    Then the .swiftlint.yml is now:
+                      \"""
+                      line_length:
+                        warning: 120
+                        severity: error
+                      \"""
+
+                """,
+            failingStep: "the .swiftlint.yml is now:",
+            message: "+ |   warning: 140    |"
+        ),
+    ]
+}

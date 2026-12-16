@@ -23,8 +23,13 @@ Specs/
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     comparison/                    what the app says differs between two configs
+    health/                        what moves the health score, and what the app recommends
+    history/                       which backups the app takes and keeps, and what a restore does
+    importing/                     what importing a config from a URL leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
+    nested/                        which of a project's files apply in each of its folders
     rules/                         which rules run, and the lists that decide it
+    saving/                        what a save changes in the file, and what it leaves as it was
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
 ```
 
@@ -37,8 +42,11 @@ So far:
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
-
-[Issue 141](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/141) lists the features to write next.
+- [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
+- [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
+- [nested/nearest_config.feature](Features/nested/nearest_config.feature): which of a project's files apply in a folder, and what the Config Map says about them: the file that decided each setting, and the files and paths that have no effect there.
+- [history/backups.feature](Features/history/backups.feature): when a save makes a backup, which 50 the app keeps, what a restore does, and what becomes of the backups an earlier version of the app left in the project.
+- [health/health_score.feature](Features/health/health_score.feature): the grade of each score, what raises and lowers each of its five parts, and which recommendations appear.
 
 The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
 
@@ -51,4 +59,4 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 
 ## What they don't check
 
-The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
+The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.

@@ -142,7 +142,22 @@ struct RuleStudioStepsTests {
         ),
     ]
 
-    @Test(arguments: reading + repairing + toggling + comparing + migrating)
+    /// Every failing case, each file's under its own name. A list, since a chain of `+` this long takes the compiler
+    /// too long to check.
+    nonisolated private static let failingCases: [[FailingCase]] = [
+        reading,
+        repairing,
+        toggling,
+        comparing,
+        migrating,
+        importing,
+        saving,
+        mapping,
+        history,
+        scoring,
+    ]
+
+    @Test(arguments: failingCases.flatMap(\.self))
     func theStepFails(_ failingCase: FailingCase) async throws {
         let result = try await Self.run(failingCase.steps)
         let failure = try #require(result.failure, "It passed: \(result.steps.map(\.step.text))")

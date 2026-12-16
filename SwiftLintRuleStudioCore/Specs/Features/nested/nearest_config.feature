@@ -1,0 +1,370 @@
+Feature: Which .swiftlint.yml files apply in a folder
+  A project can have a .swiftlint.yml in any of its folders. The Config Map lists the folders that have one, says which
+  files apply in each, and names the file that decided each setting. The project's own file, at its top, is the root.
+
+  The Config Map lists only folders that have a file. What these scenarios say about a folder without one is what the
+  app works out for it, though no screen shows it yet.
+
+  Rule: A folder gets the root's settings, and those of the nearest file at or above it
+
+    Scenario: The nearest file's settings win over the root's
+      Given the file .swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        line_length: 120
+        type_body_length: 300
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [empty_count, force_cast]
+        line_length: 200
+        """
+      Then the Config Map lists these folders:
+        | folder | notes                     |
+        | root   | +1 opt-in, 2 configured   |
+        | Tests  | -2 disabled, 1 configured |
+      And the layer chain for root is "root"
+      And the Config Map shows these settings for root:
+        | rule             | state       | detail | set by |
+        | empty_count      | on (opt-in) |        | root   |
+        | line_length      | configured  |        | root   |
+        | type_body_length | configured  |        | root   |
+      And the layer chain for Tests is "root ▸ Tests"
+      And the Config Map shows these settings for Tests:
+        | rule             | state          | detail         | set by |
+        | empty_count      | off (disabled) |                | Tests  |
+        | force_cast       | off (disabled) |                | Tests  |
+        | line_length      | configured     | overrides root | Tests  |
+        | type_body_length | configured     |                | root   |
+      And the Config Map has nothing to say about Tests
+
+    Scenario: A folder with no file of its own gets what the folder above it gets
+      Given the file .swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the layer chain for Tests/Helpers is "root ▸ Tests"
+      And the Config Map shows these settings for Tests/Helpers:
+        | rule        | state          | detail | set by |
+        | empty_count | on (opt-in)    |        | root   |
+        | force_cast  | off (disabled) |        | Tests  |
+      And the Config Map says about Tests/Helpers:
+        | notice                                             |
+        | No config in this folder — it inherits from Tests. |
+      And the layer chain for Sources is "root"
+      And the Config Map says about Sources:
+        | notice                                            |
+        | No config in this folder — it inherits from root. |
+
+    Scenario: Files between the root and the nearest are skipped
+      Given the file .swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        disabled_rules: [empty_count]
+        """
+      And the file Sources/Legacy/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the Config Map lists these folders:
+        | folder  | notes                         |
+        | root    | +1 opt-in                     |
+        | Sources | -1 disabled                   |
+        | Legacy  | -1 disabled, replaces Sources |
+      And the layer chain for Sources/Legacy is "root ▸ Legacy"
+      And the Config Map shows these settings for Sources/Legacy:
+        | rule        | state          | detail | set by |
+        | empty_count | on (opt-in)    |        | root   |
+        | force_cast  | off (disabled) |        | Legacy |
+      And the Config Map says about Sources/Legacy:
+        | notice                                                                                                              |
+        | Sources's config doesn't apply here — SwiftLint applies only the root config and the nearest nested config, Legacy. |
+
+    Scenario: Without a root, the nearest file applies alone
+      Given the file Sources/.swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the layer chain for Sources is "Sources"
+      And the Config Map shows these settings for Sources:
+        | rule | state          | detail | set by  |
+        | todo | off (disabled) |        | Sources |
+      And the Config Map says about Scripts:
+        | notice                                                              |
+        | No config in this folder — it inherits from the SwiftLint defaults. |
+
+    Scenario: Files in folders of dependencies and builds aren't listed
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Pods/Charts/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes       |
+        | root   | -1 disabled |
+
+  Rule: A nested only_rules takes the place of the root's lists, and nested lists change a root's only_rules
+
+    Scenario: only_rules in the nearest file
+      Given the file .swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        line_length: 120
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, todo]
+        """
+      Then the Config Map shows these settings for Tests:
+        | rule        | state                   | detail | set by |
+        | force_cast  | on (only_rules)         |        | Tests  |
+        | line_length | off (not in only_rules) |        | root   |
+        | todo        | on (only_rules)         |        | Tests  |
+      And the Config Map says about Tests:
+        | notice                                           |
+        | Only 2 rules run here — only_rules set by Tests. |
+
+    Scenario: only_rules in the root
+      Given the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        opt_in_rules: [empty_count]
+        """
+      Then the Config Map shows these settings for Tests:
+        | rule        | state           | detail | set by |
+        | empty_count | on (opt-in)     |        | Tests  |
+        | force_cast  | on (only_rules) |        | root   |
+        | todo        | off (disabled)  |        | Tests  |
+      And the Config Map says about Tests:
+        | notice                                          |
+        | Only 2 rules run here — only_rules set by root. |
+
+  Rule: The files the root names in parent_config and child_config are part of the root
+
+    Scenario: They apply in every folder, the parent first and the child last
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        child_config: strict.yml
+        disabled_rules: [todo]
+        line_length: 120
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        line_length: 100
+        """
+      And the file strict.yml:
+        """yaml
+        opt_in_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [empty_count]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes                                                              |
+        | root   | -1 disabled, 1 configured, pulls in ../Shared/base.yml, strict.yml |
+        | Tests  | -1 disabled                                                        |
+      And the layer chain for Tests is "../Shared/base.yml ▸ root ▸ strict.yml ▸ Tests"
+      And the Config Map shows these settings for Tests:
+        | rule        | state          | detail                       | set by     |
+        | empty_count | off (disabled) |                              | Tests      |
+        | line_length | configured     | overrides ../Shared/base.yml | root       |
+        | todo        | on (opt-in)    |                              | strict.yml |
+
+    Scenario: A folder's own file can be the root's child, and then it doesn't stand in for the root's
+      Given the file .swiftlint.yml:
+        """yaml
+        child_config: Sources/.swiftlint.yml
+        disabled_rules: [todo]
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      And the file Sources/Legacy/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        """
+      Then the layer chain for root is "root ▸ Sources"
+      And the layer chain for Sources/Legacy is "root ▸ Sources ▸ Legacy"
+      And the Config Map has nothing to say about Sources/Legacy
+
+    Scenario: A nested file's parent_config is ignored
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        parent_config: relaxed.yml
+        disabled_rules: [force_cast]
+        """
+      And the file Tests/relaxed.yml:
+        """yaml
+        disabled_rules: [force_try]
+        """
+      Then the layer chain for Tests is "root ▸ Tests"
+      And the Config Map shows these settings for Tests:
+        | rule       | state          | detail | set by |
+        | force_cast | off (disabled) |        | Tests  |
+        | todo       | off (disabled) |        | root   |
+
+    Scenario: A parent on the web can't be shown until SwiftLint has fetched it
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: https://example.com/base.yml
+        disabled_rules: [todo]
+        """
+      Then the layer chain for root is "https://example.com/base.yml ▸ root"
+      And the Config Map says about root:
+        | notice                                                                                      |
+        | https://example.com/base.yml isn't shown: SwiftLint fetches it the next time it lints here. |
+
+  Rule: included, excluded and reporter come from the root alone
+
+    Scenario: A nested file's paths have no effect, and its folder says so
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        excluded: [Generated]
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        excluded: [Vendor]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        excluded: [Fixtures]
+        """
+      And the file Tools/.swiftlint.yml:
+        """yaml
+        included: [Scripts]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes                                    |
+        | root   | config only, pulls in ../Shared/base.yml |
+        | Tests  | config only, ineffective exclusions      |
+        | Tools  | config only, ineffective exclusions      |
+      And the Config Map says about Tests:
+        | notice                                                            |
+        | excluded: ../Shared/Vendor (../Shared/base.yml); Generated (root) |
+
+    # Should the folder say so, as it does for paths? SwiftLint ignores a nested reporter in the same way.
+    @undecided
+    Scenario: Nothing says that a nested file's reporter has no effect
+      Given the file .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        reporter: xcode
+        """
+      Then the Config Map lists these folders:
+        | folder | notes       |
+        | root   | config only |
+        | Tests  | config only |
+      And the Config Map has nothing to say about Tests
+
+  Rule: A file that can't be read still counts as the nearest
+
+    # SwiftLint doesn't get as far as linting the folder: it stops with an error that names the mistake in the YAML.
+    Scenario: The files above it stay skipped, and it sets nothing
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      And the file Sources/Legacy/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_try
+        """
+      Then the Config Map lists these folders:
+        | folder  | notes                         |
+        | root    | -1 disabled                   |
+        | Sources | -1 disabled                   |
+        | Legacy  | parse error, replaces Sources |
+      And the layer chain for Sources/Legacy is "root ▸ Legacy"
+      And the Config Map shows these settings for Sources/Legacy:
+        | rule | state          | detail | set by |
+        | todo | off (disabled) |        | root   |
+
+    # The Config Map says "parse error" today. SwiftLint reads the file, finds nothing in it, and lints.
+    @wip
+    Scenario: A file with nothing but comments can be read, and changes nothing
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        # Nothing here yet
+        """
+      Then the Config Map lists these folders:
+        | folder | notes           |
+        | root   | -1 disabled     |
+        | Tests  | no rule changes |
+
+  Rule: The Config Map leaves some things out
+
+    # It shows only force_try, since it doesn't read a severity on its own, and counts it nowhere. SwiftLint applies it.
+    @wip
+    Scenario: A severity on its own is a setting like any other
+      Given the file .swiftlint.yml:
+        """yaml
+        force_cast: error
+        force_try:
+          severity: error
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        force_cast: warning
+        """
+      Then the Config Map shows these settings for Tests:
+        | rule       | state   | detail         | set by |
+        | force_cast | warning | overrides root | Tests  |
+        | force_try  | error   |                | root   |
+
+    # Should the folder say so? SwiftLint stops with an error as soon as it needs this file, and lints nothing. For the
+    # project's own file the app shows a warning above every section.
+    @undecided
+    Scenario: Nothing says that a nested file's lists clash
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, force_try]
+        opt_in_rules: [empty_count]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | -1 disabled  |
+        | Tests  | only 2 rules |
+      And the Config Map says about Tests:
+        | notice                                           |
+        | Only 2 rules run here — only_rules set by Tests. |

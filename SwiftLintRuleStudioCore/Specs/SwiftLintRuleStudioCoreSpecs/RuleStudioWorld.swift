@@ -5,12 +5,12 @@ import SwiftLintRuleStudioCore
 /// What one scenario has set up. Each scenario gets its own, and nothing in it is shared, so scenarios can run in
 /// parallel.
 final class RuleStudioWorld {
-    /// The text of the .swiftlint.yml: what `Given the .swiftlint.yml:` wrote, until the app saves over it.
-    private(set) var text: String?
-    /// The same file as the app reads it.
+    /// The scenario's files on disk, the .swiftlint.yml among them.
+    let files = ScenarioFiles()
+    /// The .swiftlint.yml as the app reads it: what `Given the .swiftlint.yml:` wrote, until the app saves over it.
     private(set) var config: YAMLConfigurationEngine.YAMLConfig?
     /// The file as it was before the last change to it, for the change summary.
-    private var previous: YAMLConfigurationEngine.YAMLConfig?
+    private(set) var previous: YAMLConfigurationEngine.YAMLConfig?
     /// The rules the app knows, from `Given SwiftLint has these rules:`.
     private var knownRules: [SwiftLintRuleStudioCore.Rule] = []
     /// The projects Compare Configs is given, left one first.
@@ -19,6 +19,12 @@ final class RuleStudioWorld {
     private var installedVersion: String?
     /// Why the app refused the last change, until a step asks. No other step runs before one does.
     private var refusal: YAMLConfigError?
+    /// The config at the URL the user imports, from `Given a config to import:`.
+    var configToImport: String?
+    /// The time by the app's clock, which stands still until a step moves it.
+    var now = AppClock.start
+    /// Whether macOS lets the app move files to the Trash.
+    var trashWorks = true
 
     /// `nonisolated` because the scenario runner makes each world off the main actor.
     nonisolated init() {
@@ -29,10 +35,10 @@ final class RuleStudioWorld {
     func write(_ yaml: String) throws {
         do {
             config = try YAMLConfigurationEngine.parse(yaml)
-            text = yaml
         } catch {
             throw StepFailure("The app can't read the .swiftlint.yml: \(error.localizedDescription)")
         }
+        try files.write(yaml, to: ".swiftlint.yml")
     }
 
     /// `Given SwiftLint has these rules:`. Which rules the app knows, and their kinds.
@@ -74,20 +80,16 @@ final class RuleStudioWorld {
             throw StepFailure("Compare Configs compares two projects, and the scenario has \(projects.count).")
         }
         let rules = try requireKnownRules()
-        return try inTemporaryFolder { folder in
-            let files = try projects.enumerated().map { index, project in
-                let file = folder.appendingPathComponent("\(index).yml")
-                try project.yaml.write(to: file, atomically: true, encoding: .utf8)
-                return file
-            }
-            return try ConfigComparisonService().compare(
-                config1: files[0],
-                label1: projects[0].name,
-                config2: files[1],
-                label2: projects[1].name,
-                knownRules: rules
-            )
+        let configs = try projects.enumerated().map { index, project in
+            try files.write(project.yaml, to: "../Compared/\(index).yml")
         }
+        return try ConfigComparisonService().compare(
+            config1: configs[0],
+            label1: projects[0].name,
+            config2: configs[1],
+            label2: projects[1].name,
+            knownRules: rules
+        )
     }
 
     /// `Given SwiftLint … is installed`. The app asks the SwiftLint it runs for its version.
@@ -145,7 +147,7 @@ final class RuleStudioWorld {
     }
 
     /// The rules the app knows. Without them it would guess each rule's kind, so a step that needs them fails.
-    private func requireKnownRules() throws -> [SwiftLintRuleStudioCore.Rule] {
+    func requireKnownRules() throws -> [SwiftLintRuleStudioCore.Rule] {
         guard !knownRules.isEmpty else {
             throw StepFailure("The app knows no rules yet: the scenario needs \"Given SwiftLint has these rules:\".")
         }
@@ -203,7 +205,7 @@ final class RuleStudioWorld {
     }
 
     /// Makes a change, keeping the app's refusal for the step that asks about it.
-    private func change(_ body: () throws -> Void) throws {
+    func change(_ body: () throws -> Void) throws {
         do {
             try body()
         } catch let error as YAMLConfigError {
@@ -211,24 +213,23 @@ final class RuleStudioWorld {
         }
     }
 
-    /// Saves `changed` over the file as the app does, then reads the file back.
-    private func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
-        let saved = try inTemporaryFolder { folder in
-            let file = folder.appendingPathComponent(".swiftlint.yml")
-            try text?.write(to: file, atomically: true, encoding: .utf8)
-            try YAMLConfigurationEngine.save(changed, to: file, createBackup: false)
-            return try String(contentsOf: file, encoding: .utf8)
-        }
-        try replace(with: saved)
+    /// Saves `changed` over the file as the app does, with a backup, then reads the file back.
+    func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
+        try YAMLConfigurationEngine.save(changed, to: files.config, backups: backups, now: .fixed(now))
+        try readBack()
     }
 
-    /// Runs `body` with a folder of its own, removed afterwards.
-    private func inTemporaryFolder<Result>(_ body: (URL) throws -> Result) throws -> Result {
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        return try body(folder)
+    /// Takes the file as the app left it on disk. The file before it is kept for the change summary.
+    func readBack() throws {
+        let before = config
+        try write(String(contentsOf: files.config, encoding: .utf8))
+        previous = before
+    }
+
+    /// The whole file as it is on disk, for a step that compares it.
+    func requireText() throws -> String {
+        _ = try requireConfig()
+        return try String(contentsOf: files.config, encoding: .utf8)
     }
 
     /// The file as the app reads it, for a step that needs one. A refusal no step has asked about fails the step, so a
