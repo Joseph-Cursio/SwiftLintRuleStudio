@@ -9,6 +9,12 @@ final class RuleStudioWorld {
     private(set) var text: String?
     /// The same file as the app reads it.
     private(set) var config: YAMLConfigurationEngine.YAMLConfig?
+    /// The file as it was before the last change to it, for the change summary.
+    private var previous: YAMLConfigurationEngine.YAMLConfig?
+    /// The rules the app knows, from `Given SwiftLint has these rules:`.
+    private var knownRules: [SwiftLintRuleStudioCore.Rule] = []
+    /// The projects Compare Configs is given, left one first.
+    private var projects: [(name: String, yaml: String)] = []
     /// Why the app refused the last change, until a step asks. No other step runs before one does.
     private var refusal: YAMLConfigError?
 
@@ -25,6 +31,69 @@ final class RuleStudioWorld {
         } catch {
             throw StepFailure("The app can't read the .swiftlint.yml: \(error.localizedDescription)")
         }
+    }
+
+    /// `Given SwiftLint has these rules:`. Which rules the app knows, and their kinds.
+    func know(_ rules: [SwiftLintRuleStudioCore.Rule]) {
+        knownRules = rules
+    }
+
+    /// `When the .swiftlint.yml becomes:`. A change made in the app or out of it.
+    func replace(with yaml: String) throws {
+        let current = try requireConfig()
+        try write(yaml)
+        previous = current
+    }
+
+    /// `Given the .swiftlint.yml of …:`. The first project is Compare Configs' left side, the second its right.
+    func addProject(named name: String, yaml: String) throws {
+        guard projects.count < 2 else {
+            throw StepFailure("Compare Configs compares two projects, and the scenario has two already.")
+        }
+        projects.append((name, yaml))
+    }
+
+    /// What the change summary says about the last change, worked out as the preview does before a save.
+    func changeSummary() throws -> ConfigChangeSummary {
+        let current = try requireConfig()
+        guard let previous else {
+            throw StepFailure("The .swiftlint.yml hasn't changed, so there is no change summary.")
+        }
+        let diff = YAMLConfigurationEngine.diff(from: previous, to: current)
+        guard let changes = try diff.knowing(requireKnownRules()).changes else {
+            throw StepFailure("The app has no change summary for this change.")
+        }
+        return changes
+    }
+
+    /// What Compare Configs says about the two projects.
+    func comparison() throws -> ConfigComparisonResult {
+        guard projects.count == 2 else {
+            throw StepFailure("Compare Configs compares two projects, and the scenario has \(projects.count).")
+        }
+        let rules = try requireKnownRules()
+        return try inTemporaryFolder { folder in
+            let files = try projects.enumerated().map { index, project in
+                let file = folder.appendingPathComponent("\(index).yml")
+                try project.yaml.write(to: file, atomically: true, encoding: .utf8)
+                return file
+            }
+            return try ConfigComparisonService().compare(
+                config1: files[0],
+                label1: projects[0].name,
+                config2: files[1],
+                label2: projects[1].name,
+                knownRules: rules
+            )
+        }
+    }
+
+    /// The rules the app knows. Without them it would guess each rule's kind, so a step that needs them fails.
+    private func requireKnownRules() throws -> [SwiftLintRuleStudioCore.Rule] {
+        guard !knownRules.isEmpty else {
+            throw StepFailure("The app knows no rules yet: the scenario needs \"Given SwiftLint has these rules:\".")
+        }
+        return knownRules
     }
 
     /// `When the app repairs the file`. What Review Fix… does once the preview is accepted.
@@ -86,17 +155,24 @@ final class RuleStudioWorld {
         }
     }
 
-    /// Saves `changed` over the file as the app does, then reads the file back. The file is in a folder of its own,
-    /// removed afterwards.
+    /// Saves `changed` over the file as the app does, then reads the file back.
     private func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
+        let saved = try inTemporaryFolder { folder in
+            let file = folder.appendingPathComponent(".swiftlint.yml")
+            try text?.write(to: file, atomically: true, encoding: .utf8)
+            try YAMLConfigurationEngine.save(changed, to: file, createBackup: false)
+            return try String(contentsOf: file, encoding: .utf8)
+        }
+        try replace(with: saved)
+    }
+
+    /// Runs `body` with a folder of its own, removed afterwards.
+    private func inTemporaryFolder<Result>(_ body: (URL) throws -> Result) throws -> Result {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent(".swiftlint.yml")
-        try text?.write(to: file, atomically: true, encoding: .utf8)
-        try YAMLConfigurationEngine.save(changed, to: file, createBackup: false)
-        try write(String(contentsOf: file, encoding: .utf8))
+        return try body(folder)
     }
 
     /// The file as the app reads it, for a step that needs one. A refusal no step has asked about fails the step, so a
