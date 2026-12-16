@@ -370,7 +370,7 @@ Example: `.swiftlint.yml.1703467200.backup`
 
 The timestamp is a Unix epoch integer (seconds since 1970-01-01 UTC), always ten digits. Backups are listed newest-first.
 
-A backup is taken before every save, except when the file hasn't changed since the newest backup. Two backups in the same second never overwrite each other: the later one takes the next second. After each successful save the app keeps 50 backups of that configuration in all: the oldest one (the file as it was before the app first changed it) plus the 49 newest. Over that limit, a backup whose contents a newer one repeats — a restore's safety copy, often — is removed first.
+A backup is taken before every save, except when the file hasn't changed since the newest backup. Two backups in the same second never overwrite each other: the later one takes the next second. After each successful save the app keeps 50 backups of that configuration in all: the oldest one (the file as it was before the app first changed it) plus the 49 newest. Over that limit, a backup whose contents a newer one repeats — a restore's safety copy, often — is removed first. The oldest stays even when a newer one repeats it, as happens once you restore it and make another change.
 
 **Backups in the project folder:**
 

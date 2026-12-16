@@ -171,21 +171,27 @@ public struct ConfigBackupStore: Sendable {
     /// restore's safety copy often repeats a version already kept, and counting repeats would
     /// push distinct versions out. Only then are the oldest dropped, keeping the very oldest.
     ///
+    /// The very oldest isn't removed as a repeat either: once it is restored and changed again, a
+    /// newer backup holds the same contents, and that one is pruned in its turn. The newer one
+    /// stays as well, so the newest backup is always the file as the last save found it.
+    ///
     /// Call it after a write succeeds, not before: a write that fails must not cost history.
     /// Best effort, one file at a time — a backup that can't be removed is skipped rather than
     /// failing a save that already happened. Backups in the project folder or in `Earlier` are
     /// never touched.
     public func applyRetention(to configPath: URL) {
         var stored = storedBackups(for: configPath)
-        guard stored.count > retention else { return }
+        guard stored.count > retention, let oldest = stored.last else { return }
         var seen: Set<Data> = []
         stored = stored.filter { backup in
-            guard let contents = try? Data(contentsOf: backup.path), !seen.insert(contents).inserted else {
+            guard backup.id != oldest.id,
+                  let contents = try? Data(contentsOf: backup.path),
+                  !seen.insert(contents).inserted else {
                 return true
             }
             return (try? FileManager.default.removeItem(at: backup.path)) == nil
         }
-        guard stored.count > retention, let oldest = stored.last else { return }
+        guard stored.count > retention else { return }
         let kept = Set(stored.prefix(retention - 1).map(\.id)).union([oldest.id])
         for backup in stored where !kept.contains(backup.id) {
             try? FileManager.default.removeItem(at: backup.path)
