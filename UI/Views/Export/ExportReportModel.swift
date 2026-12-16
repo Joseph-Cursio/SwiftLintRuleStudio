@@ -18,7 +18,6 @@ final class ExportReportModel {
     var includeDetailedList = true
     var includeCodeSnippets = true
     var includeRuleConfig = false
-    var includeHistoricalTrends = false
     var outputPath: String = ""
     var isExporting = false
     var exportComplete = false

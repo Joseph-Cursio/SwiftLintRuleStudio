@@ -49,4 +49,15 @@ struct ExportReportViewTests {
         #expect(hasInclude)
         #expect(hasOutput)
     }
+
+    @Test("Every option to include something in an HTML report can be chosen")
+    func everyOptionCanBeChosen() throws {
+        let content = ExportReportContent(model: ExportReportModel())
+        let toggles = try content.contentSection.inspect().findAll(ViewType.Toggle.self)
+
+        #expect(toggles.count == 4)
+        for toggle in toggles {
+            #expect(!toggle.isDisabled())
+        }
+    }
 }

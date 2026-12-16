@@ -75,15 +75,6 @@ extension ExportReportContent {
                 Toggle("Code snippets for each violation", isOn: $model.includeCodeSnippets)
                     .disabled(model.selectedFormat != .html)
                 Toggle("Rule configuration details", isOn: $model.includeRuleConfig)
-                Toggle(isOn: $model.includeHistoricalTrends) {
-                    HStack(spacing: 4) {
-                        Text("Historical trend comparison")
-                        Text("(future feature)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .disabled(true)
             }
             .toggleStyle(.checkbox)
         }

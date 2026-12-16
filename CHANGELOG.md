@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sandboxed Explorer edition no longer offers Suppress in the Violation Inspector. Suppress only marks a violation in the app's own database, so SwiftLint still reports it everywhere else. Studio keeps it, and its documentation no longer says that it adds a `// swiftlint:disable:next` comment.
 - Violation details no longer show a Code Context section, which only said that loading code snippets was not yet implemented.
 - The preset menu no longer lists "Browse All Presets…", which was greyed out until a later release. Every preset is in the menu itself.
+- The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
 - An opt-in or analyzer rule listed in `disabled_rules` as well as `opt_in_rules` or `analyzer_rules` now shows as off, as SwiftLint runs it. The rule browser, Rule Detail, the dashboard's counts, the health score and Rule Audit showed it as on, while the change summary and Compare Configs already said `disabled_rules` wins.
