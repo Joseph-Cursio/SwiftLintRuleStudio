@@ -25,6 +25,7 @@ Specs/
     comparison/                    what the app says differs between two configs
     importing/                     what importing a config from a URL leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
+    nested/                        which of a project's files apply in each of its folders
     rules/                         which rules run, and the lists that decide it
     saving/                        what a save changes in the file, and what it leaves as it was
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
@@ -41,6 +42,7 @@ So far:
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 - [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
+- [nested/nearest_config.feature](Features/nested/nearest_config.feature): which of a project's files apply in a folder, and what the Config Map says about them: the file that decided each setting, and the files and paths that have no effect there.
 
 [Issue 141](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/141) lists the features to write next.
 
@@ -55,4 +57,4 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 
 ## What they don't check
 
-The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
+The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.

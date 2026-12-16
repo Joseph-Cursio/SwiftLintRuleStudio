@@ -152,6 +152,7 @@ struct RuleStudioStepsTests {
         migrating,
         importing,
         saving,
+        mapping,
     ]
 
     @Test(arguments: failingCases.flatMap(\.self))

@@ -16,6 +16,7 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `Given SwiftLint has these rules:` and a table with the columns `rule` and `kind` | Every rule the app knows, with its kind. The app reads them from the SwiftLint installed here. The steps that compare need them, and fail without. | A `Rule` for each row, given to the comparison as `knownRules`. |
 | `Given the .swiftlint.yml of {word}:` and a `"""yaml` doc string | A project's file, for Compare Configs. The word is the project's name. The first project is on the left, the second on the right. | The doc string, written to a file of its own when a step compares the two. |
 | `Given the project has no .swiftlint.yml` | The project the app has open has no file yet. A scenario that has given it one fails the step. | Nothing is written. |
+| `Given the file {word}:` and a `"""yaml` doc string | A file of the project, for the Config Map. The word is its path from the project's folder, such as `Tests/.swiftlint.yml`, or `../Shared/base.yml` for one outside it. It may be one the app can't read. | The doc string, written to that path. The other steps read the project's own file only after `Given the .swiftlint.yml:`. |
 | `Given a config to import:` and a `"""yaml` doc string | The config at the URL the user types into Import Config. | Kept, and given to the importer by a fetcher that needs no network. |
 | `Given SwiftLint {word} is installed` | The version of the SwiftLint the app runs, such as `0.65.1`. The steps about the Migration Assistant and Version Check need it, and fail without. | Kept, and given to both as the current version. |
 
@@ -61,8 +62,13 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then the import preview warns:` and a table with the column `warning` | Every warning Import Config shows once it has fetched the config, in order. | `ConfigImportService.fetchAndPreview(from:currentConfigPath:)`, its `validationErrors`. |
 | `Then the import preview calls it valid` | The preview says **Valid**, with no warning. | The same, with none. |
 | `Then the import preview counts these changes:` and a table with the column `change` | Every line under **Changes from Current Config**, in the order shown. It needs the rules. | The preview's `diff`, then `knowing(_:)` with the rules, counted as the app's `RuleChangeSummary` does. |
+| `Then the Config Map lists these folders:` and a table with the columns `folder` and `notes` | Every folder in the Config Map's list, in order. **notes** is all its row says besides the name, as VoiceOver reads it: what the file changes, which file it replaces, which files it pulls in, and `ineffective exclusions` for the yellow triangle. | `ConfigTreeDiscovery.discover(in:)`, then `ConfigMapPresenter.treeRows(for:)`. |
+| `Then the layer chain for {word} is {string}` | The files that apply in the folder, joined by ` ▸ ` as in the Config Map. The word is the folder's path from the project's folder, or `root` for that folder itself, here and in the three steps below. The Config Map offers only the folders it lists, but the steps answer for any. | `ResolvedConfigurationEngine.resolve(at:in:)`, then `ConfigMapPresenter.display(for:in:)`. |
+| `Then the Config Map shows these settings for {word}:` and a table with the columns `rule`, `state`, `detail` and `set by` | Every row under **Settings in effect here**, in order. **detail** is the small text under the state, and mostly empty. | The same, its `ruleRows`. |
+| `Then the Config Map says about {word}:` and a table with the column `notice` | Every notice above those settings, in order. | The same, its notices. |
+| `Then the Config Map has nothing to say about {word}` | The same, with no notice. | The same. |
 
-The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts too. If one changes on screen, change it there and in the features too.
+The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts and the Config Map's notes too. If one changes on screen, change it there and in the features too.
 
 The library doesn't know SwiftLint's rules, so the step can't tell a misspelt rule or a wrong kind: check both with `swiftlint rules` when writing a row.
 
