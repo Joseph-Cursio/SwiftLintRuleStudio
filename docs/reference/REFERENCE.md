@@ -301,7 +301,7 @@ Selecting a violation opens its detail in the right panel.
 
 Clicking **Suppress** opens a dialog with an optional "Suppression Reason" text field (3–6 lines). If no reason is entered, the default reason "Suppressed via Violation Inspector" is used.
 
-The suppression generates a `// swiftlint:disable:next <ruleID>` comment at the violation's location. Suppressed violations remain in the list with a "Suppressed" badge, but are excluded from violation counts.
+The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark while the rule, file, line and message stay the same.
 
 To suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 
@@ -586,6 +586,6 @@ If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` b
 | **Opt-In Rule** | A SwiftLint rule that is **off by default** across all projects. It must be explicitly enabled by adding its identifier to `opt_in_rules` in the config. Opt-in rules are marked with a neutral "Opt-In Rule" badge in the detail panel and an "Opt-In" tag in the rule list. |
 | **Severity** | The level at which a violation is reported. Options: `warning` (non-blocking, shown in orange), `error` (blocking, shown in red), `hint` (informational). The default severity for most rules is `warning`. |
 | **Simulation** | A dry-run of SwiftLint using a temporary config that includes a rule not currently in the workspace config. The result shows how many violations the rule would produce without actually modifying the config. |
-| **Suppressed Violation** | A violation that has been intentionally acknowledged via a `// swiftlint:disable:next <ruleID>` inline comment. Suppressed violations remain in the database but are excluded from counts. |
+| **Suppressed Violation** | A violation marked as intentional, with a reason, in the app's own database. The source isn't changed, so SwiftLint still reports it outside the app. The Dashboard and Rule Detail don't count it. |
 | **Violation** | A specific location in source code where a SwiftLint rule was triggered. Identified by rule ID, file path, line, column, severity, and message. |
 | **Workspace** | A directory containing a Swift project (identified by the presence of `.swift` files, `.xcodeproj`, `.xcworkspace`, or `Package.swift`). The app operates on one workspace at a time. |
