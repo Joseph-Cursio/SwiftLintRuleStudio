@@ -85,6 +85,14 @@ xcodebuild test -scheme SwiftLintRuleStudio -destination 'platform=macOS'
 
 The test suite uses the [Swift Testing](https://developer.apple.com/xcode/swift-testing/) framework (500+ tests).
 
+### Specs: what the app does, as examples that run
+
+[SwiftLintRuleStudioCore/Specs](SwiftLintRuleStudioCore/Specs) says what the app does with a `.swiftlint.yml`, as Gherkin scenarios that run as tests, so they can't drift from the code the way prose can. So far, [rule_enablement.feature](SwiftLintRuleStudioCore/Specs/Features/rules/rule_enablement.feature) shows which rules run under a config. [Specs/README.md](SwiftLintRuleStudioCore/Specs/README.md) says how to read and run them.
+
+```bash
+swift test --package-path SwiftLintRuleStudioCore --filter '^SwiftLintRuleStudioCoreSpecs\.'
+```
+
 ---
 
 ## Project Structure
@@ -124,6 +132,7 @@ This application is, at its core, a graphical wrapper around [SwiftLint](https:/
 **Testing:**
 
 - **[ViewInspector](https://github.com/nalexn/ViewInspector)** (v0.10.3) — Runtime inspection of SwiftUI views in unit tests. MIT License.
+- **[SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)** (v0.1.0) — Runs the specs' Gherkin feature files as Swift Testing tests. MIT License.
 
 ---
 
