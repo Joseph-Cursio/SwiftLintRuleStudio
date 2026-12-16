@@ -61,6 +61,7 @@ enum RuleStudioSteps {
             )
         }
         try defineComparisons(in: &registry)
+        try defineMigrations(in: &registry)
         return registry
     }
 
@@ -95,6 +96,22 @@ enum RuleStudioSteps {
             what: "The rules the app says are listed twice",
             header: header
         )
+    }
+
+    /// Whether the table has exactly what the app shows, in its order.
+    static func checkRows(_ rows: [[String]], against table: DataTable, columns: [String], what: String) throws {
+        let header = table.header ?? []
+        try expect(
+            header == columns,
+            "The table's columns are \(header.joined(separator: ", ")). "
+                + "They have to be \(columns.joined(separator: ", "))."
+        )
+        try expectEqual(rows: rows, Array(table.rows.dropFirst()), what: what, header: header)
+    }
+
+    static func expectNoRows(_ rows: [[String]], what: String) throws {
+        let entries = rows.map { $0.filter { !$0.isEmpty }.joined(separator: ": ") }
+        try expect(rows.isEmpty, "\(what) shows \(entries.joined(separator: "; ")).")
     }
 
     /// `text` as rows of one cell, so a failure shows which lines differ.

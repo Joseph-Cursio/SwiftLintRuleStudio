@@ -95,6 +95,10 @@ public protocol MigrationAssistantProtocol: Sendable {
 
 public final class MigrationAssistant: MigrationAssistantProtocol {
 
+    public init() {
+        // Declared only to make the initializer public.
+    }
+
     public func detectMigrations(
         config: YAMLConfigurationEngine.YAMLConfig,
         fromVersion: String,
