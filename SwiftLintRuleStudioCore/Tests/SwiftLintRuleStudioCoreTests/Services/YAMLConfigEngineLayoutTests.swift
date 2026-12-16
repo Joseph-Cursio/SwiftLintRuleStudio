@@ -172,6 +172,7 @@ struct YAMLConfigEngineLayoutTests {
         "excluded: [a, b]\nopt_in_rules:\n  - empty_count\n",
         "base: &base\n  warning: 1\nline_length: *base\n",
         "# header\n\nopt_in_rules:\n- empty_count\n- array_init\n",
+        "---\nopt_in_rules:\n- empty_count\n- array_init\n",
         "custom_rules:\n  no_print:\n    regex: 'print\\('\n    message: \"No print\"\n",
         "line_length:\n  warning: 1.0\n  ignores_urls: 1\n  ignores_comments: on\n",
     ])
@@ -226,6 +227,42 @@ struct YAMLConfigEngineLayoutTests {
         let result = try edited(yaml) { $0.optInRules = ["empty_count"] }
 
         #expect(result.hasPrefix(yaml))
+    }
+
+    @Test("A file that starts with --- is edited in place", arguments: [
+        "---\n",
+        "--- # yamllint wants this\n",
+        "---  \n\n",
+        "\n# Agreed with the team\n\n---\n# Not our code\n",
+        "---\n# Agreed with the team\n\n# Not our code\n",
+    ])
+    func startMarker(opening: String) throws {
+        let yaml = opening + Self.handWritten
+
+        let result = try edited(yaml) { $0.disabledRules = ["redundant_string_enum_value"] }
+
+        #expect(result == yaml.replacingOccurrences(of: "  - todo\n", with: ""))
+    }
+
+    @Test("Removing the first section keeps --- and what's above it, and removes the section's comment")
+    func removingTheSectionBelowTheStartMarker() throws {
+        let yaml = "# Agreed with the team\n---\n# Wide screens\nline_length: 120\n\n# Lists\n\nexcluded:\n  - Pods\n"
+
+        let result = try edited(yaml) {
+            $0.rules["line_length"] = nil
+            $0.scalarShorthandRules = []
+        }
+
+        #expect(result == "# Agreed with the team\n---\n# Lists\n\nexcluded:\n  - Pods\n")
+    }
+
+    @Test("A file with other document syntax is written out again, with the same values", arguments: [
+        "%YAML 1.1\n---\nexcluded:\n  - Pods\n",
+        "--- {excluded: [Pods]}\n",
+        "---\nexcluded:\n  - Pods\n...\n",
+    ])
+    func otherDocumentSyntax(yaml: String) throws {
+        #expect(try edited(yaml) { _ in } == "excluded:\n  - Pods\n")
     }
 
     @Test("A section that uses another's anchor is regenerated; the rest is kept")
