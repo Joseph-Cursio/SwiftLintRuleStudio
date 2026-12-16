@@ -103,7 +103,8 @@ public enum WorkspaceAnalyzerTestHelpers {
             if current == expected { return true }
             try? await Task.sleep(nanoseconds: 20_000_000)
         }
-        return false
+        // On a busy machine the sleep can outlast the timeout, so look once more before giving up.
+        return await MainActor.run { analyzer.isAnalyzing } == expected
     }
 
     /// Remove a temporary workspace directory

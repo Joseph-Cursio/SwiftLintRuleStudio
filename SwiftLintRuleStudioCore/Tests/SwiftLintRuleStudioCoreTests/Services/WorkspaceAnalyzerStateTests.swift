@@ -266,4 +266,19 @@ struct WorkspaceAnalyzerStateTests {
         let configHash = await MainActor.run { result.configHash }
         #expect(configHash != nil)
     }
+
+    @Test("Waiting for an analyzing state still checks once when the time is already up")
+    func waitForAnalyzingStateChecksAfterTheTimeout() async {
+        let analyzer = await MainActor.run {
+            WorkspaceAnalyzer(
+                swiftLintCLI: WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor(),
+                violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage()
+            )
+        }
+        #expect(await WorkspaceAnalyzerTestHelpers.waitForAnalyzingState(analyzer, expected: false, timeoutSeconds: 0))
+        #expect(
+            await WorkspaceAnalyzerTestHelpers
+                .waitForAnalyzingState(analyzer, expected: true, timeoutSeconds: 0) == false
+        )
+    }
 }

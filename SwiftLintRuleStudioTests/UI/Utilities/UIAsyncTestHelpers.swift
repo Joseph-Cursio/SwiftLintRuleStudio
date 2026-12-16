@@ -7,6 +7,10 @@ import SwiftUI
 import ViewInspector
 
 // Helpers for async test operations
+//
+// The waits check their condition once more after the timeout. A full run has hundreds of tests
+// queueing for the main actor, so a 50 ms sleep can take seconds to resume. A wait that comes
+// back after its deadline has not looked since before it slept, and the condition may well hold.
 enum UIAsyncTestHelpers {
 
     /// Waits for a condition to become true
@@ -22,7 +26,7 @@ enum UIAsyncTestHelpers {
             }
             try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
         }
-        return false
+        return condition()
     }
 
     /// Waits for an async condition to become true
@@ -38,7 +42,7 @@ enum UIAsyncTestHelpers {
             }
             try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
         }
-        return false
+        return await condition()
     }
 
     /// Waits for a MainActor condition to become true
@@ -55,7 +59,7 @@ enum UIAsyncTestHelpers {
             }
             try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
         }
-        return false
+        return condition()
     }
 
     /// Waits for text to appear in a view
