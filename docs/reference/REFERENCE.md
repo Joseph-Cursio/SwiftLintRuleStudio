@@ -128,7 +128,7 @@ The Bulk Operation Toolbar is visible only when multi-select mode is active. It 
 |--------|--------|
 | **Enable All** | Marks all selected rules as enabled in a proposed config; opt-in rules are added to `opt_in_rules` and removed from `disabled_rules` |
 | **Disable All** | Marks all selected rules as disabled; rules are removed from `opt_in_rules` |
-| **Set Severity** | Sets a uniform severity (Warning / Error) for all selected rules |
+| **Set Severity** | Sets a uniform severity (Warning / Error) for the selected rules that are on. SwiftLint warns about settings for a rule that is off, so those are skipped, and the preview names them |
 | **Preview** | Opens the YAML Diff Preview sheet showing the combined change for all selected rules |
 | **Clear Selection** | Deselects all rules without exiting multi-select mode |
 

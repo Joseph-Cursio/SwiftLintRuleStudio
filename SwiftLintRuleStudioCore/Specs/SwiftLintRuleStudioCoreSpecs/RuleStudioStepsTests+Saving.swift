@@ -10,6 +10,17 @@ extension RuleStudioStepsTests {
 
         """
 
+    nonisolated private static let off = """
+            Given the .swiftlint.yml:
+              \"""
+              disabled_rules:
+                - todo
+              \"""
+
+        """
+
+    nonisolated private static let severityOfTodo = "the user sets the severity of todo to error"
+    nonisolated private static let leavesOut = "the app leaves out these rules, since they are off:"
     nonisolated private static let settings = "the user saves these settings of line_length:"
 
     nonisolated static let saving: [FailingCase] = [
@@ -24,6 +35,40 @@ extension RuleStudioStepsTests {
             steps: limits + "    When the user sets the severity of line_length to error\n",
             failingStep: "the user sets the severity of line_length to error",
             message: "The file has these settings for line_length already"
+        ),
+        FailingCase(
+            testDescription: "a severity for a rule that is off, which no step says is left out",
+            steps: off + """
+                    When \(severityOfTodo)
+                    Then the app finds nothing to repair
+
+                """,
+            failingStep: "the app finds nothing to repair",
+            message: "The app left out rules that are off: todo"
+        ),
+        FailingCase(
+            testDescription: "another rule said to be left out",
+            steps: off + """
+                    When \(severityOfTodo)
+                    Then \(leavesOut)
+                      | rule       |
+                      | force_cast |
+
+                """,
+            failingStep: leavesOut,
+            message: "The rules the app leaves out"
+        ),
+        FailingCase(
+            testDescription: "a rule that is on, said to be left out",
+            steps: limits + """
+                    When the user sets the severity of line_length to warning
+                    Then \(leavesOut)
+                      | rule        |
+                      | line_length |
+
+                """,
+            failingStep: leavesOut,
+            message: "The app left out no rules."
         ),
         FailingCase(
             testDescription: "a severity with no config",

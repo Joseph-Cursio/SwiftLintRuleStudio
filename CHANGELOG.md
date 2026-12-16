@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - HTML reports include the code snippets that "Code snippets for each violation" offers. Files in the workspace were looked for in the wrong folder, so their snippets were left out without a message.
 - In the sandboxed Explorer edition, Export in the export form opens a save window. The form used to fill in a path on the Desktop, where the sandbox doesn't let the app save, so exporting to it always failed.
 - In Studio's export form, the output path's extension follows the chosen format. Choosing JSON or CSV used to leave the path ending in `.html`, and the report was saved under that name. A path with an extension of your own is left alone.
+- Set Severity in the Rule Browser skips rules that are off (#150). It used to write settings for them, and SwiftLint then warned about those settings on every run. The preview names the rules that were skipped. If every selected rule is off, an alert says so instead.
 
 ---
 

@@ -172,7 +172,7 @@ enum RuleStudioSteps {
 
     /// A rule as the app's catalog has it. An analyzer rule is opt-in too, as `swiftlint rules` reports every one.
     /// The type is qualified because Gherkin has a `Rule` of its own, a feature file's `Rule:`.
-    private static func makeRule(
+    static func makeRule(
         named name: String,
         kind: String,
         category: String = "lint"

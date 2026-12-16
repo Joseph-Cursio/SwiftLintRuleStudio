@@ -231,7 +231,7 @@ When you want to enable or disable many rules at once, multi-select mode lets yo
 3. The **Bulk Operation Toolbar** appears at the bottom of the rule list with these actions:
    - **Enable All** — enable every selected rule
    - **Disable All** — disable every selected rule
-   - **Set Severity** — set a uniform severity across all selected rules
+   - **Set Severity** — set a uniform severity across the selected rules that are on (rules that are off are skipped)
    - **Clear Selection** — deselect everything
 4. Click **Preview** to see the combined YAML diff for all selected rules.
 5. Click **Save** — all changes are written in a single atomic operation with one backup created.
