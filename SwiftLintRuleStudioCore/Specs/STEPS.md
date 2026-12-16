@@ -2,7 +2,7 @@
 
 The phrases the feature files in `Features/` may use, what each one means to a reader, and what its step definition does. Keep the list small: a new phrase belongs here only when no existing one can say it. Steps describe what a user of the app sees (the config, and what the app says about it), never how the app is built.
 
-The step definitions are in `SwiftLintRuleStudioCoreSpecs/RuleStudioSteps.swift`, with those about comparing in `RuleStudioSteps+Comparing.swift` and those about old rules in `RuleStudioSteps+Migrating.swift`, exactly the phrases below, and the state a scenario builds up is in `SwiftLintRuleStudioCoreSpecs/RuleStudioWorld.swift`. `SwiftLintRuleStudioCoreSpecs/RuleStudioStepsTests.swift` runs the steps against scenarios that say something false, so a check that stopped checking would fail there. The steps use only the library's public API, with a plain `import SwiftLintRuleStudioCore`, as the app does. Each scenario gets a world of its own, so no scenario sees another's config.
+The step definitions are in `SwiftLintRuleStudioCoreSpecs/RuleStudioSteps.swift` and, for one part of the app each, the `RuleStudioSteps+….swift` files beside it, such as `RuleStudioSteps+Importing.swift`. They are exactly the phrases below. The state a scenario builds up is in `RuleStudioWorld.swift`, split up the same way, and its files are in a temporary folder of its own, which `ScenarioFiles.swift` makes and removes. `RuleStudioStepsTests.swift` and its `+` files run the steps against scenarios that say something false, so a check that stopped checking would fail there. The steps use only the library's public API, with a plain `import SwiftLintRuleStudioCore`, as the app does. Each scenario gets a world of its own, so no scenario sees another's config.
 
 A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (anything up to whitespace) and `{string}` (in double or single quotes, which the value leaves out). That is SwiftGherkin's subset of Cucumber Expressions: `(s)` and `/` are literal, not optional text or alternatives, and `\{` stands for a brace. A phrase matches a step's whole text, whatever its keyword. A step two phrases match fails as ambiguous.
 
@@ -15,6 +15,8 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `Given the .swiftlint.yml:` and a `"""yaml` doc string | The one config the app reads, as written. A file the app can't read fails the step. | `YAMLConfigurationEngine.parse(_:)` of the doc string. |
 | `Given SwiftLint has these rules:` and a table with the columns `rule` and `kind` | Every rule the app knows, with its kind. The app reads them from the SwiftLint installed here. The steps that compare need them, and fail without. | A `Rule` for each row, given to the comparison as `knownRules`. |
 | `Given the .swiftlint.yml of {word}:` and a `"""yaml` doc string | A project's file, for Compare Configs. The word is the project's name. The first project is on the left, the second on the right. | The doc string, written to a file of its own when a step compares the two. |
+| `Given the project has no .swiftlint.yml` | The project the app has open has no file yet. A scenario that has given it one fails the step. | Nothing is written. |
+| `Given a config to import:` and a `"""yaml` doc string | The config at the URL the user types into Import Config. | Kept, and given to the importer by a fetcher that needs no network. |
 | `Given SwiftLint {word} is installed` | The version of the SwiftLint the app runs, such as `0.65.1`. The steps about the Migration Assistant and Version Check need it, and fail without. | Kept, and given to both as the current version. |
 
 ### When
@@ -28,6 +30,7 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `When the user turns off these rules together:` and a table with the columns `rule` and `kind` | The user selects the rules in the Rule Browser's multi-select mode and disables them in one go. | The same, with every rule in one call. |
 | `When the user applies the migration from SwiftLint {word}` | The user gives this as the previous version in the Migration Assistant, then previews the plan and applies it. A plan with no Auto step fails the step, since there is nothing to apply. | `MigrationAssistant.detectMigrations(config:fromVersion:toVersion:)` and `applyMigration(_:to:)`, then the same save. |
 | `When the user fixes the renamed rule {word} in Version Check` | The user clicks **Fix** beside the rule, given by its old name. A rule Version Check doesn't list as renamed fails the step. **Fix All Renames** does the same for each rule in turn. | `renameRule(_:to:)`, then the same save. |
+| `When the user imports it with {word}` | The user fetches the config to import, chooses `Merge` or `Replace`, and clicks **Apply Import**. | `ConfigImportService.fetchAndPreview(from:currentConfigPath:)`, then `applyImport(preview:mode:to:)` over the file, then read back. |
 
 The app may refuse to change the file. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal.
 
@@ -53,8 +56,11 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then Version Check reports:` and a table with the columns `section`, `rule` and `label` | Every issue, in the order shown. **section** is the title on screen. **label** is the text beside the rule, or for a renamed rule the arrow and its new name. A deprecated rule with no replacement has none. The explanation under a rule isn't covered, and neither are the new rules, which have a step of their own. | `VersionCompatibilityChecker.checkCompatibility(config:swiftLintVersion:)`. |
 | `Then Version Check finds no issues` | The same, with no issues. | The same. |
 | `Then Version Check offers these rules as new or not:` and a table with the columns `rule` and `offered` | Whether each rule is under **New Rules Available**: `yes` or `no`. Only the rules listed are checked, since the list is long. | The same report's `availableNewRules`. |
+| `Then the import preview warns:` and a table with the column `warning` | Every warning Import Config shows once it has fetched the config, in order. | `ConfigImportService.fetchAndPreview(from:currentConfigPath:)`, its `validationErrors`. |
+| `Then the import preview calls it valid` | The preview says **Valid**, with no warning. | The same, with none. |
+| `Then the import preview counts these changes:` and a table with the column `change` | Every line under **Changes from Current Config**, in the order shown. It needs the rules. | The preview's `diff`, then `knowing(_:)` with the rules, counted as the app's `RuleChangeSummary` does. |
 
-The section titles are the app's, which the specs can't reach, so the step definitions repeat them. If a title changes on screen, change it there and in the features too.
+The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts too. If one changes on screen, change it there and in the features too.
 
 The library doesn't know SwiftLint's rules, so the step can't tell a misspelt rule or a wrong kind: check both with `swiftlint rules` when writing a row.
 

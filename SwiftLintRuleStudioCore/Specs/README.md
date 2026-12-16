@@ -23,6 +23,7 @@ Specs/
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     comparison/                    what the app says differs between two configs
+    importing/                     what importing a config from a URL leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
     rules/                         which rules run, and the lists that decide it
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
@@ -37,6 +38,7 @@ So far:
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
+- [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 
 [Issue 141](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/141) lists the features to write next.
 

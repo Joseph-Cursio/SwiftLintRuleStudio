@@ -61,6 +61,7 @@ enum RuleStudioSteps {
         }
         try defineComparisons(in: &registry)
         try defineMigrations(in: &registry)
+        try defineImporting(in: &registry)
         return registry
     }
 
