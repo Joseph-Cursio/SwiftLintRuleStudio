@@ -50,4 +50,100 @@ struct YAMLConfigEngineLayoutBoundaryTests {
 
         #expect(result == "\"disabled_rules\":\n  - todo\n  - force_cast\n'line_length': 120\n")
     }
+
+    // MARK: - Comments of a section that goes
+
+    @Test("A repair keeps the comments of the lists it drops, in the order its preview shows")
+    func repairKeepsDroppedListsComments() throws {
+        let yaml = """
+            # Too noisy
+            disabled_rules:
+              - line_length
+            # The rules we agreed on
+            only_rules:
+              - force_cast
+            # Worth trying
+            # for a month
+            opt_in_rules:
+              - empty_count
+
+            """
+        let repaired = try YAMLConfigurationEngine.parse(yaml).normalizedRuleLists()
+        let saved = try YAMLConfigurationEngine.serialize(repaired, preservingLayoutOf: yaml)
+
+        #expect(saved == """
+            # The rules we agreed on
+            # Worth trying
+            # for a month
+            # Too noisy
+            only_rules:
+              - force_cast
+              - empty_count
+
+            """)
+        #expect(try saved == YAMLConfigurationEngine.serialize(repaired))
+    }
+
+    @Test("A renamed rule's comment joins its new name's where both have settings")
+    func renameKeepsBothComments() throws {
+        let yaml = """
+            # Old limits
+            variable_name:
+              severity: error
+            # New limits
+            identifier_name:
+              min_length: 3
+
+            """
+        var config = try YAMLConfigurationEngine.parse(yaml)
+        config.renameRule("variable_name", to: "identifier_name")
+
+        let saved = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
+
+        #expect(saved == """
+            # New limits
+            # Old limits
+            identifier_name:
+              min_length: 3
+              severity: error
+
+            """)
+    }
+
+    @Test("A removed section takes its own comment with it, even where another section's reads the same")
+    func removedSectionTakesItsComment() throws {
+        let yaml = "# TODO\nexcluded:\n  - Pods\n# TODO\nopt_in_rules:\n  - empty_count\n"
+        var config = try YAMLConfigurationEngine.parse(yaml)
+        config.optInRules = nil
+
+        let saved = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
+
+        #expect(saved == "# TODO\nexcluded:\n  - Pods\n")
+    }
+
+    @Test("A comment standing on its own below a removed section stays", arguments: [
+        // Between two sections, at the top of the file, and at its end.
+        (
+            "excluded:\n  - Pods\n\nopt_in_rules:\n  - todo\n\n# -- Settings --\n\nline_length: 120\n",
+            "excluded:\n  - Pods\n\n# -- Settings --\n\nline_length: 120\n"
+        ),
+        (
+            "excluded:\n  - Pods\nopt_in_rules:\n  - todo\n\n# -- Settings --\n\nline_length: 120\n",
+            "excluded:\n  - Pods\n\n# -- Settings --\n\nline_length: 120\n"
+        ),
+        (
+            "opt_in_rules:\n  - todo\n\n# -- Settings --\n\nline_length: 120\n",
+            "# -- Settings --\n\nline_length: 120\n"
+        ),
+        (
+            "line_length: 120\n\nopt_in_rules:\n  - todo\n\n# See the wiki\n",
+            "line_length: 120\n\n# See the wiki\n"
+        ),
+    ])
+    func standaloneCommentStays(yaml: String, expected: String) throws {
+        var config = try YAMLConfigurationEngine.parse(yaml)
+        config.optInRules = nil
+
+        #expect(try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml) == expected)
+    }
 }

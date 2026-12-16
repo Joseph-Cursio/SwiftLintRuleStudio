@@ -19,6 +19,29 @@ struct LayoutSection {
     var tail: [String]
 
     var lines: [String] { leading + [keyLine] + core + tail }
+
+    /// The comments of `dropped` sections that `target` has above this section's key and this
+    /// section doesn't, in `target`'s order: the configuration moved them there, as the repair of
+    /// the rule lists and a rule's rename do. A dropped section's other comments go with it.
+    func commentsMoved(from dropped: [Self], in target: Self) -> [String] {
+        var added = target.leading
+        if !leading.isEmpty, let own = added.firstRange(of: leading) {
+            added.removeSubrange(own)
+        }
+        return dropped
+            .filter { !$0.leading.isEmpty }
+            .compactMap { added.firstRange(of: $0.leading) }
+            .sorted { $0.lowerBound < $1.lowerBound }
+            .flatMap { added[$0] }
+    }
+
+    /// The comments below this section that a blank line sets apart from the next one, so they
+    /// aren't about either, with the blank lines around them. They stay when the section goes.
+    /// The first blank line is left out where they come `afterBlankLine` already.
+    func standaloneComments(afterBlankLine: Bool) -> [String] {
+        guard let first = tail.firstIndex(where: { $0.hasPrefix("#") }) else { return [] }
+        return Array(afterBlankLine ? tail[first...] : tail[...])
+    }
 }
 
 /// A file as the lines before its first section, then its sections.

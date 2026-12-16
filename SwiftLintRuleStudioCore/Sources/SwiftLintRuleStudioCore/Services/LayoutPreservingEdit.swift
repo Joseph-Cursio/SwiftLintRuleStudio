@@ -23,8 +23,20 @@ enum LayoutPreservingEdit {
         // with one; new sections follow it.
         let separatesSections = document.sections.dropLast().contains { $0.tail.contains(where: isBlank) }
 
-        var sections = document.sections.compactMap { section in
-            targetSections[section.key].map { edit(section, toMatch: $0) }
+        let dropped = document.sections.filter { targetSections[$0.key] == nil }
+        var sections: [LayoutSection] = []
+        for section in document.sections {
+            if let wanted = targetSections[section.key] {
+                var kept = edit(section, toMatch: wanted)
+                kept.leading += section.commentsMoved(from: dropped, in: wanted)
+                sections.append(kept)
+            } else if let last = sections.indices.last {
+                let endsWithBlankLine = sections[last].tail.last.map(isBlank) ?? false
+                sections[last].tail += section.standaloneComments(afterBlankLine: endsWithBlankLine)
+            } else {
+                let endsWithBlankLine = document.prefix.last.map(isBlank) ?? true
+                document.prefix += section.standaloneComments(afterBlankLine: endsWithBlankLine)
+            }
         }
         for section in target.sections where !existingKeys.contains(section.key) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
