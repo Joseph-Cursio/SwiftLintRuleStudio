@@ -71,18 +71,26 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
 
         // Generate diff against current config if it exists
         var diff: YAMLConfigurationEngine.ConfigDiff?
+        var optionsLeftOut: [String] = []
 
         if let currentPath = currentConfigPath,
            FileManager.default.fileExists(atPath: currentPath.path) {
-            diff = YAMLConfigurationEngine.diff(
-                from: try YAMLConfigurationEngine.loadConfig(at: currentPath),
-                to: parsedConfig
-            )
+            let current = try YAMLConfigurationEngine.loadConfig(at: currentPath)
+            diff = YAMLConfigurationEngine.diff(from: current, to: parsedConfig)
+            // With no file to merge into, the whole import becomes the file.
+            optionsLeftOut = current.optionsLeftOut(of: parsedConfig)
         }
 
         // Basic validation (only if no errors already added)
-        if validationErrors.isEmpty, parsedConfig.ruleIds.isEmpty, parsedConfig.rulesWithSettings.isEmpty {
+        if validationErrors.isEmpty, parsedConfig.namesNoRules {
             validationErrors.append("Configuration appears empty - no rules defined.")
+        }
+        let invalidRules = parsedConfig.rulesWithInvalidSettings.sorted()
+        if !invalidRules.isEmpty {
+            validationErrors.append(Self.invalidSettingsWarning(for: invalidRules))
+        }
+        if !optionsLeftOut.isEmpty {
+            validationErrors.append(Self.optionsLeftOutWarning(for: optionsLeftOut))
         }
         if parsedConfig.hasOnlyRulesConflict {
             validationErrors.append(Self.onlyRulesConflictWarning)
@@ -100,6 +108,18 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     /// Shown for an import SwiftLint itself would reject (issue #83); applying it is refused.
     static let onlyRulesConflictWarning = "SwiftLint rejects this configuration: it lists rules under "
         + "only_rules and also under opt_in_rules or disabled_rules, so it can't be imported."
+
+    /// Shown for rules whose lines in the import do nothing, such as `force_cast: false`.
+    private static func invalidSettingsWarning(for rules: [String]) -> String {
+        "SwiftLint can't read the settings of \(rules.joined(separator: ", ")), so importing them changes "
+            + "nothing. To turn a rule off, list it under disabled_rules."
+    }
+
+    /// Shown for the import's options that a merge doesn't take.
+    private static func optionsLeftOutWarning(for options: [String]) -> String {
+        "Merge leaves out \(options.joined(separator: ", ")), because a file that an option names "
+            + "isn't imported with it."
+    }
 
     public func applyImport(preview: ConfigImportPreview, mode: ImportMode, to configPath: URL) throws {
         // Refused in both modes. Replace would write it as is, and Merge would quietly drop
@@ -138,8 +158,10 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     }
 
     /// Merge `imported` onto `existing`: imported rule configs override conflicts, matching a
-    /// rule's deprecated name with its current one, every list field unions, and the scalar
-    /// `reporter` is overridden when the import provides one.
+    /// rule's deprecated name with its current one, every list field unions, custom rules join
+    /// the file's own, and `reporter` and SwiftLint's other options are overridden when the
+    /// import provides them. Options that name a file stay behind
+    /// (``YAMLConfigurationEngine/YAMLConfig/optionsLeftOut(of:)``).
     ///
     /// The rule lists combine the way SwiftLint combines a parent config with a child
     /// config, the import playing the child, so two files SwiftLint accepts merge into one it
@@ -176,6 +198,8 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
             merged.optInRules = unioned(merged.optInRules, imported.optInRules)
             merged.onlyRules = unioned(merged.onlyRules, imported.onlyRules)
         }
+        merged.takeCustomRules(from: imported)
+        merged.takeOptions(from: imported)
         return merged.normalizedRuleLists()
     }
 

@@ -71,15 +71,34 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     /// Replaces the settings of every rule `other` configures with the ones it has, under the
-    /// name this file already has them under. A bare severity arrives as one.
+    /// name this file already has them under. Settings the engine can't read, such as
+    /// `line_length: [120, 200]`, and a bare severity arrive as they're written. Settings
+    /// SwiftLint can't read set nothing, so this file keeps its own.
     internal mutating func takeSettings(from other: Self) {
-        for ruleId in other.rulesWithSettings {
-            guard let settings = other.settings(of: ruleId), settings != self.settings(of: ruleId) else { continue }
+        let names = Array(other.rules.keys) + other.unmodeledRuleKeys
+        let configured = Set(names.map(SwiftLintDeprecations.currentName(of:)))
+        for ruleId in configured.subtracting(other.rulesWithInvalidSettings) {
+            if let settings = other.settings(of: ruleId), settings == self.settings(of: ruleId) { continue }
             let name = settingsName(of: ruleId)
             let otherName = other.settingsName(of: ruleId)
             rules[name] = other.rules[otherName]
             passthroughNodes[name] = other.rules[otherName] == nil ? other.passthroughNodes[otherName] : nil
         }
+    }
+
+    /// Rules whose settings SwiftLint can't read, by their current names: nothing at all, or a
+    /// bare `true` or `false`. It calls the line invalid and runs the rule with its defaults, so
+    /// `force_cast: false` doesn't turn a rule off. Beside `disabled_rules`, which does, such a
+    /// line only repeats what the list says.
+    internal var rulesWithInvalidSettings: Set<String> {
+        let disabled = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+        let invalid = rules.filter { ruleId, settings in
+            settings.enabled
+                ? settings.severity == nil && settings.parameters?.isEmpty != false
+                : !disabled.contains(SwiftLintDeprecations.currentName(of: ruleId))
+        }
+        let blank = unmodeledRuleKeys.filter { passthroughNodes[$0]?.null != nil }
+        return Set((Array(invalid.keys) + blank).map(SwiftLintDeprecations.currentName(of:)))
     }
 
     /// The name to read and write `ruleId`'s settings under: the one the file has, or else

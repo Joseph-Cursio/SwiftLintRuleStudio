@@ -99,6 +99,36 @@ struct ConfigImportRuleSettingsTests {
             expected: "if_let_shadowing: error\nforce_cast: warning\n"
         ),
         Merge(
+            testDescription: "limits as a list over a block under the other name",
+            existing: "variable_name:\n  min_length: 2\n",
+            imported: "identifier_name: [3, 2]\n",
+            expected: "variable_name:\n  - 3\n  - 2\n"
+        ),
+        Merge(
+            testDescription: "a block over limits as a list",
+            existing: "line_length: [120, 200]\n",
+            imported: "line_length:\n  warning: 100\n",
+            expected: "line_length:\n  warning: 100\n"
+        ),
+        Merge(
+            testDescription: "a rule set to false, which SwiftLint can't read",
+            existing: "force_cast: warning\n",
+            imported: "force_cast: false\n",
+            expected: "force_cast: warning\n"
+        ),
+        Merge(
+            testDescription: "a rule set to false that the import disables too",
+            existing: "force_cast: warning\n",
+            imported: "disabled_rules:\n  - force_cast\nforce_cast: false\n",
+            expected: "disabled_rules:\n  - force_cast\n"
+        ),
+        Merge(
+            testDescription: "an empty block, which SwiftLint can't read",
+            existing: "force_cast: warning\n",
+            imported: "force_cast: {}\n",
+            expected: "force_cast: warning\n"
+        ),
+        Merge(
             testDescription: "an import beside the user's own custom rules",
             existing: "custom_rules:\n  no_print:\n    regex: print\n",
             imported: "force_cast: error\n",

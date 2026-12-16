@@ -70,10 +70,9 @@ Feature: Importing a .swiftlint.yml from a URL
             regex: 'print\('
         """
 
-    # Should the line stay, or the preview warn about it? SwiftLint has no such setting: it warns that the setting is
-    # invalid, and runs the rule (issue 128, case 4). The app reads it as turning the rule off, and never writes it.
-    @undecided
-    Scenario: A rule set to false is left out
+    # SwiftLint has no such setting: it warns that the setting is invalid, and runs the rule (issue 128, case 4). The
+    # app reads it as turning the rule off, and never writes it.
+    Scenario: A rule set to false is left out, and the preview says it changes nothing
       Given the .swiftlint.yml:
         """yaml
         disabled_rules:
@@ -84,6 +83,9 @@ Feature: Importing a .swiftlint.yml from a URL
         reporter: json
         force_cast: false
         """
+      Then the import preview warns:
+        | warning                                                                                                                               |
+        | SwiftLint can't read the settings of force_cast, so importing them changes nothing. To turn a rule off, list it under disabled_rules. |
       When the user imports it with Replace
       Then the .swiftlint.yml is now:
         """yaml
@@ -166,6 +168,57 @@ Feature: Importing a .swiftlint.yml from a URL
         | own             | imported        |
         | variable_name   | identifier_name |
         | identifier_name | variable_name   |
+
+    Scenario: Settings in a form the app doesn't read arrive as they are written
+      Given the .swiftlint.yml:
+        """yaml
+        line_length:
+          warning: 140
+        reporter: json
+        """
+      And a config to import:
+        """yaml
+        line_length: [120, 200]
+        file_length: [400, 500]
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          - 120
+          - 200
+        reporter: json
+        file_length:
+          - 400
+          - 500
+        """
+
+    # SwiftLint calls such a line invalid, and runs the rule with its defaults. Only disabled_rules turns a rule off.
+    Scenario Outline: A line SwiftLint can't read changes nothing, and the preview says so, such as <line>
+      Given the .swiftlint.yml:
+        """yaml
+        force_cast: warning # for now
+        """
+      And a config to import:
+        """yaml
+        <line>
+        force_try: error
+        """
+      Then the import preview warns:
+        | warning                                                                                                                               |
+        | SwiftLint can't read the settings of force_cast, so importing them changes nothing. To turn a rule off, list it under disabled_rules. |
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        force_cast: warning # for now
+        force_try: error
+        """
+
+      Examples:
+        | line              |
+        | force_cast: false |
+        | force_cast: true  |
+        | force_cast:       |
 
   Rule: Merge joins the lists, and sorts each list it joins
 
@@ -370,64 +423,146 @@ Feature: Importing a .swiftlint.yml from a URL
         """
       And the app finds nothing to repair
 
-  Rule: Merge leaves some of the import out, and doesn't say so
+  Rule: Merge adds the import's custom rules to the file's own
 
-    # Should Merge bring these in, or the preview say what it leaves out? Replace keeps all but a rule set to false.
-    @undecided
-    Scenario Outline: The preview finds nothing wrong, and the result has no <setting>
+    Scenario: A custom rule that both files have is replaced whole
       Given the .swiftlint.yml:
         """yaml
-        disabled_rules:
-          - todo
+        custom_rules:
+          no_print:
+            regex: 'print\('
+            severity: error
+          no_sleep:
+            regex: 'sleep\('
+        reporter: json
         """
       And a config to import:
         """yaml
+        custom_rules:
+          no_print:
+            regex: 'NSLog\('
+          no_exit:
+            regex: 'exit\('
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'NSLog\('
+          no_sleep:
+            regex: 'sleep\('
+          no_exit:
+            regex: 'exit\('
+        reporter: json
+        """
+
+    # SwiftLint runs a custom rule beside only_rules only if the list has the rule's name, or custom_rules.
+    Scenario Outline: They run in a file with only_rules too, whether or not it has <listed>
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - <listed>
+        """
+      And a config to import:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - <listed><added>
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+
+      Examples:
+        | listed       | added          |
+        | force_cast   | \n  - no_print |
+        | custom_rules |                |
+
+  Rule: Merge takes SwiftLint's other options from the import, apart from those that name a file
+
+    Scenario: The import's options win, and the file keeps those the import doesn't set
+      Given the .swiftlint.yml:
+        """yaml
+        warning_threshold: 50 # for now
+        cache_path: .cache
+        """
+      And a config to import:
+        """yaml
+        warning_threshold: 10
         force_try: error
-        <setting>
+        allow_zero_lintable_files: true
+        parent_config: https://example.com/base.yml
         """
       Then the import preview calls it valid
       When the user imports it with Merge
       Then the .swiftlint.yml is now:
         """yaml
-        disabled_rules:
-          - todo
+        warning_threshold: 10
+        cache_path: .cache
+        allow_zero_lintable_files: true
         force_try: error
+        parent_config: https://example.com/base.yml
         """
 
-      Examples: The import's own rules
-        | setting                                    |
-        | custom_rules: {no_print: {regex: "print"}} |
-
-      Examples: Settings in a form the app doesn't read
-        | setting                 |
-        | line_length: [120, 200] |
-        | force_cast: false       |
-
-      Examples: Other options of SwiftLint's
-        | setting                         |
-        | warning_threshold: 10           |
-        | strict: true                    |
-        | baseline: baseline.json         |
-        | parent_config: base.yml         |
-        | allow_zero_lintable_files: true |
-
-    # Should the file keep its own setting? The import's line is left out, and takes the file's with it.
-    @undecided
-    Scenario: A rule set to false removes the settings the file has
+    # SwiftLint crashes on a file that has both set to true.
+    Scenario Outline: An import that is <imported> ends the file's <own>
       Given the .swiftlint.yml:
         """yaml
         reporter: json
-        force_cast: error
+        <own>: true
         """
       And a config to import:
         """yaml
-        force_cast: false
+        <imported>: true
         """
       When the user imports it with Merge
       Then the .swiftlint.yml is now:
         """yaml
         reporter: json
+        <imported>: true
         """
+
+      Examples:
+        | own     | imported |
+        | lenient | strict   |
+        | strict  | lenient  |
+
+    # The file that such an option names isn't imported with it.
+    Scenario Outline: An option that names a file stays behind, and the preview says so, such as <option>
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - todo
+        """
+      And a config to import:
+        """yaml
+        force_try: error
+        <option>: <file>
+        """
+      Then the import preview warns:
+        | warning                                                                                |
+        | Merge leaves out <option>, because a file that an option names isn't imported with it. |
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo
+        force_try: error
+        """
+
+      Examples:
+        | option         | file              |
+        | parent_config  | base.yml          |
+        | child_config   | strict.yml        |
+        | baseline       | baseline.json     |
+        | write_baseline | out/baseline.json |
 
   Rule: The app refuses when SwiftLint ignores either file
 
@@ -531,26 +666,12 @@ Feature: Importing a .swiftlint.yml from a URL
       Then the import preview calls it valid
 
       Examples:
-        | content                         |
-        | analyzer_rules: [unused_import] |
-        | line_length: 120                |
-        | force_cast: error               |
-
-    # Should the preview say what the app can't read instead? Both files have rules in them, and SwiftLint reads both.
-    @undecided
-    Scenario Outline: A file whose rules the app can't read is called empty, such as <content>
-      Given a config to import:
-        """yaml
-        <content>
-        """
-      Then the import preview warns:
-        | warning                                         |
-        | Configuration appears empty - no rules defined. |
-
-      Examples:
         | content                                    |
-        | custom_rules: {no_print: {regex: "print"}} |
+        | analyzer_rules: [unused_import]            |
+        | line_length: 120                           |
         | line_length: [120, 200]                    |
+        | force_cast: error                          |
+        | custom_rules: {no_print: {regex: "print"}} |
 
   Rule: The preview counts the changes between the file and the import
 
@@ -595,6 +716,21 @@ Feature: Importing a .swiftlint.yml from a URL
       Then the .swiftlint.yml is now:
         """yaml
         opt_in_rules: [empty_count] # agreed in May
+        """
+
+    Scenario: Merge has nothing to leave out
+      Given the project has no .swiftlint.yml
+      And a config to import:
+        """yaml
+        parent_config: base.yml
+        force_try: error
+        """
+      Then the import preview calls it valid
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: base.yml
+        force_try: error
         """
 
     # Should Merge do the same as Replace here? There is nothing to merge with, and some comments and the layout go.

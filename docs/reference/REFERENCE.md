@@ -447,9 +447,11 @@ The Import Config panel accepts a URL to a remote `.swiftlint.yml` file.
 | Mode | Behavior |
 |------|----------|
 | **Replace** | The imported config completely replaces the current `.swiftlint.yml`. A backup is created before writing. |
-| **Merge** | Rules from the imported config are merged into the existing config. Imported rules override conflicts on a per-rule basis, and a rule's deprecated name counts as the rule. `disabled_rules`, `opt_in_rules`, and `excluded` paths are unioned (combined). |
+| **Merge** | Rules from the imported config are merged into the existing config. Imported rules override conflicts on a per-rule basis, and a rule's deprecated name counts as the rule. `disabled_rules`, `opt_in_rules`, and `excluded` paths are unioned (combined). Custom rules join the file's own, and one with the same name replaces it. SwiftLint's other options, such as `strict` or `warning_threshold`, come from the import when it sets them. |
 
 A preview is shown before applying, including validation errors (e.g., if the fetched YAML is empty or contains no rule definitions) and a diff against the current config when one exists.
+
+Merge leaves out `baseline`, `write_baseline`, and a `parent_config` or `child_config` that isn't a URL, because the file they name isn't imported with them. The preview lists any it leaves out. It also lists rules whose settings SwiftLint can't read, such as `force_cast: false`: importing those changes nothing.
 
 ### Git Branch Diff
 
