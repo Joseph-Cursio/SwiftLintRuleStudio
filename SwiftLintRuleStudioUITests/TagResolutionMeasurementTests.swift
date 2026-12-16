@@ -22,6 +22,7 @@ final class TagResolutionMeasurementTests: XCTestCase {
     private func launchHarness() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("-uiTesting")
+        app.ignoreSavedWindows()
         app.launchEnvironment["UI_TEST_TAG_HARNESS"] = "1"
         app.launch()
         return app

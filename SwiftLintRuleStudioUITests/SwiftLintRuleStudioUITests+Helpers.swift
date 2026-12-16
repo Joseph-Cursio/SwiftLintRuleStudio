@@ -7,6 +7,15 @@
 
 import XCTest
 
+extension XCUIApplication {
+    /// Opens a new window instead of restoring the last run's. Call before `launch()`.
+    ///
+    /// macOS restores a window that was minimized as minimized, and the tests then find no window.
+    func ignoreSavedWindows() {
+        launchArguments += ["-ApplePersistenceIgnoreState", "YES"]
+    }
+}
+
 // In an extension rather than the class body, so the test files beside this one can use them.
 extension SwiftLintRuleStudioUITests {
     /// `swiftLintYML`, when given, becomes the test workspace's `.swiftlint.yml`.
@@ -17,6 +26,7 @@ extension SwiftLintRuleStudioUITests {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("-uiTesting")
+        app.ignoreSavedWindows()
         if skipOnboarding {
             app.launchEnvironment["UI_TEST_SKIP_ONBOARDING"] = "1"
         }
