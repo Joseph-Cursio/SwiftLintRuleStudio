@@ -52,12 +52,53 @@ struct ExportReportViewTests {
 
     @Test("Every option to include something in an HTML report can be chosen")
     func everyOptionCanBeChosen() throws {
-        let content = ExportReportContent(model: ExportReportModel())
+        let content = ExportReportContent(model: ExportReportModel(), savesToTypedPath: true)
         let toggles = try content.contentSection.inspect().findAll(ViewType.Toggle.self)
 
         #expect(toggles.count == 4)
         for toggle in toggles {
             #expect(!toggle.isDisabled())
         }
+    }
+
+    @Test("With a path in the form, Export needs one")
+    func exportNeedsThePathInTheForm() throws {
+        let model = ExportReportModel()
+        model.violations = [Self.violation]
+        let content = ExportReportContent(model: model, savesToTypedPath: true)
+
+        #expect(try content.inspect().find(text: "Save to").string() == "Save to")
+        #expect(try exportButton(in: content, titled: "Export").isDisabled())
+
+        model.outputPath = "/tmp/report.html"
+        #expect(try !exportButton(in: content, titled: "Export").isDisabled())
+    }
+
+    @Test("Without a path in the form, Export asks where to save")
+    func exportAsksWhereToSave() throws {
+        let model = ExportReportModel()
+        let content = ExportReportContent(model: model, savesToTypedPath: false)
+
+        #expect(throws: (any Error).self) { try content.inspect().find(text: "Save to") }
+        #expect(throws: (any Error).self) { try content.inspect().find(button: "Browse...") }
+        #expect(try exportButton(in: content, titled: "Export...").isDisabled())
+
+        model.violations = [Self.violation]
+        #expect(try !exportButton(in: content, titled: "Export...").isDisabled())
+    }
+
+    private static let violation = Violation(
+        ruleID: "line_length",
+        filePath: "File.swift",
+        line: 1,
+        severity: .warning,
+        message: "Line too long"
+    )
+
+    private func exportButton(
+        in content: ExportReportContent,
+        titled title: String
+    ) throws -> InspectableView<ViewType.Button> {
+        try content.inspect().find(button: title)
     }
 }
