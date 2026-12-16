@@ -194,11 +194,13 @@ struct YAMLConfigEngineLoadingTests {
         let configFile = try YAMLConfigurationEngineTestHelpers.createTempConfigFile(content: yamlContent)
         defer { YAMLConfigurationEngineTestHelpers.cleanupTempFile(configFile) }
 
-        await #expect(throws: YAMLConfigError.self) {
-            try await MainActor.run {
-                let engine = YAMLConfigurationEngine(configPath: configFile)
-                try engine.load()
-            }
+        // SwiftLint reads a file with nothing in it as an empty configuration.
+        let config = try await MainActor.run {
+            let engine = YAMLConfigurationEngine(configPath: configFile)
+            try engine.load()
+            return engine.getConfig()
         }
+
+        #expect(config == YAMLConfigurationEngine.YAMLConfig())
     }
 }

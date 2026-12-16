@@ -224,4 +224,24 @@ struct ConfigVersionHistoryServiceTests {
         #expect(diff.hasChanges)
         #expect(diff.addedRules.contains("line_length"))
     }
+
+    @Test("A backup with nothing but comments can be compared")
+    @MainActor
+    func testDiffFromBackupWithOnlyComments() throws {
+        let (dir, configPath) = try createTempWorkspace()
+        defer { cleanup(dir) }
+
+        let after = "line_length:\n  warning: 120\n"
+        try after.write(to: configPath, atomically: true, encoding: .utf8)
+        try createBackupFile(
+            in: dir, configName: ".swiftlint.yml", timestamp: 1_700_000_000, content: "# Nothing here yet\n"
+        )
+        try createBackupFile(in: dir, configName: ".swiftlint.yml", timestamp: 1_700_001_000, content: after)
+
+        let service = makeService(in: dir)
+        let backups = service.listBackups(for: configPath)
+        try #require(backups.count == 2)
+
+        #expect(try service.diffBetween(backups[1], backups[0]).addedRules == ["line_length"])
+    }
 }

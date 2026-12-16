@@ -51,6 +51,21 @@ struct YAMLConfigEngineLayoutBoundaryTests {
         #expect(result == "\"disabled_rules\":\n  - todo\n  - force_cast\n'line_length': 120\n")
     }
 
+    @Test("The first section goes below what a file with nothing in it has", arguments: [
+        ("# Agreed with the team\n", "# Agreed with the team\n\n"),
+        ("# Agreed with the team\n\n", "# Agreed with the team\n\n"),
+        ("# One\n\n# Two\n", "# One\n\n# Two\n\n"),
+        ("  # Indented\n", "  # Indented\n\n"),
+        ("---\n", "---\n"),
+        ("---\n# Agreed with the team\n", "---\n# Agreed with the team\n\n"),
+        ("", ""),
+    ])
+    func firstSection(yaml: String, opening: String) throws {
+        let result = try edited(yaml) { $0.optInRules = ["empty_count"] }
+
+        #expect(result == opening + "opt_in_rules:\n  - empty_count\n")
+    }
+
     // MARK: - Comments of a section that goes
 
     @Test("A repair keeps the comments of the lists it drops, in the order its preview shows")

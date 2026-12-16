@@ -312,16 +312,38 @@ Feature: Which .swiftlint.yml files apply in a folder
         | rule | state          | detail | set by |
         | todo | off (disabled) |        | root   |
 
-    # The Config Map says "parse error" today. SwiftLint reads the file, finds nothing in it, and lints.
-    @wip
-    Scenario: A file with nothing but comments can be read, and changes nothing
+  Rule: A file with nothing in it can be read, and changes nothing
+
+    Scenario: A file with nothing but comments
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      And the file Sources/Legacy/.swiftlint.yml:
+        """yaml
+        # Nothing here yet
+        """
+      Then the Config Map lists these folders:
+        | folder  | notes                             |
+        | root    | -1 disabled                       |
+        | Sources | -1 disabled                       |
+        | Legacy  | no rule changes, replaces Sources |
+      And the Config Map shows these settings for Sources/Legacy:
+        | rule | state          | detail | set by |
+        | todo | off (disabled) |        | root   |
+
+    Scenario: A file with only the line that starts a YAML document
       Given the file .swiftlint.yml:
         """yaml
         disabled_rules: [todo]
         """
       And the file Tests/.swiftlint.yml:
         """yaml
-        # Nothing here yet
+        ---
         """
       Then the Config Map lists these folders:
         | folder | notes           |

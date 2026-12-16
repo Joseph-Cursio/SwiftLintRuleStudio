@@ -91,7 +91,6 @@ extension SimulationWorkspaceBuilder {
             return try YAMLConfigurationEngine.loadConfig(at: file.source)
         } catch {
             if isRoot { return nil }
-            guard RawConfigKeys.hasContent(file.source) else { return YAMLConfigurationEngine.YAMLConfig() }
             throw MirrorUnsupportedSetupError(
                 reason: "SwiftLint can't read the configuration at \(file.source.path) "
                     + "(\(error.localizedDescription)), and stops on it."

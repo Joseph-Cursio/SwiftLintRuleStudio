@@ -50,15 +50,36 @@ struct YAMLConfigStaticLoadTests {
         #expect(config.disabledRules == nil)
     }
 
-    @Test("An empty document throws, as load() does")
-    func emptyDocumentThrows() throws {
-        // `ConfigImportService` depends on this: it catches the throw and reports
-        // "Configuration appears empty" as a validation warning rather than an error.
-        let configFile = try YAMLConfigurationEngineTestHelpers.createTempConfigFile(content: "")
+    @Test("A file with nothing in it is an empty configuration, as SwiftLint reads it", arguments: [
+        "",
+        "\n\n",
+        "# Nothing here yet\n",
+        "---\n",
+        "---\n# Nothing here yet\n",
+        "~\n",
+    ])
+    func nothingInTheFile(content: String) throws {
+        let configFile = try YAMLConfigurationEngineTestHelpers.createTempConfigFile(content: content)
         defer { YAMLConfigurationEngineTestHelpers.cleanupTempFile(configFile) }
+        try content.write(to: configFile, atomically: true, encoding: .utf8)
 
-        #expect(throws: (any Error).self) {
-            try YAMLConfigurationEngine.loadConfig(at: configFile)
+        let config = try YAMLConfigurationEngine.loadConfig(at: configFile)
+        #expect(config == YAMLConfigurationEngine.YAMLConfig())
+
+        let engine = YAMLConfigurationEngine(configPath: configFile)
+        try engine.load()
+        #expect(engine.getConfig() == config)
+    }
+
+    @Test("A file that holds something other than settings still throws", arguments: [
+        "disabled_rules: [todo\n",
+        "- todo\n",
+        "todo\n",
+        "---\n# One\n---\n",
+    ])
+    func somethingOtherThanSettings(content: String) {
+        #expect(throws: YAMLConfigError.self) {
+            try YAMLConfigurationEngine.parse(content)
         }
     }
 

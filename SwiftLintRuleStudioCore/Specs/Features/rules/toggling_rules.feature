@@ -440,3 +440,39 @@ Feature: Turning a rule on or off
           - explicit_init
           - empty_count
         """
+
+  Rule: A file with nothing in it can be changed like any other
+
+    # SwiftLint runs its standard rules, as it does with no file.
+    Scenario: Its comments stay, set apart from the first list
+      Given the .swiftlint.yml:
+        """yaml
+        # Agreed with the team
+        # Nothing to change yet
+        """
+      Then these rules run or not:
+        | rule        | kind     | runs |
+        | todo        | standard | yes  |
+        | empty_count | opt-in   | no   |
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Agreed with the team
+        # Nothing to change yet
+
+        opt_in_rules:
+          - empty_count
+        """
+
+    Scenario: The line that starts a YAML document stays first
+      Given the .swiftlint.yml:
+        """yaml
+        ---
+        """
+      When the user turns off the standard rule todo
+      Then the .swiftlint.yml is now:
+        """yaml
+        ---
+        disabled_rules:
+          - todo
+        """

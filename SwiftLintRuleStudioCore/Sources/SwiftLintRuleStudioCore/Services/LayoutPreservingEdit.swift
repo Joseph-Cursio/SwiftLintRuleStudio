@@ -37,6 +37,10 @@ enum LayoutPreservingEdit {
                 document.prefix += section.standaloneComments(afterBlankLine: document.prefixEndsWithBreak)
             }
         }
+        // What's in a file with no sections isn't about the first one it gets.
+        if document.sections.isEmpty, !document.prefixEndsWithBreak {
+            document.prefix.append("")
+        }
         for section in target.sections where !existingKeys.contains(section.key) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
                 sections[last].tail.append("")

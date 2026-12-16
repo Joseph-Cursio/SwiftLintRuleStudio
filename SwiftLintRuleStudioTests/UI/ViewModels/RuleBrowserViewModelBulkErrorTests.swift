@@ -8,6 +8,7 @@
 //  The load failure must now be surfaced via `bulkOperationError`.
 //
 
+import Foundation
 import SwiftLintCLIBackend
 @testable import SwiftLintRuleStudio
 @testable import SwiftLintRuleStudioCore
@@ -43,6 +44,22 @@ struct RuleBrowserViewModelBulkErrorTests {
 
         #expect(viewModel.bulkDiff == nil, "no diff should be produced when the config can't load")
         #expect(viewModel.bulkOperationError != nil, "a config-load failure must be surfaced to the user")
+    }
+
+    @Test("A rule can be turned off in a file with nothing but comments, which stay")
+    func testToggleInCommentsOnlyFile() throws {
+        let configPath = try RuleDetailViewModelTestHelpers.createTempConfigFile(content: "# Nothing here yet\n")
+        defer { RuleDetailViewModelTestHelpers.cleanupTempFile(configPath) }
+
+        let yamlEngine = YAMLConfigurationEngine(configPath: configPath)
+        let viewModel = Self.makeViewModel()
+        viewModel.selectedRuleIds = ["force_cast"]
+        viewModel.disableSelectedRules(yamlEngine: yamlEngine)
+        #expect(viewModel.bulkOperationError == nil)
+        try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+
+        let saved = try String(contentsOf: configPath, encoding: .utf8)
+        #expect(saved == "# Nothing here yet\n\ndisabled_rules:\n  - force_cast\n")
     }
 
     @Test("A successful bulk op clears any lingering error")

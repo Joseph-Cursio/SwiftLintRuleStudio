@@ -16,14 +16,14 @@ extension YAMLConfigurationEngine {
     ///
     /// - Parameter yaml: The contents of a `.swiftlint.yml`.
     /// - Returns: The parsed configuration.
-    /// - Throws: ``YAMLConfigError/parseError(_:)`` if the text is not a YAML
-    ///   mapping. An empty document throws rather than yielding an empty config
-    ///   — ``load()`` has always behaved this way, and callers that want the
-    ///   lenient reading should check for empty input themselves.
+    ///   Text with nothing in it — no more than comments, or a `---` with
+    ///   nothing after it — is an empty one, as SwiftLint reads it.
+    /// - Throws: ``YAMLConfigError/parseError(_:)`` if the text is not YAML, or
+    ///   holds something other than a mapping.
     public static func parse(_ yaml: String) throws -> YAMLConfig {
         do {
-            guard let node = try Yams.compose(yaml: yaml) else {
-                throw YAMLConfigError.parseError("Empty YAML document")
+            guard let node = try Yams.compose(yaml: yaml), node.null == nil else {
+                return YAMLConfig()
             }
 
             let dict = try nodeToDictionary(node)
