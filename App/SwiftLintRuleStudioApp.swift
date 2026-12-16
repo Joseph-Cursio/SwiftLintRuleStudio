@@ -151,7 +151,8 @@ struct SwiftLintRuleStudioApp: App {
         let swiftLintCLI = SwiftLintCLIActor(cacheManager: cacheManager)
         let registry = RuleRegistry(swiftLintCLI: swiftLintCLI, cacheManager: cacheManager)
         let container = DependencyContainer(
-            swiftLintCLI: swiftLintCLI, ruleRegistry: registry, cacheManager: cacheManager
+            swiftLintCLI: swiftLintCLI, ruleRegistry: registry, cacheManager: cacheManager,
+            urlConfigFetcher: UITestConfigFetcher.requested
         )
 
         _ruleRegistry = State(initialValue: registry)

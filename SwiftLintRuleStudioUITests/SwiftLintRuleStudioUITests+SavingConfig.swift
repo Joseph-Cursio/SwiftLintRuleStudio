@@ -2,8 +2,9 @@
 //  SwiftLintRuleStudioUITests+SavingConfig.swift
 //  SwiftLintRuleStudioUITests
 //
-//  The ways a person changes the project's `.swiftlint.yml`: turning a rule off, and
-//  restoring the version before. Each is checked by what the app reads back from the file.
+//  The ways a person changes the project's `.swiftlint.yml`: turning a rule off, restoring the
+//  version before, and importing another config. Each is checked by what the app reads back
+//  from the file.
 //
 
 import XCTest
@@ -14,6 +15,13 @@ extension SwiftLintRuleStudioUITests {
     # Agreed with the team
     disabled_rules:
       - todo
+
+    """
+
+    /// Turns on one opt-in rule, and leaves out the project's `disabled_rules`.
+    private static let importedConfig = """
+    opt_in_rules:
+      - empty_count
 
     """
 
@@ -91,5 +99,57 @@ extension SwiftLintRuleStudioUITests {
             wait(for: openForceCast(in: window), toMatch: "value == 1"),
             "force_cast should be on again in the restored file"
         )
+    }
+
+    // MARK: - Importing
+
+    private func fetch(in window: XCUIElement) {
+        window.buttons["Fetch"].firstMatch.click()
+        XCTAssertTrue(
+            text(in: window, "Fetched Configuration").waitForExistence(timeout: 10),
+            "Fetch should show a preview"
+        )
+    }
+
+    @MainActor
+    func testImportPreviewFollowsTheModeAndMergeIsApplied() throws {
+        let launched = launchAppWithSidebar(swiftLintYML: Self.projectConfig, importYML: Self.importedConfig)
+        guard let (_, window) = launched else {
+            XCTFail("No main window"); return
+        }
+        findElement(in: window, identifier: "SidebarImportConfigLink").click()
+
+        let field = window.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "Import should ask for a URL")
+        field.click()
+        field.typeText("https://example.com/.swiftlint.yml")
+        fetch(in: window)
+
+        // Merge keeps todo off. Replace drops disabled_rules, so todo comes on too.
+        let merge = window.radioButtons["Merge (imported rules override conflicts)"].firstMatch
+        let replace = window.radioButtons["Replace (replace entire config)"].firstMatch
+        let onlyTheImports = text(in: window, "1 rule(s) turned on")
+        let todoToo = text(in: window, "2 rule(s) turned on")
+        XCTAssertTrue(onlyTheImports.waitForExistence(timeout: 8), "Merge, chosen at first, should turn on one rule")
+        replace.click()
+        XCTAssertTrue(todoToo.waitForExistence(timeout: 8), "Replace should turn on two")
+        XCTAssertFalse(onlyTheImports.exists, "Merge's count should go when Replace is chosen")
+        merge.click()
+        XCTAssertTrue(onlyTheImports.waitForExistence(timeout: 8), "Merge's count should come back with it")
+
+        window.buttons["Apply Import"].firstMatch.click()
+        XCTAssertTrue(
+            text(in: window, "Configuration imported successfully!").waitForExistence(timeout: 10),
+            "The app should say that it imported the config"
+        )
+
+        // Fetched again, the same import has nothing left to add, and todo is still off.
+        fetch(in: window)
+        XCTAssertTrue(
+            text(in: window, "Changes from Current Config").waitForNonExistence(timeout: 5),
+            "The file should have the import's rule already"
+        )
+        replace.click()
+        XCTAssertTrue(onlyTheImports.waitForExistence(timeout: 8), "The file should have kept disabled_rules")
     }
 }

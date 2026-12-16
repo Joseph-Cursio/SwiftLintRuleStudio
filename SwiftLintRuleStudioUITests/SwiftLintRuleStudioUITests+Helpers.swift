@@ -18,11 +18,13 @@ extension XCUIApplication {
 
 // In an extension rather than the class body, so the test files beside this one can use them.
 extension SwiftLintRuleStudioUITests {
-    /// `swiftLintYML`, when given, becomes the test workspace's `.swiftlint.yml`.
+    /// `swiftLintYML`, when given, becomes the test workspace's `.swiftlint.yml`, and `importYML`
+    /// what Import Config fetches from any URL.
     func launchApp(
         skipOnboarding: Bool = false,
         createWorkspace: Bool = false,
-        swiftLintYML: String? = nil
+        swiftLintYML: String? = nil,
+        importYML: String? = nil
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments.append("-uiTesting")
@@ -35,6 +37,9 @@ extension SwiftLintRuleStudioUITests {
         }
         if let swiftLintYML {
             app.launchEnvironment["UI_TEST_SWIFTLINT_YML"] = swiftLintYML
+        }
+        if let importYML {
+            app.launchEnvironment["UI_TEST_IMPORT_YML"] = importYML
         }
         app.launch()
         app.activate()
@@ -60,8 +65,16 @@ extension SwiftLintRuleStudioUITests {
 
     /// Launches app with workspace, waits for main window, and ensures sidebar is visible.
     /// Use this for all tests that need sidebar navigation.
-    func launchAppWithSidebar(swiftLintYML: String? = nil) -> (app: XCUIApplication, window: XCUIElement)? {
-        let app = launchApp(skipOnboarding: true, createWorkspace: true, swiftLintYML: swiftLintYML)
+    func launchAppWithSidebar(
+        swiftLintYML: String? = nil,
+        importYML: String? = nil
+    ) -> (app: XCUIApplication, window: XCUIElement)? {
+        let app = launchApp(
+            skipOnboarding: true,
+            createWorkspace: true,
+            swiftLintYML: swiftLintYML,
+            importYML: importYML
+        )
         let window = waitForMainWindow(in: app)
         guard window.exists else { return nil }
         ensureSidebarVisible(in: window)
