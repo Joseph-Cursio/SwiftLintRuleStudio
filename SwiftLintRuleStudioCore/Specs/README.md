@@ -23,6 +23,7 @@ Specs/
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     comparison/                    what the app says differs between two configs
+    history/                       which backups the app takes and keeps, and what a restore does
     importing/                     what importing a config from a URL leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
     nested/                        which of a project's files apply in each of its folders
@@ -43,6 +44,7 @@ So far:
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 - [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
 - [nested/nearest_config.feature](Features/nested/nearest_config.feature): which of a project's files apply in a folder, and what the Config Map says about them: the file that decided each setting, and the files and paths that have no effect there.
+- [history/backups.feature](Features/history/backups.feature): when a save makes a backup, which 50 the app keeps, what a restore does, and what becomes of the backups an earlier version of the app left in the project.
 
 [Issue 141](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/141) lists the features to write next.
 

@@ -19,6 +19,9 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `Given the file {word}:` and a `"""yaml` doc string | A file of the project, for the Config Map. The word is its path from the project's folder, such as `Tests/.swiftlint.yml`, or `../Shared/base.yml` for one outside it. It may be one the app can't read. | The doc string, written to that path. The other steps read the project's own file only after `Given the .swiftlint.yml:`. |
 | `Given a config to import:` and a `"""yaml` doc string | The config at the URL the user types into Import Config. | Kept, and given to the importer by a fetcher that needs no network. |
 | `Given SwiftLint {word} is installed` | The version of the SwiftLint the app runs, such as `0.65.1`. The steps about the Migration Assistant and Version Check need it, and fail without. | Kept, and given to both as the current version. |
+| `Given it is {word}` | The time by the app's clock, such as `09:00:05`, always on the same day. The clock starts at `09:00:00` and stands still until a step moves it. Also used as a `When`. | Kept, and given to each save and restore as its time. |
+| `Given the project folder has these backups:` and a table with the columns `taken` and `file` | The backups an earlier version of the app left beside the `.swiftlint.yml`: when each was taken, by the same clock, and its text. | Each row written to `.swiftlint.yml.<seconds>.backup` in the project's folder. |
+| `Given nothing can go to the Trash` | macOS refuses to move the project's files to the Trash. | The service's `discard` throws. Otherwise it removes the file, so the specs never use the real Trash. |
 
 ### When
 
@@ -34,6 +37,10 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `When the user applies the migration from SwiftLint {word}` | The user gives this as the previous version in the Migration Assistant, then previews the plan and applies it. A plan with no Auto step fails the step, since there is nothing to apply. | `MigrationAssistant.detectMigrations(config:fromVersion:toVersion:)` and `applyMigration(_:to:)`, then the same save. |
 | `When the user fixes the renamed rule {word} in Version Check` | The user clicks **Fix** beside the rule, given by its old name. A rule Version Check doesn't list as renamed fails the step. **Fix All Renames** does the same for each rule in turn. | `renameRule(_:to:)`, then the same save. |
 | `When the user imports it with {word}` | The user fetches the config to import, chooses `Merge` or `Replace`, and clicks **Apply Import**. | `ConfigImportService.fetchAndPreview(from:currentConfigPath:)`, then `applyImport(preview:mode:to:)` over the file, then read back. |
+| `When each minute the user saves line_length, from {int} to {int}` | The user saves many times: each number in turn as the only setting of `line_length`, a minute after the save before. The clock moves a minute first. | The save of `the user saves these settings of line_length:`, once for each number. |
+| `When the user restores the backup from {word}` | The user picks the backup taken at this time in Version History and restores it. A time with no backup fails the step. | `ConfigVersionHistoryService.restoreBackup(_:to:)`. |
+| `When the user keeps only the last {int} backups` | The user picks **Keep Last 5**, **10** or **20** in Version History's Prune menu. Any other number fails the step. | `pruneOldBackups(for:keepCount:)`. |
+| `When the user moves the backups out of the project` | The user clicks **Move Out of Project** in Version History. A project folder with no backups fails the step, since the app doesn't offer it. | `moveLegacyBackups(for:)`. |
 
 The app may refuse to change the file. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal.
 
@@ -67,6 +74,11 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then the Config Map shows these settings for {word}:` and a table with the columns `rule`, `state`, `detail` and `set by` | Every row under **Settings in effect here**, in order. **detail** is the small text under the state, and mostly empty. | The same, its `ruleRows`. |
 | `Then the Config Map says about {word}:` and a table with the column `notice` | Every notice above those settings, in order. | The same, its notices. |
 | `Then the Config Map has nothing to say about {word}` | The same, with no notice. | The same. |
+| `Then Version History lists these backups:` and a table with the columns `taken` and `file` | Every backup, newest first: when it was taken, by the app's clock, and its whole text. | `ConfigVersionHistoryService.listBackups(for:)`, then `loadBackup(_:)` for each. |
+| `Then Version History lists no backups` | The same, with none. | The same. |
+| `Then Version History lists {int} backups` | How many there are. | The same, counted. |
+| `Then Version History has a backup of these files or not:` and a table with the columns `file` and `listed` | Whether one of the backups has this text: `yes` or `no`. Only the texts listed are checked, for when the backups are too many to write out. | The same, searched. |
+| `Then the project folder has {int} backups` | How many Version History says are in the project folder. | `legacyBackupCount(for:)`. |
 
 The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts and the Config Map's notes too. If one changes on screen, change it there and in the features too.
 

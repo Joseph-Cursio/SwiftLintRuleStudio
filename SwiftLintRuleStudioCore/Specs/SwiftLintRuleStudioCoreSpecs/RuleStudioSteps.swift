@@ -64,6 +64,7 @@ enum RuleStudioSteps {
         try defineImporting(in: &registry)
         try defineSaving(in: &registry)
         try defineConfigMap(in: &registry)
+        try defineHistory(in: &registry)
         return registry
     }
 

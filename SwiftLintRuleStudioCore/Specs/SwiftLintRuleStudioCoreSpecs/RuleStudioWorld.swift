@@ -21,6 +21,10 @@ final class RuleStudioWorld {
     private var refusal: YAMLConfigError?
     /// The config at the URL the user imports, from `Given a config to import:`.
     var configToImport: String?
+    /// The time by the app's clock, which stands still until a step moves it.
+    var now = AppClock.start
+    /// Whether macOS lets the app move files to the Trash.
+    var trashWorks = true
 
     /// `nonisolated` because the scenario runner makes each world off the main actor.
     nonisolated init() {
@@ -209,9 +213,9 @@ final class RuleStudioWorld {
         }
     }
 
-    /// Saves `changed` over the file as the app does, then reads the file back.
+    /// Saves `changed` over the file as the app does, with a backup, then reads the file back.
     func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
-        try YAMLConfigurationEngine.save(changed, to: files.config, createBackup: false)
+        try YAMLConfigurationEngine.save(changed, to: files.config, backups: backups, now: .fixed(now))
         try readBack()
     }
 
