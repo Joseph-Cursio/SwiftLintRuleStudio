@@ -23,6 +23,15 @@ enum RuleStudioSteps {
         try registry.define("the app repairs the file") { @MainActor world, _ in
             try world.repair()
         }
+        try registry.define("the user turns on the {word} rule {word}") { @MainActor world, context in
+            try world.turnOn(makeRule(namedIn: context.arguments))
+        }
+        try registry.define("the user turns off the {word} rule {word}") { @MainActor world, context in
+            try world.turnOff([makeRule(namedIn: context.arguments)])
+        }
+        try registry.define("the user turns off these rules together:") { @MainActor world, context in
+            try world.turnOff(makeRules(listedIn: context.dataTable()))
+        }
         try registry.define("these rules run or not:") { @MainActor world, context in
             try checkRuns(under: world.requireConfig(), against: context.dataTable())
         }
@@ -36,6 +45,12 @@ enum RuleStudioSteps {
         try registry.define("the app finds nothing to repair") { @MainActor world, _ in
             let problem = try ConfigRuleListsProblem(world.requireConfig())
             try expect(problem == nil, "The app \(describe(problem)).")
+        }
+        try registry.define("the app refuses, since only_rules would be empty") { @MainActor world, _ in
+            try world.expectRefusal { if case .wouldEmptyOnlyRules = $0 { true } else { false } }
+        }
+        try registry.define("the app refuses, since SwiftLint ignores the file") { @MainActor world, _ in
+            try world.expectRefusal { if case .onlyRulesConflict = $0 { true } else { false } }
         }
         try registry.define("the .swiftlint.yml is now:") { @MainActor world, context in
             _ = try world.requireConfig()
@@ -105,6 +120,22 @@ enum RuleStudioSteps {
             return [row[0], row[1], runs ? "yes" : "no"]
         }
         try expectEqual(rows: actual, expected, what: "Whether each rule runs", header: header)
+    }
+
+    /// The rule a step's text names, its kind first.
+    private static func makeRule(namedIn arguments: [ParameterValue]) throws -> SwiftLintRuleStudioCore.Rule {
+        guard case let .word(kind) = arguments[0], case let .word(name) = arguments[1] else {
+            throw StepFailure("The step has to name a rule's kind, then the rule.")
+        }
+        return try makeRule(named: name, kind: kind)
+    }
+
+    /// The rules of a table with the columns rule and kind.
+    private static func makeRules(listedIn table: DataTable) throws -> [SwiftLintRuleStudioCore.Rule] {
+        try expect(table.header == ["rule", "kind"], "The table has to have two columns, rule and kind.")
+        let rows = table.rows.dropFirst()
+        try expect(!rows.isEmpty, "The table lists no rules, so there is nothing to turn off.")
+        return try rows.map { try makeRule(named: $0[0], kind: $0[1]) }
     }
 
     /// A rule as the app's catalog has it. An analyzer rule is opt-in too, as `swiftlint rules` reports every one.

@@ -19,6 +19,13 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | Phrase | Means | Step definition |
 |---|---|---|
 | `When the app repairs the file` | The user opens **Review Fix…** on the app's warning and saves the fix. The steps after it are about the saved file. A file the app doesn't warn about fails the step, since the app offers no repair. | `YAMLConfigurationEngine.save(_:to:)` of `normalizedRuleLists()`, over a copy of the file in a temporary folder, then read back. |
+| `When the user turns on the {word} rule {word}`, such as `the user turns on the opt-in rule empty_count` | The user turns the rule on in the Rule Browser, Rule Detail or Rule Audit, accepts the change and saves it. The first word is the rule's kind, `standard`, `opt-in` or `analyzer`. A rule that is on already fails the step. | `turnOnRule(_:kind:)`, then `YAMLConfigurationEngine.save(_:to:)` as for a repair. |
+| `When the user turns off the {word} rule {word}` | The same, turning it off in the Rule Browser or Rule Detail. A rule that is off already fails the step. | `turnOffRules(_:kind:)`, then the same save. |
+| `When the user turns off these rules together:` and a table with the columns `rule` and `kind` | The user selects the rules in the Rule Browser's multi-select mode and disables them in one go. | The same, with every rule in one call. |
+
+The app may refuse to turn a rule on or off. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal.
+
+The screens themselves are in the app, which the specs can't reach. They call the same two functions, and their own tests in `SwiftLintRuleStudioTests` show that they do. Rule Detail also saves the severity and options in its form, which no step covers.
 
 ### Then
 
@@ -28,6 +35,8 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `Then the app warns that SwiftLint ignores the file` | The red warning above every section: `only_rules` beside `opt_in_rules` or `disabled_rules`. | `ConfigRuleListsProblem(_:)` is `.onlyRulesConflict`. |
 | `Then the app warns that these rules are listed twice:` and a table with the column `rule` | The orange warning: the rules in both `only_rules` and `analyzer_rules`, all of them, in `only_rules` order. | `ConfigRuleListsProblem(_:)` is `.analyzerRulesInOnlyRules` with those rules. |
 | `Then the app finds nothing to repair` | The app shows neither warning. | `ConfigRuleListsProblem(_:)` is nil. |
+| `Then the app refuses, since only_rules would be empty` | The last change was refused, because it would have turned off every rule in `only_rules`. The file is as it was. | The change threw `YAMLConfigError.wouldEmptyOnlyRules`. |
+| `Then the app refuses, since SwiftLint ignores the file` | The last change was refused, because the file would still have `only_rules` beside `opt_in_rules` or `disabled_rules`. | The save threw `YAMLConfigError.onlyRulesConflict`. |
 | `Then the .swiftlint.yml is now:` and a `"""yaml` doc string | The whole file as the app saved it, every line of it, comments and blank lines too. | The text read back after the save. |
 
 The library doesn't know SwiftLint's rules, so the step can't tell a misspelt rule or a wrong kind: check both with `swiftlint rules` when writing a row.

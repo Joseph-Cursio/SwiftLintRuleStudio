@@ -16,7 +16,7 @@ struct RuleStudioStepsTests {
     }
 
     /// Turns the standard rule `force_cast` off and the opt-in rule `empty_count` on.
-    nonisolated private static let config = """
+    nonisolated static let config = """
             Given the .swiftlint.yml:
               \"""
               disabled_rules: [force_cast]
@@ -25,29 +25,9 @@ struct RuleStudioStepsTests {
 
         """
 
-    /// Lists a rule under opt_in_rules beside only_rules.
-    nonisolated private static let clash = """
-            Given the .swiftlint.yml:
-              \"""
-              only_rules: [force_cast]
-              opt_in_rules: [empty_count]
-              \"""
-
-        """
-
-    /// Lists `unused_import` under both only_rules and analyzer_rules.
-    nonisolated private static let listedTwice = """
-            Given the .swiftlint.yml:
-              \"""
-              only_rules: [force_cast, unused_import]
-              analyzer_rules: [unused_import]
-              \"""
-
-        """
-
     nonisolated private static let runs = "these rules run or not:"
 
-    nonisolated static let failing: [FailingCase] = [
+    nonisolated private static let reading: [FailingCase] = [
         FailingCase(
             testDescription: "a rule that is off, written as running",
             steps: config + """
@@ -160,84 +140,9 @@ struct RuleStudioStepsTests {
             failingStep: "the .swiftlint.yml:",
             message: "The app can't read the .swiftlint.yml"
         ),
-        FailingCase(
-            testDescription: "a file SwiftLint reads, said to be ignored",
-            steps: config + """
-                    Then the app warns that SwiftLint ignores the file
-
-                """,
-            failingStep: "the app warns that SwiftLint ignores the file",
-            message: "The app finds nothing to repair."
-        ),
-        FailingCase(
-            testDescription: "a file SwiftLint ignores, said to need no repair",
-            steps: clash + """
-                    Then the app finds nothing to repair
-
-                """,
-            failingStep: "the app finds nothing to repair",
-            message: "The app warns that SwiftLint ignores the file."
-        ),
-        FailingCase(
-            testDescription: "a file SwiftLint ignores, said to list a rule twice",
-            steps: clash + """
-                    Then the app warns that these rules are listed twice:
-                      | rule       |
-                      | force_cast |
-
-                """,
-            failingStep: "the app warns that these rules are listed twice:",
-            message: "The app warns that SwiftLint ignores the file."
-        ),
-        FailingCase(
-            testDescription: "the wrong rule, said to be listed twice",
-            steps: listedTwice + """
-                    Then the app warns that these rules are listed twice:
-                      | rule       |
-                      | force_cast |
-
-                """,
-            failingStep: "the app warns that these rules are listed twice:",
-            message: "+ | unused_import |"
-        ),
-        FailingCase(
-            testDescription: "rules listed twice, under a column the step doesn't know",
-            steps: listedTwice + """
-                    Then the app warns that these rules are listed twice:
-                      | name          |
-                      | unused_import |
-
-                """,
-            failingStep: "the app warns that these rules are listed twice:",
-            message: "The table has to have one column, rule."
-        ),
-        FailingCase(
-            testDescription: "a repair of a file that needs none",
-            steps: config + """
-                    When the app repairs the file
-
-                """,
-            failingStep: "the app repairs the file",
-            message: "The app finds nothing to repair"
-        ),
-        FailingCase(
-            testDescription: "a repaired file that differs by one line",
-            steps: clash + """
-                    When the app repairs the file
-                    Then the .swiftlint.yml is now:
-                      \"""
-                      only_rules:
-                        - force_cast
-                        - explicit_init
-                      \"""
-
-                """,
-            failingStep: "the .swiftlint.yml is now:",
-            message: "+ |   - empty_count   |"
-        ),
     ]
 
-    @Test(arguments: failing)
+    @Test(arguments: reading + repairing + toggling)
     func theStepFails(_ failingCase: FailingCase) async throws {
         let result = try await Self.run(failingCase.steps)
         let failure = try #require(result.failure, "It passed: \(result.steps.map(\.step.text))")

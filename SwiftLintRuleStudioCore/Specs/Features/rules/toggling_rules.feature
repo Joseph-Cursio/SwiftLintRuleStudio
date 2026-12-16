@@ -1,0 +1,442 @@
+Feature: Turning a rule on or off
+  A rule can be turned on or off in the Rule Browser and Rule Detail, and on in Rule Audit. All three change the rule
+  lists in the same way: which list depends on the rule's kind, and on whether the file uses only_rules.
+
+  "The user turns on" a rule stands for reviewing the change and saving it, and the file that follows is the whole file
+  as saved. Rule Detail can also save the severity and options its form shows. Only the rule lists are shown here.
+
+  Rule: Without only_rules, the rule's kind decides which list changes
+
+    Scenario: A standard rule is off when disabled_rules lists it
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - todo
+        """
+      When the user turns off the standard rule force_cast
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo
+          - force_cast
+        """
+      When the user turns on the standard rule todo
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - force_cast
+        """
+      And these rules run or not:
+        | rule       | kind     | runs |
+        | force_cast | standard | no   |
+        | todo       | standard | yes  |
+
+    Scenario Outline: An <kind> rule is on when <list> lists it
+      Given the .swiftlint.yml:
+        """yaml
+        <list>:
+          - <listed>
+        """
+      When the user turns on the <kind> rule <other>
+      Then the .swiftlint.yml is now:
+        """yaml
+        <list>:
+          - <listed>
+          - <other>
+        """
+      When the user turns off the <kind> rule <listed>
+      Then the .swiftlint.yml is now:
+        """yaml
+        <list>:
+          - <other>
+        """
+      And these rules run or not:
+        | rule     | kind   | runs |
+        | <listed> | <kind> | no   |
+        | <other>  | <kind> | yes  |
+
+      Examples:
+        | kind     | list           | listed        | other         |
+        | opt-in   | opt_in_rules   | explicit_init | empty_count   |
+        | analyzer | analyzer_rules | explicit_self | unused_import |
+
+    Scenario: A list comes with its first rule and goes with its last
+      Given the .swiftlint.yml:
+        """yaml
+        included:
+          - Sources
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        opt_in_rules:
+          - empty_count
+        """
+      When the user turns off the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        """
+
+    # disabled_rules turns a rule off whatever else lists it, so adding the rule to opt_in_rules wouldn't be enough.
+    Scenario: An opt-in rule that is turned on leaves disabled_rules too
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - empty_count
+          - explicit_init
+        opt_in_rules:
+          - empty_count
+        """
+      When the user turns on the opt-in rule empty_count
+      And the user turns on the opt-in rule explicit_init
+      Then the .swiftlint.yml is now:
+        """yaml
+        opt_in_rules:
+          - empty_count
+          - explicit_init
+        """
+      And these rules run or not:
+        | rule          | kind   | runs |
+        | empty_count   | opt-in | yes  |
+        | explicit_init | opt-in | yes  |
+
+  Rule: With only_rules, a rule joins or leaves that list, and never opt_in_rules or disabled_rules
+
+    SwiftLint ignores a file that has only_rules beside either of those lists (issue 83).
+
+    Scenario Outline: A rule that is turned on joins only_rules, even if it is <kind>
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      When the user turns on the <kind> rule <rule>
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - <rule>
+        """
+      And the app finds nothing to repair
+      And these rules run or not:
+        | rule   | kind   | runs |
+        | <rule> | <kind> | yes  |
+
+      Examples:
+        | kind     | rule        |
+        | standard | line_length |
+        | opt-in   | empty_count |
+
+    Scenario: An analyzer rule that is turned on joins analyzer_rules, which SwiftLint runs beside only_rules
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      When the user turns on the analyzer rule unused_import
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        analyzer_rules:
+          - unused_import
+        """
+      And the app finds nothing to repair
+      And these rules run or not:
+        | rule          | kind     | runs |
+        | unused_import | analyzer | yes  |
+
+    Scenario: A rule that is turned off leaves whichever list has it
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+          - line_length
+          - explicit_self
+        analyzer_rules:
+          - unused_import
+        """
+      When the user turns off the standard rule line_length
+      And the user turns off the analyzer rule explicit_self
+      And the user turns off the analyzer rule unused_import
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      And these rules run or not:
+        | rule          | kind     | runs |
+        | force_cast    | standard | yes  |
+        | line_length   | standard | no   |
+        | explicit_self | analyzer | no   |
+        | unused_import | analyzer | no   |
+
+    Scenario: An empty only_rules is no list at all
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules: []
+        """
+      When the user turns on the opt-in rule empty_count
+      And the user turns off the standard rule force_cast
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules: []
+        opt_in_rules:
+          - empty_count
+        disabled_rules:
+          - force_cast
+        """
+
+  Rule: The last rule in only_rules can't be turned off
+
+    Since an empty only_rules is no list at all, that would turn on every rule SwiftLint runs by default. The app says
+    so, and to turn on another rule first.
+
+    Scenario: Turning off the last rule is refused, even with a rule in analyzer_rules
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        analyzer_rules:
+          - unused_import
+        """
+      When the user turns off the standard rule force_cast
+      Then the app refuses, since only_rules would be empty
+      And the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        analyzer_rules:
+          - unused_import
+        """
+
+    Scenario: Rules turned off together are refused together
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+          - empty_count
+        """
+      When the user turns off these rules together:
+        | rule        | kind     |
+        | force_cast  | standard |
+        | empty_count | opt-in   |
+      Then the app refuses, since only_rules would be empty
+      And the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - empty_count
+        """
+
+    Scenario: Once another rule is on, the rule can be turned off
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      When the user turns on the opt-in rule empty_count
+      And the user turns off the standard rule force_cast
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - empty_count
+        """
+
+  Rule: A file SwiftLint ignores has to be repaired first
+
+    Scenario: A change that leaves only_rules beside opt_in_rules is refused
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      When the user turns on the standard rule line_length
+      Then the app refuses, since SwiftLint ignores the file
+      And the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      When the app repairs the file
+      And the user turns on the standard rule line_length
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - empty_count
+          - line_length
+        """
+
+  Rule: A deprecated name is the rule's current name
+
+    variable_name is now identifier_name, and if_let_shadowing is now shorthand_optional_binding.
+
+    Scenario: A rule leaves a list that has its old name
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - variable_name
+          - todo
+        opt_in_rules:
+          - if_let_shadowing
+          - empty_count
+        """
+      When the user turns on the standard rule identifier_name
+      And the user turns off the opt-in rule shorthand_optional_binding
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo
+        opt_in_rules:
+          - empty_count
+        """
+
+    Scenario: The last rule in only_rules is found by its old name
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - variable_name
+        """
+      When the user turns off the standard rule identifier_name
+      Then the app refuses, since only_rules would be empty
+
+    Scenario: enabled_rules, the old name of opt_in_rules, gets its new name
+      Given the .swiftlint.yml:
+        """yaml
+        enabled_rules:
+          - explicit_init
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        opt_in_rules:
+          - explicit_init
+          - empty_count
+        """
+
+  Rule: A rule that is turned off loses its settings
+
+    SwiftLint warns on every run about settings for a rule that is off, so they go with it. Turning the rule back on
+    doesn't bring them back.
+
+    Scenario: The settings are gone when the rule is turned back on
+      Given the .swiftlint.yml:
+        """yaml
+        included:
+          - Sources
+        line_length: 140
+        """
+      When the user turns off the standard rule line_length
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        disabled_rules:
+          - line_length
+        """
+      When the user turns on the standard rule line_length
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        """
+
+    Scenario Outline: The settings go however they are written, such as <settings>
+      Given the .swiftlint.yml:
+        """yaml
+        included:
+          - Sources
+        <settings>
+        """
+      When the user turns off the standard rule <rule>
+      Then the .swiftlint.yml is now:
+        """yaml
+        included:
+          - Sources
+        disabled_rules:
+          - <rule>
+        """
+
+      Examples: A severity on its own
+        | rule       | settings          |
+        | force_cast | force_cast: error |
+
+      Examples: Under the rule's old name
+        | rule                             | settings                                 |
+        | implicit_optional_initialization | redundant_optional_initialization: error |
+        | identifier_name                  | variable_name: {min_length: 2}           |
+
+    # SwiftLint ignores a file that has settings under both of a rule's names, so the app never adds the other one.
+    Scenario: A rule that is turned on keeps settings it already has, under the name they have
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - line_length
+          - identifier_name
+        line_length: 140
+        variable_name:
+          min_length: 2
+        """
+      When the user turns on the standard rule line_length
+      And the user turns on the standard rule identifier_name
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length: 140
+        variable_name:
+          min_length: 2
+        """
+
+  Rule: The rest of the file stays as it was
+
+    Scenario: A rule's own comments leave with it
+      Given the .swiftlint.yml:
+        """yaml
+        # Agreed with the team
+        opt_in_rules: # ours
+          - explicit_init # clearer
+          # Slow on big files
+          - empty_count # for now
+          - first_where
+
+        # Not our code
+        excluded:
+          - Pods
+        """
+      When the user turns off the opt-in rule empty_count
+      And the user turns on the opt-in rule sorted_first_last
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Agreed with the team
+        opt_in_rules: # ours
+          - explicit_init # clearer
+          - first_where
+          - sorted_first_last
+
+        # Not our code
+        excluded:
+          - Pods
+        """
+
+    Scenario: A list written on one line is written one rule to a line once it changes
+      Given the .swiftlint.yml:
+        """yaml
+        excluded: [Pods]
+        opt_in_rules: [explicit_init]
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        excluded: [Pods]
+        opt_in_rules:
+          - explicit_init
+          - empty_count
+        """
