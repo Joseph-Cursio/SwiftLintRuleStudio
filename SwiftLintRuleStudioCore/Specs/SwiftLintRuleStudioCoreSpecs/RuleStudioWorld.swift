@@ -19,6 +19,8 @@ final class RuleStudioWorld {
     private var installedVersion: String?
     /// Why the app refused the last change, until a step asks. No other step runs before one does.
     private var refusal: YAMLConfigError?
+    /// The rules the app left out of the last change because they are off, until a step asks, as for a refusal.
+    var leftOut: [String] = []
     /// The config at the URL the user imports, from `Given a config to import:`.
     var configToImport: String?
     /// The time by the app's clock, which stands still until a step moves it.
@@ -237,6 +239,9 @@ final class RuleStudioWorld {
     func requireConfig() throws -> YAMLConfigurationEngine.YAMLConfig {
         if let refusal {
             throw StepFailure("The app refused the change: \(refusal.localizedDescription)")
+        }
+        guard leftOut.isEmpty else {
+            throw StepFailure("The app left out rules that are off: \(leftOut.joined(separator: ", "))")
         }
         guard let config else {
             throw StepFailure("No .swiftlint.yml yet: a scenario starts with \"Given the .swiftlint.yml:\".")

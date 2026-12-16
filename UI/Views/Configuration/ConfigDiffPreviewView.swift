@@ -28,9 +28,24 @@ private struct ConfigDiffHeader: View {
     }
 }
 
+/// Something the diff can't show by itself, such as the rules a change leaves out.
+private struct ConfigDiffNote: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "info.circle")
+            .font(.callout)
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("ConfigDiffNote")
+    }
+}
+
 struct ConfigDiffPreviewView: View {
     let diff: YAMLConfigurationEngine.ConfigDiff
     let ruleName: String
+    let note: String?
     let onSave: () -> Void
     let onCancel: () -> Void
 
@@ -58,6 +73,7 @@ struct ConfigDiffPreviewView: View {
     init(
         diff: YAMLConfigurationEngine.ConfigDiff,
         ruleName: String,
+        note: String? = nil,
         onSave: @escaping () -> Void,
         onCancel: @escaping () -> Void,
         selectedView: DiffViewMode = .summary,
@@ -73,6 +89,7 @@ struct ConfigDiffPreviewView: View {
     ) {
         self.diff = diff
         self.ruleName = ruleName
+        self.note = note
         self.onSave = onSave
         self.onCancel = onCancel
         self.isInline = isInline
@@ -102,6 +119,10 @@ struct ConfigDiffPreviewView: View {
             VStack(spacing: 0) {
                 ConfigDiffHeader()
                 Divider()
+                if let note {
+                    ConfigDiffNote(text: note)
+                    Divider()
+                }
                 diffContent
                 Divider()
                 diffActions

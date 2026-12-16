@@ -6,7 +6,19 @@ extension RuleStudioSteps {
     static func defineSaving(in registry: inout StepRegistry<RuleStudioWorld>) throws {
         try registry.define("the user sets the severity of {word} to {word}") { @MainActor world, context in
             let severity = try severity(named: context.arguments[1].text)
-            try world.changeSettings(of: context.arguments[0].text) { $0.severity = severity }
+            try world.setSeverity(severity, of: [makeRule(named: context.arguments[0].text, kind: "standard")])
+        }
+        try registry.define("the user sets the severity of these rules to {word}:") { @MainActor world, context in
+            let severity = try severity(named: context.arguments[0].text)
+            try world.setSeverity(severity, of: makeRules(listedIn: context.dataTable()))
+        }
+        try registry.define("the app leaves out these rules, since they are off:") { @MainActor world, context in
+            try checkRows(
+                world.takeLeftOut().map { [$0] },
+                against: context.dataTable(),
+                columns: ["rule"],
+                what: "The rules the app leaves out"
+            )
         }
         try registry.define("the user saves these settings of {word}:") { @MainActor world, context in
             let changes = try settings(in: context.dataTable())

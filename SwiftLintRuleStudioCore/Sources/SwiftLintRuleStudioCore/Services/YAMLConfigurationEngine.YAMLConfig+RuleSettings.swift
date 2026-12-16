@@ -32,6 +32,22 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         rules[settingsName(of: ruleId)] = settings
     }
 
+    /// Gives the rules that are on this severity, and returns the others, which stay as they are.
+    /// SwiftLint warns on every run about settings for a rule that is off.
+    mutating func setSeverity(_ severity: Severity, of rules: [Rule]) -> [Rule] {
+        var skipped: [Rule] = []
+        for rule in rules {
+            guard RuleEnablementResolver.isRuleEnabled(rule, config: self) else {
+                skipped.append(rule)
+                continue
+            }
+            var settings = settings(of: rule.id) ?? RuleConfiguration(enabled: true)
+            settings.severity = severity
+            setSettings(settings, of: rule.id)
+        }
+        return skipped
+    }
+
     /// Turns `ruleId` on: in the rule lists, through ``enableRule(_:kind:)``, and in its
     /// settings, which it keeps.
     mutating func turnOnRule(_ ruleId: String, kind: RuleListKind) {

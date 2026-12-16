@@ -93,6 +93,8 @@ class RuleBrowserViewModel {
     /// User-facing message when a bulk operation can't proceed (e.g. the
     /// `.swiftlint.yml` failed to load). `nil` when the last operation was clean.
     var bulkOperationError: String?
+    /// What `bulkDiff` leaves out, for its preview to say. `nil` when it covers every selected rule.
+    private(set) var bulkNote: String?
 
     init(ruleRegistry: RuleRegistry) {
         self.ruleRegistry = ruleRegistry
@@ -259,6 +261,7 @@ class RuleBrowserViewModel {
         do {
             try yamlEngine.load()
             bulkOperationError = nil
+            bulkNote = nil
             return true
         } catch {
             bulkOperationError = "Couldn't read the SwiftLint configuration. \(error.localizedDescription)"
@@ -320,12 +323,14 @@ class RuleBrowserViewModel {
     func setSeverityForSelected(_ severity: Severity, yamlEngine: any YAMLConfigurationEngineProtocol) {
         guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
 
-        for ruleId in selectedRuleIds {
-            var settings = config.settings(of: ruleId) ?? RuleConfiguration(enabled: true)
-            settings.severity = severity
-            config.setSettings(settings, of: ruleId)
+        let rules = ruleRegistry.rules.filter { selectedRuleIds.contains($0.id) }.sorted { $0.id < $1.id }
+        let skipped = config.setSeverity(severity, of: rules).map(\.id)
+        guard skipped.isEmpty || skipped.count < rules.count else {
+            bulkOperationError = SkippedRulesMessage.allSkipped(skipped)
+            return
         }
 
+        bulkNote = skipped.isEmpty ? nil : SkippedRulesMessage.someSkipped(skipped)
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
     }
 

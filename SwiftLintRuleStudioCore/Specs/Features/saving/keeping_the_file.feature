@@ -284,21 +284,76 @@ Feature: What a save changes in the file, and what it leaves as it was
         | no blank lines               |     |
         | blank lines between sections | \n  |
 
-    # SwiftLint warns on every run about settings for a rule that is off, which is why turning a rule off removes them.
-    # Should Set Severity leave out the rules that are off?
-    @undecided
-    Scenario: A rule that is off gets a severity too
+  Rule: A rule that is off gets no severity
+
+    SwiftLint warns on every run about settings for a rule that is off, which is why turning a rule off removes them.
+
+    Scenario: A rule in disabled_rules
       Given the .swiftlint.yml:
         """yaml
         disabled_rules:
           - todo
         """
       When the user sets the severity of todo to error
-      Then the .swiftlint.yml is now:
+      Then the app leaves out these rules, since they are off:
+        | rule |
+        | todo |
+      And the .swiftlint.yml is now:
         """yaml
         disabled_rules:
           - todo
-        todo:
+        """
+
+    Scenario: Rules that are on and rules that are off, together
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - todo
+        opt_in_rules:
+          - empty_count
+        """
+      When the user sets the severity of these rules to error:
+        | rule          | kind     |
+        | empty_count   | opt-in   |
+        | explicit_init | opt-in   |
+        | force_cast    | standard |
+        | todo          | standard |
+        | unused_import | analyzer |
+      Then the app leaves out these rules, since they are off:
+        | rule          |
+        | explicit_init |
+        | todo          |
+        | unused_import |
+      And the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo
+        opt_in_rules:
+          - empty_count
+        empty_count:
+          severity: error
+        force_cast:
+          severity: error
+        """
+
+    Scenario: A rule only_rules doesn't list
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      When the user sets the severity of these rules to error:
+        | rule       | kind     |
+        | force_cast | standard |
+        | todo       | standard |
+      Then the app leaves out these rules, since they are off:
+        | rule |
+        | todo |
+      And the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        force_cast:
           severity: error
         """
 

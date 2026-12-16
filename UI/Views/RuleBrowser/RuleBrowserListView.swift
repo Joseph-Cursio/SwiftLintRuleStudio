@@ -137,7 +137,8 @@ struct RuleBrowserListView: View {
     private func bulkDiffSheet(diff: YAMLConfigurationEngine.ConfigDiff) -> some View {
         ConfigDiffPreviewView(
             diff: diff,
-            ruleName: "\(viewModel.selectedRuleIds.count) rules"
+            ruleName: "\(viewModel.selectedRuleIds.count) rules",
+            note: viewModel.bulkNote
         ) {
             if let engine = currentYAMLEngine {
                 do {
