@@ -1,0 +1,76 @@
+//
+//  YAMLConfigurationEngine.YAMLConfig+RuleSettings.swift
+//  SwiftLintRuleStudio
+//
+
+import Yams
+
+/// A rule's own settings, wherever the file has them.
+///
+/// SwiftLint reads a rule's settings under its current name or a deprecated alias
+/// (`variable_name` for `identifier_name`), as a mapping or as a bare severity
+/// (`force_cast: error`), which the engine holds as a passthrough node. Looking up
+/// `rules[ruleId]` alone misses the others, and writing there puts a second block beside an
+/// alias's. SwiftLint rejects a file with both ("Multiple configurations found") and lints
+/// with its defaults.
+///
+/// `custom_rules` is in the rule catalog too, but what the file has there is the user's own
+/// rules, not settings. Nothing here reads, writes or removes a key like that.
+public extension YAMLConfigurationEngine.YAMLConfig {
+
+    /// The settings the file has for `ruleId`, or nil if it has none the engine can read.
+    func settings(of ruleId: String) -> RuleConfiguration? {
+        let name = settingsName(of: ruleId)
+        return rules[name] ?? Self.severity(in: passthroughNodes[name]).map { RuleConfiguration(severity: $0) }
+    }
+
+    /// Gives `ruleId` these settings, under the name the file already has them under. A bare
+    /// severity stays as it's written unless the settings differ from it.
+    mutating func setSettings(_ settings: RuleConfiguration, of ruleId: String) {
+        guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId),
+              settings != self.settings(of: ruleId) else { return }
+        rules[settingsName(of: ruleId)] = settings
+    }
+
+    /// Turns `ruleId` on: in the rule lists, through ``enableRule(_:kind:)``, and in its
+    /// settings, which it keeps.
+    mutating func turnOnRule(_ ruleId: String, kind: RuleListKind) {
+        var settings = settings(of: ruleId) ?? RuleConfiguration(enabled: true)
+        settings.enabled = true
+        setSettings(settings, of: ruleId)
+        enableRule(ruleId, kind: kind)
+    }
+
+    /// Turns `ruleIds` off: in the rule lists, through ``disableRules(_:kind:)``, and by taking
+    /// their settings out of the file, under every name it has them under. SwiftLint warns on
+    /// every run about settings for a rule that is off.
+    ///
+    /// Throws as ``disableRules(_:kind:)`` does, having changed nothing.
+    mutating func turnOffRules(_ ruleIds: [String], kind: (String) -> RuleListKind) throws {
+        try disableRules(ruleIds, kind: kind)
+        for ruleId in ruleIds {
+            // An entry that is off is never written; see `collectTopLevelKeyValues(from:)`.
+            rules[ruleId, default: RuleConfiguration(enabled: false)].enabled = false
+            for name in configuredNames(of: ruleId) {
+                rules[name]?.enabled = false
+                passthroughNodes.removeValue(forKey: name)
+            }
+        }
+    }
+
+    /// The name to read and write `ruleId`'s settings under: the one the file has, or else
+    /// `ruleId`. A file with several is rejected already, and the current name goes first.
+    private func settingsName(of ruleId: String) -> String {
+        configuredNames(of: ruleId).first ?? ruleId
+    }
+
+    /// The names the file has settings for `ruleId` under, its current name first.
+    private func configuredNames(of ruleId: String) -> [String] {
+        let currentName = SwiftLintDeprecations.currentName(of: ruleId)
+        let aliases = SwiftLintDeprecations.ruleAliases.filter { $0.value == currentName }.keys.sorted()
+        return ([currentName] + aliases).filter { name in
+            !YAMLConfigurationEngine.reservedTopLevelKeys.contains(name)
+                && (rules[name] != nil || passthroughNodes[name] != nil)
+        }
+    }
+}

@@ -192,7 +192,7 @@ final class SimulationWorkspace {
 
 /// The YAML mutation that turns a rule on: sets it enabled, applies any parameter
 /// overrides, and routes it through the rule lists with
-/// `YAMLConfig.enableRule(_:kind:)` — `only_rules` when the file has one, otherwise
+/// `YAMLConfig.turnOnRule(_:kind:)` — `only_rules` when the file has one, otherwise
 /// `opt_in_rules` / `analyzer_rules` — so the mirror stays a file SwiftLint accepts. That
 /// routing reads the rule's deprecated names as the rule, as SwiftLint does, so
 /// `disabled_rules: [variable_name]` stops holding `identifier_name` off.
@@ -208,17 +208,12 @@ enum ConfigRuleEnabler {
         isAnalyzer: Bool,
         parameterOverrides: [String: AnyCodable]? = nil
     ) {
-        var ruleConfig = config.rules[ruleId] ?? RuleConfiguration(enabled: true)
-        ruleConfig.enabled = true
         if let overrides = parameterOverrides, !overrides.isEmpty {
-            var merged = ruleConfig.parameters ?? [:]
-            for (key, value) in overrides {
-                merged[key] = value
-            }
-            ruleConfig.parameters = merged
+            var settings = config.settings(of: ruleId) ?? RuleConfiguration(enabled: true)
+            settings.parameters = (settings.parameters ?? [:]).merging(overrides) { _, override in override }
+            config.setSettings(settings, of: ruleId)
         }
-        config.rules[ruleId] = ruleConfig
-        config.enableRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))
+        config.turnOnRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))
     }
 }
 
