@@ -2,9 +2,9 @@
 //  RulePresetBrowserViewTests.swift
 //  SwiftLintRuleStudioTests
 //
-//  Tests for the staged preset browser. Its entry point is disclosed but
-//  disabled (see Feature.presetBrowser), so these keep it honest while it
-//  waits rather than letting it drift out of sync with the catalogue.
+//  Tests for the staged preset browser. Nothing in the app opens it yet, so
+//  these keep it honest while it waits rather than letting it drift out of
+//  sync with the catalogue.
 //
 
 @testable import SwiftLintRuleStudio
