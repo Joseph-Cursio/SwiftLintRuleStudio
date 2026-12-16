@@ -491,9 +491,9 @@ The Migration Assistant detects configuration changes needed when upgrading betw
 | Step | Auto-apply | Description |
 |------|-----------|-------------|
 | Rename Rule | Yes | A rule was renamed; updates all config lists and the rules dict |
-| Remove Deprecated Rule | Yes | A rule was removed; deletes it from all config lists |
+| Remove Deprecated Rule | Yes | A rule was removed; deletes it from all config lists, unless that would leave `only_rules` empty |
 | Update Parameter | Yes | A parameter was renamed on a specific rule |
-| Manual Action | No | Informational only (e.g., new rules available to consider) |
+| Manual Action | No | Left to you: new rules to consider, or an `only_rules` that names only removed rules and needs others first |
 
 Auto-applicable steps can be applied in bulk. Manual steps are flagged for human review.
 
