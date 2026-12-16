@@ -191,4 +191,13 @@ struct UITestHelpersCoverageTests {
         }.value
         #expect(viewTypeFound == false)
     }
+
+    @Test("A wait whose time is already up still checks its condition")
+    @MainActor
+    func waitsCheckAfterTheTimeout() async {
+        #expect(await UIAsyncTestHelpers.waitForCondition(timeout: 0) { true })
+        #expect(await UIAsyncTestHelpers.waitForConditionAsync(timeout: 0) { true })
+        #expect(await UIAsyncTestHelpers.waitForConditionOnMainActor(timeout: 0) { true })
+        #expect(await UIAsyncTestHelpers.waitForConditionOnMainActor(timeout: 0) { false } == false)
+    }
 }
