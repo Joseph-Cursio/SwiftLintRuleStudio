@@ -294,7 +294,6 @@ Selecting a violation opens its detail in the right panel.
 | **Rule** | `ruleID` as a title |
 | **Location** | File path, line number, column (optional) |
 | **Message** | Full violation message text |
-| **Code Context** | Placeholder — code snippet loading is not yet implemented |
 | **Actions** | Suppress button (SwiftLint Rule Studio only, if not already suppressed); Mark as Resolved button (if not already resolved) |
 
 ### Suppress Action

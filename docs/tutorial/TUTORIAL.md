@@ -201,7 +201,6 @@ Click a violation to open its detail in the right panel:
 - Rule identifier
 - Full file path, line number, and column
 - Complete violation message
-- Code context snippet
 
 **Exporting Violations**
 
