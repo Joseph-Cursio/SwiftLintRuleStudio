@@ -26,6 +26,7 @@ enum ViolationExportFormat {
 
 struct ViolationInspectorView: View {
     @Environment(\.dependencies) var dependencies: DependencyContainer
+    @Environment(\.appCapabilities) private var capabilities: Set<AppCapability>
     @State private var viewModel: ViolationInspectorViewModel
 
     init() {
@@ -61,7 +62,10 @@ struct ViolationInspectorView: View {
 
     var body: some View {
         HSplitView {
-            ViolationListPane(viewModel: viewModel)
+            ViolationListPane(
+                viewModel: viewModel,
+                showsSuppressedCount: capabilities.contains(.suppressViolations)
+            )
                 .frame(minWidth: 450, idealWidth: 500, maxWidth: 800)
             detailPanel
         }
@@ -208,26 +212,16 @@ struct ViolationInspectorView: View {
     @ViewBuilder
     private var actionsMenu: some View {
         if !viewModel.selectedViolationIds.isEmpty {
-            Menu {
-                Button {
+            ViolationActionsMenu(
+                canSuppress: capabilities.contains(.suppressViolations),
+                onSuppress: {
                     let suppressReason = "Suppressed via Violation Inspector"
                     Task { try? await viewModel.suppressSelectedViolations(reason: suppressReason) }
-                } label: {
-                    Label("Suppress Selected", systemImage: "eye.slash")
-                }
-                .keyboardShortcut("s", modifiers: [.command, .shift])
-
-                Button {
+                },
+                onResolve: {
                     Task { try? await viewModel.resolveSelectedViolations() }
-                } label: {
-                    Label("Mark as Resolved", systemImage: "checkmark.circle")
                 }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
-            } label: {
-                Label("Actions", systemImage: "ellipsis.circle")
-            }
-            .help("Suppress or resolve the selected violations")
-            .accessibilityIdentifier("ViolationInspectorActionsMenu")
+            )
         }
     }
 }

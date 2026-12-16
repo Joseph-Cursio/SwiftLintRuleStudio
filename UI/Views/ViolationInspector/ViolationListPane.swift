@@ -48,6 +48,7 @@ private struct AnalyzingWorkspaceView: View {
 /// or grouped list. Reads and drives the view model its parent owns.
 struct ViolationListPane: View {
     let viewModel: ViolationInspectorViewModel
+    let showsSuppressedCount: Bool
     @ScaledMetric(relativeTo: .title) private var iconSizeMedium: CGFloat = 48
 
     var body: some View {
@@ -109,12 +110,14 @@ struct ViolationListPane: View {
                 color: .orange
             )
 
-            ViolationSummaryCard(
-                title: "SUPPRESSED",
-                count: viewModel.suppressedCount,
-                subtitle: "hidden",
-                color: .secondary
-            )
+            if showsSuppressedCount {
+                ViolationSummaryCard(
+                    title: "SUPPRESSED",
+                    count: viewModel.suppressedCount,
+                    subtitle: "hidden",
+                    color: .secondary
+                )
+            }
         }
         .padding(.horizontal)
         .padding(.vertical, 8)

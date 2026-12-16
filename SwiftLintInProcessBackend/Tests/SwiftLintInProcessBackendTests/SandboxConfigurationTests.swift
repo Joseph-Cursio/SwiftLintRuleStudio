@@ -33,7 +33,7 @@ struct SandboxConfigurationTests {
     /// The capability set the Explorer app injects at its root.
     private static let explorerCapabilities: Set<AppCapability> = []
 
-    @Test("The sandboxed edition advertises no external-tool capabilities")
+    @Test("The sandboxed edition advertises no capabilities")
     func explorerHasNoCapabilities() {
         // Studio injects the full set; Explorer injects none, because under the
         // sandbox there is no swiftlint binary to detect and no xed to launch.
@@ -41,6 +41,7 @@ struct SandboxConfigurationTests {
         #expect(!Self.explorerCapabilities.contains(.detectInstalledSwiftLint))
         #expect(!Self.explorerCapabilities.contains(.openInXcode))
         #expect(!Self.explorerCapabilities.contains(.sourceKitRules))
+        #expect(!Self.explorerCapabilities.contains(.suppressViolations))
     }
 
     @Test("SourceKit rules are reported unavailable rather than silently passing")

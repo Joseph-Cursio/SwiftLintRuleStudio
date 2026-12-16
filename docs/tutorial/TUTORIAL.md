@@ -181,7 +181,7 @@ Use the search bar to filter violations by file path, rule identifier, or messag
 
 **Filtering**
 
-Narrow the violation list by rule ID, severity (warning or error), file path, or show only suppressed violations.
+Narrow the violation list by rule ID, severity (warning or error), or file path.
 
 **Grouping & Sorting**
 
@@ -283,13 +283,14 @@ Use **Refresh** (↺) to reload the backup list if you made changes outside the 
 
 ## 11. Suppressing Violations
 
-When a violation is intentional or acceptable in a specific location, you can suppress it with an inline comment.
+When a violation is intentional or acceptable in a specific location, you can mark it as suppressed, with a reason. The app keeps this in its own database and doesn't change your source, so SwiftLint still reports the violation on the command line, in Xcode and in CI. To silence it there too, add a `// swiftlint:disable:next <ruleID>` comment above the line yourself.
+
+Suppress is in SwiftLint Rule Studio only. Rule Explorer for SwiftLint, the App Store edition, doesn't include it.
 
 1. Select a violation in the Violation Inspector.
 2. In the detail panel, click **Suppress**.
 3. Enter an optional reason in the suppression dialog.
-4. The app generates the appropriate `// swiftlint:disable:next` comment at the violation's location.
-5. Suppressed violations remain in the list (with a distinct "Suppressed" badge) but are excluded from violation counts.
+4. The violation stays in the list, and in its totals, with a "Suppressed" badge. The Dashboard and Rule Detail no longer count it, and it stays suppressed when the workspace is analyzed again.
 
 To bulk-suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 

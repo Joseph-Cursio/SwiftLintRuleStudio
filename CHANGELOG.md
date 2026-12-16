@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Workspace analysis lints now run through the same cancellable runner as simulations, with `PWD` set to the workspace
 - When a workspace can't be simulated faithfully, each affected rule shows why instead of a count. Examples: an absolute or remote `parent_config`; an `included` path more than eight folders above the workspace; a symlink loop SwiftLint would crash on; a config SwiftLint can't read; a workspace opened through a symlink; more than 20,000 files reached outside the workspace
 - The sandboxed Explorer edition's workspace analysis now applies the nested `.swiftlint.yml` files beneath a workspace's own, as Studio's analysis does and as `swiftlint lint` does on the command line and in CI. Files beneath a nested config are now reported by its rules; before, the Explorer applied the workspace's root config alone to them
+- The sandboxed Explorer edition no longer offers Suppress in the Violation Inspector. Suppress only marks a violation in the app's own database, so SwiftLint still reports it everywhere else. Studio keeps it, and its documentation no longer says that it adds a `// swiftlint:disable:next` comment.
 
 ### Fixed
 - An opt-in or analyzer rule listed in `disabled_rules` as well as `opt_in_rules` or `analyzer_rules` now shows as off, as SwiftLint runs it. The rule browser, Rule Detail, the dashboard's counts, the health score and Rule Audit showed it as on, while the change summary and Compare Configs already said `disabled_rules` wins.
