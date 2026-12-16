@@ -291,12 +291,12 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         if before.reporter != after.reporter {
             lines.append("reporter: \(before.reporter ?? "default") → \(after.reporter ?? "default")")
         }
-        // `enabled_rules` is read as `opt_in_rules` above, and a rule's `[warning, error]` list
-        // as its settings, so their changes are already counted.
+        // `enabled_rules` is read as `opt_in_rules` above, and a rule's `[warning, error]` list or
+        // bare severity as its settings, so their changes are already counted.
         let keys = Set(before.passthroughNodes.keys).union(after.passthroughNodes.keys)
             .subtracting(["enabled_rules"])
-            .subtracting(before.levelListRules.keys)
-            .subtracting(after.levelListRules.keys)
+            .subtracting(before.shorthandRules.keys)
+            .subtracting(after.shorthandRules.keys)
         for key in keys.sorted() {
             switch (before.passthroughNodes[key], after.passthroughNodes[key]) {
             case let (old?, new?) where !sameValue(old, new):
@@ -334,12 +334,12 @@ extension YAMLConfigurationEngine.YAMLConfig {
         RuleSwitches(self).named
     }
 
-    /// Each rule's settings block under the rule's current name, including the list form of
-    /// its warning and error levels. A config with blocks under both an old name and the
+    /// Each rule's settings under the rule's current name, whether they're written as a block, a
+    /// list of levels or a bare severity. A config with blocks under both an old name and the
     /// current one is rejected by SwiftLint; here the current name's block wins.
     var ruleSettings: [String: RuleConfiguration] {
         var settings: [String: RuleConfiguration] = [:]
-        for (key, configuration) in rules.merging(levelListRules, uniquingKeysWith: { block, _ in block }) {
+        for (key, configuration) in rules.merging(shorthandRules, uniquingKeysWith: { block, _ in block }) {
             let ruleId = RuleSwitches.canonical(key)
             if settings[ruleId] == nil || key == ruleId {
                 settings[ruleId] = configuration
@@ -348,10 +348,16 @@ extension YAMLConfigurationEngine.YAMLConfig {
         return settings
     }
 
+    /// Rules set with a value the engine keeps as an unmodelled key: a list of levels, or a
+    /// severity on its own (`force_cast: error`). Keyed as written.
+    var shorthandRules: [String: RuleConfiguration] {
+        levelListRules.merging(bareSeverityRules) { levels, _ in levels }
+    }
+
     /// Rules set with SwiftLint's list form of their levels — `type_body_length: [300, 400]`
     /// for a warning at 300 and an error at 400 — which the engine keeps as an unmodelled key.
     /// Keyed as written.
-    var levelListRules: [String: RuleConfiguration] {
+    private var levelListRules: [String: RuleConfiguration] {
         var settings: [String: RuleConfiguration] = [:]
         for (key, node) in passthroughNodes {
             guard let items = node.sequence, (1...2).contains(items.count) else { continue }

@@ -19,15 +19,22 @@ struct YAMLConfigDiffUnmodeledRulesTests {
         )
     }
 
-    /// `rule: error` is a severity shorthand the engine does not model. The Migration Assistant
-    /// renames and removes such rules, and offers Apply only for a diff with changes.
-    @Test("Renaming, removing or changing a severity-shorthand rule is a change", arguments: [
-        ("redundant_self_in_closure: error\n", "redundant_self: error\n"),
+    /// `rule: error` is a severity shorthand the engine does not model.
+    @Test("Removing or changing a severity-shorthand rule is a change", arguments: [
         ("inert_defer: warning\nline_length: 120\n", "line_length: 120\n"),
         ("redundant_self: error\n", "redundant_self: warning\n"),
     ])
     func severityShorthandChanges(before: String, after: String) throws {
         #expect(try Self.diff(before, after).hasChanges)
+    }
+
+    /// SwiftLint reads the old name as the new one. The Migration Assistant offers Apply anyway,
+    /// since the text differs.
+    @Test("Renaming a severity-shorthand rule changes the text, but nothing SwiftLint checks")
+    func severityShorthandRename() throws {
+        let diff = try Self.diff("redundant_self_in_closure: error\n", "redundant_self: error\n")
+        #expect(diff.hasChanges == false)
+        #expect(diff.before != diff.after)
     }
 
     @Test("Identical configurations report no changes")

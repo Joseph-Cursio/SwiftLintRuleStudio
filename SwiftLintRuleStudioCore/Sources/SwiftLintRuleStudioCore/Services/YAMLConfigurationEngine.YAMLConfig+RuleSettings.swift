@@ -60,8 +60,14 @@ public extension YAMLConfigurationEngine.YAMLConfig {
 
     /// The rules the file has settings for that the engine can read, by their current names.
     internal var rulesWithSettings: Set<String> {
-        let bareSeverities = unmodeledRuleKeys.filter { Self.severity(in: passthroughNodes[$0]) != nil }
-        return Set(bareSeverities.union(rules.keys).map(SwiftLintDeprecations.currentName(of:)))
+        Set((Array(rules.keys) + bareSeverityRules.keys).map(SwiftLintDeprecations.currentName(of:)))
+    }
+
+    /// Rules set with a severity on its own (`force_cast: error`), keyed as written.
+    internal var bareSeverityRules: [String: RuleConfiguration] {
+        Dictionary(uniqueKeysWithValues: unmodeledRuleKeys.compactMap { key in
+            Self.severity(in: passthroughNodes[key]).map { (key, RuleConfiguration(severity: $0)) }
+        })
     }
 
     /// Replaces the settings of every rule `other` configures with the ones it has, under the

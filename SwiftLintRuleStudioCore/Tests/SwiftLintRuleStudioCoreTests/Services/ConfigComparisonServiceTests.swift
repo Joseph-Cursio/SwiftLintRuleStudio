@@ -206,6 +206,17 @@ struct ConfigComparisonServiceTests {
         #expect(changed.otherDifferences.isEmpty)
     }
 
+    @Test("A severity on its own is compared as a setting, and counts as the same in a block")
+    func testBareSeverity() throws {
+        let different = try compare("force_cast: error\n", "force_cast: warning\n")
+        #expect(different.inBothDifferent.map(\.differences) == [["severity: Server error, Client warning"]])
+        #expect(different.otherDifferences.isEmpty)
+
+        let same = try compare("force_cast: error\n", "force_cast:\n  severity: error\n")
+        #expect(same.totalDifferences == 0)
+        #expect(same.inBothSame == ["force_cast"])
+    }
+
     @Test("Settings the app doesn't model compare by value, whatever order their keys are in")
     func testUnmodelledKeyOrder() throws {
         let result = try compare(
