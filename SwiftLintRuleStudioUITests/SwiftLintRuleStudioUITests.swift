@@ -29,23 +29,6 @@ final class SwiftLintRuleStudioUITests: XCTestCase {
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
-        let app = XCUIApplication()
-        app.launch()
-
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-    }
-
-    @MainActor
-    func testLaunchPerformance() throws {
-        // This measures how long it takes to launch your application.
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            XCUIApplication().launch()
-        }
-    }
-
-    @MainActor
     func testOnboardingFlow() throws {
         let app = launchApp()
         let window = waitForMainWindow(in: app)
@@ -112,5 +95,19 @@ final class SwiftLintRuleStudioUITests: XCTestCase {
             absent: Marker.rules + Marker.violations,
             "Rule Audit"
         )
+
+        var previous = Marker.audit[0]
+        for (link, marker) in Marker.otherSections {
+            findElement(in: window, identifier: link).click()
+            XCTAssertTrue(
+                element(in: window, marked: marker).waitForExistence(timeout: 8),
+                "\(link) should open its section, but '\(marker)' never appeared"
+            )
+            XCTAssertTrue(
+                element(in: window, marked: previous).waitForNonExistence(timeout: 8),
+                "'\(previous)' is still on screen, so \(link) didn't replace the section before it"
+            )
+            previous = marker
+        }
     }
 }
