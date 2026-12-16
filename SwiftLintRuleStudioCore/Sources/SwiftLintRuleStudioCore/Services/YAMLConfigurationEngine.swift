@@ -355,14 +355,15 @@ public class YAMLConfigurationEngine {
     /// With `createBackup`, the file's current contents go into `backups` first — never beside
     /// the file, where each save used to leave an untracked `.backup` in the user's project — and
     /// only after the write succeeds are old backups pruned, so a failed write costs no history.
-    /// A failed backup aborts the save.
+    /// A failed backup aborts the save. `now` gives the time the backup is stamped with.
     @discardableResult
     public static func save(
         _ config: YAMLConfig,
         to url: URL,
         createBackup: Bool = true,
         keepingLayoutOf layoutSource: LayoutSource = .fileBeingReplaced,
-        backups: ConfigBackupStore = .standard
+        backups: ConfigBackupStore = .standard,
+        now: DateProvider = .system
     ) throws -> String {
         try validated(config)
         let layout: String? = switch layoutSource {
@@ -371,7 +372,7 @@ public class YAMLConfigurationEngine {
         }
         let yamlContent = try serialize(config, preservingLayoutOf: layout)
         if createBackup {
-            try backups.backUp(url, at: Date())
+            try backups.backUp(url, at: now())
         }
         try SafeFileWriter.write(yamlContent, to: url, createBackup: false)
         if createBackup {
