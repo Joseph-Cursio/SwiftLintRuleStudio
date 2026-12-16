@@ -22,17 +22,19 @@ Specs/
   README.md                        this file
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
-    rules/                         which rules run
+    rules/                         which rules run, and the lists that decide it
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
 ```
 
 `Specs/` is inside the package, not at the repo's root, because SwiftPM takes no target from outside the package's folder.
 
-So far: [rules/rule_enablement.feature](Features/rules/rule_enablement.feature), whether a rule runs under a config: how the rule lists, the rule's kind, deprecated names and a rule's own settings decide it.
+So far:
+
+- [rules/rule_enablement.feature](Features/rules/rule_enablement.feature): whether a rule runs under a config, and how the rule lists, the rule's kind, deprecated names and a rule's own settings decide it.
+- [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
 
 Planned, from [issue 126](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/126):
 
-- `rules/only_rules_repair.feature`: how a file SwiftLint rejects, with `only_rules` beside `opt_in_rules` or `disabled_rules`, is repaired.
 - `rules/toggling_rules.feature`: which list a rule goes into or leaves when it is switched on or off.
 - `comparison/change_summary.feature`: what the change summary and Compare Configs report between two configs.
 - `migration/renamed_rules.feature`: which renamed, deprecated and removed rules the Migration Assistant and Version Check report.
