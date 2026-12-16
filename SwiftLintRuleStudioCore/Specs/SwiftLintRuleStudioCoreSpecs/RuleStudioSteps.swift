@@ -60,6 +60,7 @@ enum RuleStudioSteps {
                 what: "The .swiftlint.yml"
             )
         }
+        try defineComparisons(in: &registry)
         return registry
     }
 
@@ -131,10 +132,10 @@ enum RuleStudioSteps {
     }
 
     /// The rules of a table with the columns rule and kind.
-    private static func makeRules(listedIn table: DataTable) throws -> [SwiftLintRuleStudioCore.Rule] {
+    static func makeRules(listedIn table: DataTable) throws -> [SwiftLintRuleStudioCore.Rule] {
         try expect(table.header == ["rule", "kind"], "The table has to have two columns, rule and kind.")
         let rows = table.rows.dropFirst()
-        try expect(!rows.isEmpty, "The table lists no rules, so there is nothing to turn off.")
+        try expect(!rows.isEmpty, "The table lists no rules.")
         return try rows.map { try makeRule(named: $0[0], kind: $0[1]) }
     }
 
