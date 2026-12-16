@@ -79,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Rule Audit matches `excluded` globs as SwiftLint does, and counts on an exclusion only where SwiftLint surely applies it: a `*` followed by more of the pattern no longer reaches past where SwiftLint's matcher stops (so `*/**/Gen/*/Mocks` doesn't take `A/Gen/B/Gen/Mocks`), a `[` inside brackets stands for itself, a range running backwards matches nothing, `&`, `~` or `|` inside brackets match nothing, and a path must match both minding and ignoring case, as SwiftLint ignores it. It used to think some symlinks excluded that SwiftLint follows round until it crashes
 - HTML reports include the code snippets that "Code snippets for each violation" offers. Files in the workspace were looked for in the wrong folder, so their snippets were left out without a message.
 - In the sandboxed Explorer edition, Export in the export form opens a save window. The form used to fill in a path on the Desktop, where the sandbox doesn't let the app save, so exporting to it always failed.
+- In Studio's export form, the output path's extension follows the chosen format. Choosing JSON or CSV used to leave the path ending in `.html`, and the report was saved under that name. A path with an extension of your own is left alone.
 
 ---
 
