@@ -32,10 +32,10 @@ So far:
 
 - [rules/rule_enablement.feature](Features/rules/rule_enablement.feature): whether a rule runs under a config, and how the rule lists, the rule's kind, deprecated names and a rule's own settings decide it.
 - [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
+- [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 
 Planned, from [issue 126](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/126):
 
-- `rules/toggling_rules.feature`: which list a rule goes into or leaves when it is switched on or off.
 - `comparison/change_summary.feature`: what the change summary and Compare Configs report between two configs.
 - `migration/renamed_rules.feature`: which renamed, deprecated and removed rules the Migration Assistant and Version Check report.
 
