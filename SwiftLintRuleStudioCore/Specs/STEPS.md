@@ -85,8 +85,9 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then health scores are graded:` and a table with the columns `from`, `to`, `grade` and `name` | The grade of every score from 100 down to 0, one row for each range. | `HealthGrade.from(score:)` for each. |
 | `Then the health score changes:` and a table with the columns `part` and `change` | What the last change to the file did to the Health Score, then to each of its five parts, in the Dashboard's order: `up` or `down`. A part that stayed as it was isn't listed, and one that moved has to be. It needs the rules, with their categories. | `ConfigurationHealthAnalyzer.analyze(config:knownRules:)` for the file before and after. |
 | `Then the health score doesn't change` | The same, with nothing that moved. | The same. |
-| `Then the app recommends:` and a table with the columns `priority` and `title` | Every recommendation under the score, in order. Their descriptions aren't covered. It needs the rules too. | The report's `recommendations`. |
+| `Then the app recommends:` and a table with the columns `priority` and `title` | Every recommendation under the score, in order. Their descriptions have a step of their own. It needs the rules too. | The report's `recommendations`. |
 | `Then the app recommends nothing` | The same, with none. | The same. |
+| `Then the recommendation {string} says {string}` | The text under the recommendation with this title. | The same, its `description`. |
 
 The section titles are the app's, which the specs can't reach, so the step definitions repeat them, and the words of the import preview's counts and the Config Map's notes too. If one changes on screen, change it there and in the features too.
 

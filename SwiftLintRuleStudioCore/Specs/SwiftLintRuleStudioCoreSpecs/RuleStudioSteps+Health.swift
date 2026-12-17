@@ -34,6 +34,15 @@ extension RuleStudioSteps {
         try registry.define("the app recommends nothing") { @MainActor world, _ in
             try expectNoRows(recommendations(in: world), what: "The Dashboard")
         }
+        try registry.define("the recommendation {string} says {string}") { @MainActor world, context in
+            let title = context.arguments[0].text
+            let descriptions = try world.health().recommendations.filter { $0.title == title }.map(\.description)
+            try expectEqual(
+                descriptions.joined(separator: "\n"),
+                context.arguments[1].text,
+                what: "The recommendation"
+            )
+        }
     }
 
     private static func recommendations(in world: RuleStudioWorld) throws -> [[String]] {

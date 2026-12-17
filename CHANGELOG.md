@@ -84,6 +84,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - In the sandboxed Explorer edition, Export in the export form opens a save window. The form used to fill in a path on the Desktop, where the sandbox doesn't let the app save, so exporting to it always failed.
 - In Studio's export form, the output path's extension follows the chosen format. Choosing JSON or CSV used to leave the path ending in `.html`, and the report was saved under that name. A path with an extension of your own is left alone.
 - Set Severity in the Rule Browser skips rules that are off (#150). It used to write settings for them, and SwiftLint then warned about those settings on every run. The preview names the rules that were skipped. If every selected rule is off, an alert says so instead.
+- The Dashboard's "Enable Recommended Opt-In Rules" names the same rules each time for the same configuration: the first three that aren't on, in alphabetical order (#156). Which three it named could change each time the app started.
 
 ---
 

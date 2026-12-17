@@ -34,7 +34,8 @@ extension ConfigurationHealthAnalyzer {
             enabledRecommendedOptInRules(config: config)
         )
         guard !missingOptIn.isEmpty else { return }
-        let ruleList = missingOptIn.prefix(3).joined(separator: ", ")
+        // Sorted, since a set's order differs in each process and so would the three rules named.
+        let ruleList = missingOptIn.sorted().prefix(3).joined(separator: ", ")
         recommendations.append(HealthRecommendation(
             priority: .medium,
             title: "Enable Recommended Opt-In Rules",
