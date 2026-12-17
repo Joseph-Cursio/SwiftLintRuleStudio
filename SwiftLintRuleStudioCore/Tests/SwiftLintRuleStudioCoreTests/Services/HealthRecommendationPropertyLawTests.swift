@@ -197,7 +197,9 @@ struct HealthRecommendationPropertyLawTests {
         }
     }
 
-    @Test("the opt-in recommendation names up to three recommended rules, all of them missing")
+    /// In a fixed order, because the rules are held in a set: which three it named used to
+    /// depend on the process, so the same config got different advice after each launch.
+    @Test("the opt-in recommendation names the first three missing recommended rules, alphabetically")
     func optInRecommendationNamesMissingRules() async {
         await propertyCheck(input: Self.specGenerator()) { spec in
             let missing = Set(Self.recommendedOptInRules).subtracting(Self.optInRules(from: spec))
@@ -209,9 +211,7 @@ struct HealthRecommendationPropertyLawTests {
             let prefix = "Consider enabling: "
             try #require(recommendation.description.hasPrefix(prefix))
             let named = recommendation.description.dropFirst(prefix.count).components(separatedBy: ", ")
-            #expect(Set(named).count == named.count)
-            #expect(Set(named).isSubset(of: missing))
-            #expect(named.count == min(3, missing.count))
+            #expect(named == Array(missing.sorted().prefix(3)))
         }
     }
 

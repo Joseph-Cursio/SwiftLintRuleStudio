@@ -271,6 +271,15 @@ Feature: What moves a config's health score, and what the app recommends to rais
         | High     | Configure Excluded Paths        |
         | Medium   | Enable Recommended Opt-In Rules |
 
+    Scenario: The opt-in advice names three of the 12 that don't run, in alphabetical order
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - empty_count
+          - explicit_init
+        """
+      Then the recommendation "Enable Recommended Opt-In Rules" says "Consider enabling: contains_over_first_not_nil, empty_string, first_where"
+
     Scenario: Hardly any rules
       Given the .swiftlint.yml:
         """yaml

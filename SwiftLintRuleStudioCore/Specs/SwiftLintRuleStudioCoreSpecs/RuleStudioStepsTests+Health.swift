@@ -88,6 +88,13 @@ extension RuleStudioStepsTests {
             message: "The Dashboard shows High: Configure Excluded Paths"
         ),
         FailingCase(
+            testDescription: "a recommendation that says something else",
+            steps: scored
+                + "    Then the recommendation \"Configure Excluded Paths\" says \"Add Pods to excluded\"\n",
+            failingStep: "the recommendation \"Configure Excluded Paths\" says \"Add Pods to excluded\"",
+            message: "Add common paths like Pods, Carthage, or vendor to excluded"
+        ),
+        FailingCase(
             testDescription: "a health score when the app knows no rules",
             steps: """
                 Given the .swiftlint.yml:

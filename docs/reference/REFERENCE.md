@@ -437,7 +437,7 @@ The Health Score is an integer 0–100 with a letter grade. It is calculated as 
 | 40–59 | D | Needs Work | Orange |
 | 0–39 | F | Poor | Red |
 
-**Recommendations** are generated with High / Medium / Low priority and may include a **Review Preset Rules** button when a preset ID is associated with the recommendation. It opens the Rule Browser with that preset active, where the rules can be enabled; it doesn't change the configuration itself.
+**Recommendations** are generated with High / Medium / Low priority and may include a **Review Preset Rules** button when a preset ID is associated with the recommendation. It opens the Rule Browser with that preset active, where the rules can be enabled; it doesn't change the configuration itself. "Enable Recommended Opt-In Rules" names up to three rules from the curated list that aren't enabled, in alphabetical order.
 
 ### Import Configuration
 
