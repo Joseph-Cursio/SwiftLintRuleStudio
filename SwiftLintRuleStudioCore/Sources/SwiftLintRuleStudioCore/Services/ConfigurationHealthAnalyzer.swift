@@ -295,9 +295,9 @@ public class ConfigurationHealthAnalyzer: ConfigurationHealthAnalyzerProtocol {
         knownRules: [Rule]
     ) -> Int {
         let knownIds = Set(knownRules.map(\.id))
-        // `ruleIdsAsWritten`, as the compatibility check reads them: an old name is what makes a
+        // `builtInRuleIdsAsWritten`, as the compatibility check reads them: an old name is what makes a
         // rule deprecated, so reading it as its current name would hide it.
-        let deprecatedCount = config.ruleIdsAsWritten.count { isDeprecated($0, knownIds: knownIds) }
+        let deprecatedCount = config.builtInRuleIdsAsWritten.count { isDeprecated($0, knownIds: knownIds) }
         return max(100 - deprecatedCount * deprecatedRulePenalty, 0)
     }
 

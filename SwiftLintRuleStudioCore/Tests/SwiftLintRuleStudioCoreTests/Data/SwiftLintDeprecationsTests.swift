@@ -2,11 +2,10 @@
 //  SwiftLintDeprecationsTests.swift
 //  SwiftLintRuleStudioCoreTests
 //
-//  How the deprecation tables relate to one another. The compatibility checker
-//  reads renames from `renamedRules` alone; the migration assistant falls back to
-//  a deprecation's replacement. If the two tables disagree, the report and the
-//  migration offer different renames. Whether each row is true of SwiftLint is
-//  checked against the linked SwiftLint in SwiftLintInProcessBackendTests.
+//  How the deprecation tables relate to one another. `newName(of:by:)` takes the
+//  new name from `renamedRules` and the version it dates from out of
+//  `deprecatedRules`, so the two have to agree. Whether each row is true of
+//  SwiftLint is checked against the linked SwiftLint in SwiftLintInProcessBackendTests.
 //
 
 @testable import SwiftLintRuleStudioCore
@@ -29,6 +28,11 @@ struct SwiftLintDeprecationsTests {
             guard let replacement = entry.replacement else { continue }
             #expect(SwiftLintDeprecations.renamedRules[ruleId] == replacement)
         }
+    }
+
+    @Test("no rule is both renamed and removed, so each has one fix")
+    func renamedRulesAreNotRemoved() {
+        #expect(Set(SwiftLintDeprecations.renamedRules.keys).isDisjoint(with: SwiftLintDeprecations.removedRules.keys))
     }
 
     @Test("no rule is renamed to itself or to another renamed rule")

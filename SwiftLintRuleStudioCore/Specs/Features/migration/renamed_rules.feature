@@ -44,18 +44,16 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
         | tag  | step                                        |
         | Auto | Rename 'variable_name' to 'identifier_name' |
 
-    # Should Version Check list the rule once? It is one problem with one fix, and the count at the top says 2 issues.
-    @undecided
-    Scenario: Version Check lists a renamed rule as deprecated too
+    # SwiftLint calls the old name deprecated, but it is one problem with one fix.
+    Scenario: Version Check lists a renamed rule once
       Given SwiftLint 0.65.1 is installed
       And the .swiftlint.yml:
         """yaml
         operator_whitespace: error
         """
       Then Version Check reports:
-        | section          | rule                | label                         |
-        | Deprecated Rules | operator_whitespace | Use: function_name_whitespace |
-        | Renamed Rules    | operator_whitespace | → function_name_whitespace    |
+        | section       | rule                | label                      |
+        | Renamed Rules | operator_whitespace | → function_name_whitespace |
 
     # generic_type_name once did part of what identifier_name does, and multiple_closures_with_trailing_closure sounds like
     # trailing_closure, but SwiftLint still has all four.
@@ -209,16 +207,17 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
         | section       | rule                     | label            |
         | Removed Rules | variable_name_max_length | Removed in 0.7.0 |
 
-    # Should the plan remove the rule, or at least name it? Version Check says deprecated rules should be migrated.
-    @undecided
-    Scenario: The Migration Assistant leaves out a rule that is only deprecated
+    # The rule still runs, so whether to drop it already is the user's choice.
+    Scenario: The Migration Assistant names a rule that is only deprecated, and leaves it to the user
       Given SwiftLint 0.54.0 is installed
       And the .swiftlint.yml:
         """yaml
         opt_in_rules:
           - inert_defer
         """
-      Then the Migration Assistant, from SwiftLint 0.53.0, plans nothing
+      Then the Migration Assistant, from SwiftLint 0.53.0, plans:
+        | tag    | step                                                                                                                      |
+        | Manual | Consider removing 'inert_defer': Deprecated in favor of the Swift compiler's warning for a defer at the end of its scope. |
       And Version Check reports:
         | section          | rule        | label |
         | Deprecated Rules | inert_defer |       |
@@ -275,20 +274,35 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
         reporter: json
         """
 
-    # Should the plan remove the rule anyway, as it renames one however long ago that was? Version Check says it must be
-    # removed, and has no button for it.
-    @undecided
-    Scenario: A rule that was gone before the previous version stays
+    Scenario: The rule is taken out however long ago it was removed
       Given SwiftLint 0.65.0 is installed
       And the .swiftlint.yml:
         """yaml
         opt_in_rules:
           - inert_defer
         """
-      Then the Migration Assistant, from SwiftLint 0.64.1, plans nothing
+      Then the Migration Assistant, from SwiftLint 0.64.1, plans:
+        | tag  | step                                                                                               |
+        | Auto | Remove 'inert_defer': Removed after being deprecated. The Swift compiler warns about this instead. |
       And Version Check reports:
         | section       | rule        | label             |
         | Removed Rules | inert_defer | Removed in 0.58.0 |
+
+    # SwiftLint lets a custom rule have the name, and disabled_rules then turns that rule off.
+    Scenario: A custom rule with the name of a removed rule stays
+      Given SwiftLint 0.65.1 is installed
+      And the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - valid_docs
+        custom_rules:
+          valid_docs:
+            regex: "TODO"
+        """
+      Then Version Check finds no issues
+      And the Migration Assistant, from SwiftLint 0.65.0, plans:
+        | tag    | step                                                                      |
+        | Manual | New rules available: legacy_swiftui_aspect_ratio. Consider enabling them. |
 
     Scenario: It leaves only_rules if another rule is left there
       Given SwiftLint 0.58.0 is installed

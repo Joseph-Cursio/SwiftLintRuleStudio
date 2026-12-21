@@ -271,7 +271,7 @@ struct VersionCompatibilityViewModelTests {
             configPath: nil
         )
 
-        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule")
+        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
         viewModel.applyRenaming(rule)
 
         #expect(viewModel.error == nil)
@@ -289,7 +289,7 @@ struct VersionCompatibilityViewModelTests {
             configPath: configPath
         )
 
-        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule")
+        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
         viewModel.applyRenaming(rule)
 
         #expect(viewModel.error == nil)
@@ -303,7 +303,7 @@ struct VersionCompatibilityViewModelTests {
             configPath: URL(fileURLWithPath: "/nonexistent/path/.swiftlint.yml")
         )
 
-        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule")
+        let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
         viewModel.applyRenaming(rule)
 
         #expect(viewModel.error != nil)

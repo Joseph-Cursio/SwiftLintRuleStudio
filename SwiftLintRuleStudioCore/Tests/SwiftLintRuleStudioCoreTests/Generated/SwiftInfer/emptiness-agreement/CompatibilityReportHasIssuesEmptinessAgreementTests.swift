@@ -18,10 +18,9 @@ struct CompatibilityReportHasIssuesEmptinessAgreementTests {
         Gen<Character>.letterOrNumber.string(of: 0...8),
         zip(
             Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8),
-            Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8).optional,
-            Gen<Character>.letterOrNumber.string(of: 0...8)
+            Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8)
         )
-        .map { DeprecatedRuleInfo(id: $0.0, ruleId: $0.1, deprecatedInVersion: $0.2, replacement: $0.3, message: $0.4) }
+        .map { DeprecatedRuleInfo(id: $0.0, ruleId: $0.1, deprecatedInVersion: $0.2, message: $0.3) }
         .array(of: 0...8),
         zip(
             Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8),
@@ -32,9 +31,9 @@ struct CompatibilityReportHasIssuesEmptinessAgreementTests {
         .array(of: 0...8),
         zip(
             Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8),
-            Gen<Character>.letterOrNumber.string(of: 0...8)
+            Gen<Character>.letterOrNumber.string(of: 0...8), Gen<Character>.letterOrNumber.string(of: 0...8)
         )
-        .map { RenamedRuleInfo(id: $0.0, oldRuleId: $0.1, newRuleId: $0.2) }
+        .map { RenamedRuleInfo(id: $0.0, oldRuleId: $0.1, newRuleId: $0.2, message: $0.3) }
         .array(of: 0...8),
         Gen<Character>.letterOrNumber.string(of: 0...8).array(of: 0...8)
     ).map { drawn in

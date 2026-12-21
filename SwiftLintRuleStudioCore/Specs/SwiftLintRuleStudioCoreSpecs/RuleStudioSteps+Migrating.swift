@@ -64,7 +64,7 @@ extension RuleStudioSteps {
     /// The issues under the titles, in the order and with the labels `VersionCompatibilityView` gives them.
     private static func rows(of report: CompatibilityReport) -> [[String]] {
         report.removedRules.map { ["Removed Rules", $0.ruleId, "Removed in \($0.removedInVersion)"] }
-            + report.deprecatedRules.map { ["Deprecated Rules", $0.ruleId, $0.replacement.map { "Use: \($0)" } ?? ""] }
+            + report.deprecatedRules.map { ["Deprecated Rules", $0.ruleId, ""] }
             + report.renamedRules.map { ["Renamed Rules", $0.oldRuleId, "→ \($0.newRuleId)"] }
     }
 

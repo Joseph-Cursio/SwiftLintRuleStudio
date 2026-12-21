@@ -12,9 +12,10 @@
 //  The report is a decision table over the deprecation data, for installed
 //  version v:
 //
-//      deprecated r   r is configured, deprecated at or before v, and not
-//                     removed at or before v (a removed rule is reported as
-//                     removed instead — the two sections never overlap)
+//      deprecated r   r is configured, deprecated with no replacement at or
+//                     before v, and not removed at or before v (a removed rule
+//                     is reported as removed instead, and a renamed one as
+//                     renamed: no two sections overlap)
 //      removed r      r is configured and removed at or before v
 //      renamed r → t  r is configured, t is its rename, and v has t: not below
 //                     the version r was renamed in
@@ -143,19 +144,18 @@ struct VersionCompatibilityPropertyLawTests {
 
     // MARK: - Laws
 
-    @Test("a configured rule is reported deprecated exactly when deprecated by v and not yet removed")
+    @Test("a configured rule is reported deprecated exactly when deprecated by v, not renamed and not yet removed")
     func deprecatedFollowsTheTable() async {
         await propertyCheck(input: Self.specGenerator()) { spec in
             let version = Self.versions[spec.versionIndex]
             let configured = Self.configuredIds(Self.config(for: spec)).sorted()
             let expected = configured.compactMap { rule -> DeprecatedRuleInfo? in
-                guard let entry = SwiftLintDeprecations.deprecatedRules[rule],
+                guard let entry = SwiftLintDeprecations.deprecatedRules[rule], entry.replacement == nil,
                       Self.reached(entry.deprecatedInVersion, by: version) else { return nil }
                 if let removal = SwiftLintDeprecations.removedRules[rule],
                    Self.reached(removal.removedInVersion, by: version) { return nil }
                 return DeprecatedRuleInfo(
-                    id: rule, ruleId: rule, deprecatedInVersion: entry.deprecatedInVersion,
-                    replacement: entry.replacement, message: entry.message
+                    id: rule, ruleId: rule, deprecatedInVersion: entry.deprecatedInVersion, message: entry.message
                 )
             }
             #expect(Self.report(for: spec).deprecatedRules == expected)
@@ -188,18 +188,50 @@ struct VersionCompatibilityPropertyLawTests {
                 guard let target = SwiftLintDeprecations.renamedRules[rule], target != rule else { return nil }
                 if let renamedIn = SwiftLintDeprecations.deprecatedRules[rule]?.deprecatedInVersion,
                    !Self.reached(renamedIn, by: version) { return nil }
-                return RenamedRuleInfo(id: rule, oldRuleId: rule, newRuleId: target)
+                return RenamedRuleInfo(
+                    id: rule, oldRuleId: rule, newRuleId: target,
+                    message: SwiftLintDeprecations.deprecatedRules[rule]?.message ?? ""
+                )
             }
             #expect(Self.report(for: spec).renamedRules == expected)
         }
     }
 
-    /// The code's own comment: a removed rule "will appear in removed rules".
-    @Test("no rule is reported both deprecated and removed")
-    func deprecatedAndRemovedAreDisjoint() async {
+    /// A renamed rule was once deprecated too, so one problem counted as two issues.
+    @Test("each rule is one issue, in one section")
+    func sectionsAreDisjoint() async {
         await propertyCheck(input: Self.specGenerator()) { spec in
             let report = Self.report(for: spec)
-            #expect(Set(report.deprecatedRules.map(\.ruleId)).isDisjoint(with: report.removedRules.map(\.ruleId)))
+            let rules = report.deprecatedRules.map(\.ruleId) + report.removedRules.map(\.ruleId)
+                + report.renamedRules.map(\.oldRuleId)
+            #expect(Set(rules).count == report.totalIssueCount)
+        }
+    }
+
+    /// The two screens once disagreed: a rule Version Check said must go, or was deprecated, was missing
+    /// from the plan when the previous version was past its removal (#174).
+    @Test("the Migration Assistant's plan has a step for each issue, whatever the previous version")
+    func planCoversEveryIssue() async {
+        let input = zip(Self.specGenerator(), Gen<Int>.int(in: 0 ... (Self.versions.count - 1)))
+        await propertyCheck(input: input) { spec, previousIndex in
+            let report = Self.report(for: spec)
+            let plan = MigrationAssistant().detectMigrations(
+                config: Self.config(for: spec),
+                fromVersion: Self.versions[previousIndex],
+                toVersion: Self.versions[spec.versionIndex]
+            )
+            let steps = plan.steps.map(\.description)
+            for rule in report.renamedRules {
+                #expect(steps.contains("Rename '\(rule.oldRuleId)' to '\(rule.newRuleId)'"))
+            }
+            for rule in report.deprecatedRules {
+                #expect(steps.contains { $0.hasPrefix("Consider removing '\(rule.ruleId)': \(rule.message)") })
+            }
+            let onlyRulesNote = steps.first { $0.hasPrefix("only_rules") }
+            for rule in report.removedRules {
+                let named = onlyRulesNote?.contains(rule.ruleId) == true
+                #expect(named || steps.contains("Remove '\(rule.ruleId)': \(rule.message)"))
+            }
         }
     }
 
@@ -253,15 +285,16 @@ struct VersionCompatibilityPropertyLawTests {
         #expect(report.removedRules.contains { $0.ruleId == "unused_capture_list" } == removed)
     }
 
-    /// A rename is an alias SwiftLint keeps resolving: deprecated from 0.17.0 on, never removed.
-    @Test("variable_name stays deprecated, and is never removed", arguments: [
+    /// A rename is an alias SwiftLint keeps resolving: one issue from 0.17.0 on, and never a removal.
+    @Test("variable_name stays renamed, and is never removed", arguments: [
         ("0.16.0", false), ("0.17.0", true), ("0.35.0", true), ("0.70.0", true)
     ])
-    func aliasIsNeverRemoved(version: String, deprecated: Bool) {
+    func aliasIsNeverRemoved(version: String, renamed: Bool) {
         var config = YAMLConfigurationEngine.YAMLConfig()
         config.optInRules = ["variable_name"]
         let report = Self.checker.checkCompatibility(config: config, swiftLintVersion: version)
-        #expect(report.deprecatedRules.contains { $0.ruleId == "variable_name" } == deprecated)
+        #expect(report.renamedRules.contains { $0.oldRuleId == "variable_name" } == renamed)
+        #expect(report.deprecatedRules.isEmpty)
         #expect(report.removedRules.isEmpty)
     }
 }

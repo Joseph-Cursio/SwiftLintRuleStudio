@@ -91,11 +91,11 @@ extension SwiftLintRuleStudioUITests {
         let report = scrollView(in: window, showing: "SwiftLint Version")
         XCTAssertTrue(report.waitForExistence(timeout: 8), "Version Check should be showing")
 
-        // The check runs on appear. if_let_shadowing is deprecated and renamed;
+        // The check runs on appear. if_let_shadowing is renamed, which is one issue;
         // unused_capture_list is removed. The two live rules are no issue at all.
         XCTAssertTrue(
-            text(in: report, "3 issues found").waitForExistence(timeout: 30),
-            "Version Check should find exactly three issues"
+            text(in: report, "2 issues found").waitForExistence(timeout: 30),
+            "Version Check should find exactly two issues"
         )
         XCTAssertTrue(
             text(in: report, "unused_capture_list").exists,
@@ -106,8 +106,12 @@ extension SwiftLintRuleStudioUITests {
             "unused_capture_list was removed in 0.58.0"
         )
         XCTAssertTrue(
-            text(in: report, "Use: shorthand_optional_binding").exists,
+            text(in: report, "Renamed to 'shorthand_optional_binding'. Kept as a deprecated alias.").exists,
             "if_let_shadowing should point at shorthand_optional_binding"
+        )
+        XCTAssertFalse(
+            text(in: report, "Deprecated Rules").exists,
+            "if_let_shadowing should be listed as renamed only"
         )
 
         let fixButtons = report.buttons.matching(NSPredicate(format: "label == %@ OR title == %@", "Fix", "Fix"))
