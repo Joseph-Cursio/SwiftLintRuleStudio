@@ -134,6 +134,25 @@ struct SimulationWorkspaceEnableTests {
         #expect(MirrorBaseline.move("Users/me/Other/O.swift", to: places) == nil)
     }
 
+    @Test("a baseline's key in a folder inside another is moved to the inner one's copies, whatever the order")
+    func baselineKeysInNestedFolders() {
+        let places = [
+            MirrorBaseline.Place(real: "/Users/me", mirror: "/m/outside/0/tree"),
+            MirrorBaseline.Place(real: "/Users/me/top", mirror: "/m"),
+            // A file `included` names is at its own place, and one a link leads to may be apart from it.
+            MirrorBaseline.Place(real: "/Users/me/top", mirror: "/m/outside/1/tree"),
+            MirrorBaseline.Place(real: "/Users/me/top/ws", mirror: nil),
+        ]
+        for ordered in [places, places.reversed()] {
+            #expect(MirrorBaseline.move("Users/me/top/ws/Sources/A.swift", to: ordered) == ["Sources/A.swift"])
+            let inner = MirrorBaseline.move("Users/me/top/P.swift", to: ordered) ?? []
+            #expect(inner.contains("m/P.swift"))
+            #expect(inner.contains("m/outside/1/tree/P.swift"))
+            #expect(!inner.contains("m/outside/0/tree/top/P.swift"))
+            #expect(MirrorBaseline.move("Users/me/F.swift", to: ordered)?.contains("m/outside/0/tree/F.swift") == true)
+        }
+    }
+
     // MARK: - Lists SwiftLint doesn't read
 
     @Test("an included list holding a number is left out of the mirror, as SwiftLint leaves it unread")

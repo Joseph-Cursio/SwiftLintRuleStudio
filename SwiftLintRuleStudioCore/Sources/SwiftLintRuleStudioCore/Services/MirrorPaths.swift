@@ -157,7 +157,9 @@ nonisolated enum MirrorPaths {
                     + "a folder the workspace's symlinks reach that a copy of the workspace holds elsewhere."
             )
         }
-        let place = place(pattern, in: anchor) ?? outsideFolders.lazy.compactMap { folder in
+        // One outside folder may lie in another, whose copy then doesn't hold it: the inner one first.
+        let innermostFirst = outsideFolders.sorted { $0.original.path.count > $1.original.path.count }
+        let place = place(pattern, in: anchor) ?? innermostFirst.lazy.compactMap { folder in
             Self.place(pattern, in: folder.original.path).map { below in
                 [folder.path, below].filter { !$0.isEmpty }.joined(separator: "/")
             }

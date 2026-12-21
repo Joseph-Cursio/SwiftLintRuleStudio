@@ -62,20 +62,19 @@ nonisolated enum MirrorBaseline {
     }
 
     /// The keys `key` may have in the mirror, when it names a file in a mirrored folder by its
-    /// whole path; nil when it doesn't.
+    /// whole path; nil when it doesn't. One such folder may lie in another, whose copy then doesn't
+    /// hold it, so the innermost counts. That may have two copies, each with some of its files.
     static func move(_ key: String, to places: [Place]) -> [String]? {
         let path = "/" + key
-        for place in places {
-            guard let real = spellings(of: place.real).first(where: { path == $0 || path.hasPrefix($0 + "/") }) else {
-                continue
-            }
-            let rest = String(path.dropFirst(real.count))
-            guard let mirror = place.mirror else {
-                return [String(rest.drop { $0 == "/" })]
-            }
+        let holding = places.compactMap { place in
+            spellings(of: place.real).first { path == $0 || path.hasPrefix($0 + "/") }
+                .map { (mirror: place.mirror, rest: String(path.dropFirst($0.count))) }
+        }
+        guard let shortest = holding.map(\.rest.count).min() else { return nil }
+        return holding.filter { $0.rest.count == shortest }.flatMap { mirror, rest in
+            guard let mirror else { return [String(rest.drop { $0 == "/" })] }
             return spellings(of: mirror).map { String(($0 + rest).dropFirst()) }
         }
-        return nil
     }
 
     /// `path` as itself, resolved, and with and without the `/private` prefix macOS hides.
