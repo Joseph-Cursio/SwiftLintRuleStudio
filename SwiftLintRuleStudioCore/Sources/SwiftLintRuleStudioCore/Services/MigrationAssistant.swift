@@ -109,12 +109,13 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
         // `ruleIdsAsWritten`, not `ruleIds`: a rule key with a severity shorthand
         // (`redundant_self_in_closure: error`) is held only as a passthrough node.
         let allRuleIds = config.ruleIdsAsWritten
+        let builtInIds = config.builtInRuleIdsAsWritten
 
         // Check renamed rules. A rename is offered only once the target version has the new name:
         // `variable_name` → `identifier_name` arrived in 0.17.0, so a 0.10 → 0.16 migration that
         // renamed it would leave a rule 0.16 does not know. The deprecation table carries the version
         // a rule was renamed in, and supplies a target for any deprecated rule the rename table lacks.
-        for ruleId in allRuleIds.sorted() {
+        for ruleId in builtInIds.sorted() {
             let deprecation = SwiftLintDeprecations.deprecatedRules[ruleId]
             guard let newId = SwiftLintDeprecations.renamedRules[ruleId] ?? deprecation?.replacement,
                   newId != ruleId else { continue }
@@ -130,7 +131,7 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             return from
         })
         steps += removalSteps(
-            for: allRuleIds.subtracting(renamed), in: config, fromVersion: fromVersion, toVersion: toVersion
+            for: builtInIds.subtracting(renamed), in: config, fromVersion: fromVersion, toVersion: toVersion
         )
 
         // Check for new rules available (informational). A rule the target version has retired
@@ -201,7 +202,9 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
         removing ruleIds: [String],
         from config: YAMLConfigurationEngine.YAMLConfig
     ) -> Bool {
-        config.usesOnlyRules && (config.onlyRules ?? []).allSatisfy(ruleIds.contains)
+        // A custom rule keeps its place in the list, whatever rule SwiftLint once had by its name.
+        let removed = Set(ruleIds).subtracting(config.customRuleIds)
+        return config.usesOnlyRules && (config.onlyRules ?? []).allSatisfy(removed.contains)
     }
 
     private func applyStep(_ step: MigrationStep, to config: inout YAMLConfigurationEngine.YAMLConfig) {
@@ -215,6 +218,8 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             config.rules.removeValue(forKey: ruleId)
             // A key the engine does not model (`inert_defer: error`) is held as a passthrough node.
             config.passthroughNodes.removeValue(forKey: ruleId)
+            // In a list, the name of a custom rule is that rule.
+            guard !config.customRuleIds.contains(ruleId) else { return }
             removeFromList(&config.disabledRules, item: ruleId)
             removeFromList(&config.optInRules, item: ruleId)
             removeFromList(&config.analyzerRules, item: ruleId)

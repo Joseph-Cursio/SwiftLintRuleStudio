@@ -121,10 +121,11 @@ public final class VersionCompatibilityChecker: VersionCompatibilityCheckerProto
         // `ruleIdsAsWritten`, not `ruleIds`: a rule key with a severity shorthand
         // (`redundant_self_in_closure: error`) is held only as a passthrough node.
         let allConfigRuleIds = config.ruleIdsAsWritten
+        let builtInIds = config.builtInRuleIdsAsWritten
 
-        let deprecated = findDeprecatedRules(in: allConfigRuleIds, version: swiftLintVersion)
-        let removed = findRemovedRules(in: allConfigRuleIds, version: swiftLintVersion)
-        let renamed = findRenamedRules(in: allConfigRuleIds, version: swiftLintVersion)
+        let deprecated = findDeprecatedRules(in: builtInIds, version: swiftLintVersion)
+        let removed = findRemovedRules(in: builtInIds, version: swiftLintVersion)
+        let renamed = findRenamedRules(in: builtInIds, version: swiftLintVersion)
         let newRules = findNewRulesAvailable(configRuleIds: allConfigRuleIds, version: swiftLintVersion)
 
         return CompatibilityReport(

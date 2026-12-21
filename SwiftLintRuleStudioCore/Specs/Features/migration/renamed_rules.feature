@@ -290,6 +290,22 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
         | section       | rule        | label             |
         | Removed Rules | inert_defer | Removed in 0.58.0 |
 
+    # SwiftLint lets a custom rule have the name, and disabled_rules then turns that rule off.
+    Scenario: A custom rule with the name of a removed rule stays
+      Given SwiftLint 0.65.1 is installed
+      And the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - valid_docs
+        custom_rules:
+          valid_docs:
+            regex: "TODO"
+        """
+      Then Version Check finds no issues
+      And the Migration Assistant, from SwiftLint 0.65.0, plans:
+        | tag    | step                                                                      |
+        | Manual | New rules available: legacy_swiftui_aspect_ratio. Consider enabling them. |
+
     Scenario: It leaves only_rules if another rule is left there
       Given SwiftLint 0.58.0 is installed
       And the .swiftlint.yml:
