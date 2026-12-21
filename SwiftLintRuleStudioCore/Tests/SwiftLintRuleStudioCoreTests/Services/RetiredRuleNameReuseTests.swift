@@ -64,6 +64,21 @@ struct RetiredRuleNameReuseTests {
         #expect(plan.autoApplyableSteps.map(\.id) == ["remove-inert_defer"])
     }
 
+    @Test("A custom rule a YAML merge key brings in is left alone too", arguments: ["<<: *shared", "<<: [*shared]"])
+    func mergedCustomRuleIsNotRetired(merge: String) throws {
+        let config = try YAMLConfigurationEngine.parse("""
+            shared: &shared {valid_docs: {regex: "TODO"}, own_rule: {regex: "y"}}
+            custom_rules:
+              \(merge)
+              own_rule: {regex: "x"}
+            disabled_rules: [valid_docs]
+
+            """)
+        #expect(config.customRuleIds == ["valid_docs", "own_rule"])
+        let plan = MigrationAssistant().detectMigrations(config: config, fromVersion: "0.10.0", toVersion: "0.65.1")
+        #expect(plan.autoApplyableSteps.isEmpty)
+    }
+
     /// SwiftLint reads the alias in a list as `identifier_name`, whatever the custom rule is called.
     @Test("An alias is still renamed beside a custom rule of that name")
     func aliasIsStillRenamed() throws {

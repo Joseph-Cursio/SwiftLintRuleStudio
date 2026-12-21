@@ -13,9 +13,21 @@ extension YAMLConfigurationEngine.YAMLConfig {
 
     private static let customRulesKey = "custom_rules"
 
-    /// The names of the file's own rules, in its order.
+    /// The names of the file's own rules, in its order, with those a YAML merge key (`<<: *shared`) brings in.
     var customRuleIds: [String] {
-        passthroughNodes[Self.customRulesKey]?.mapping?.keys.compactMap(\.string) ?? []
+        passthroughNodes[Self.customRulesKey]?.mapping.map(Self.keysWithMerged) ?? []
+    }
+
+    /// The keys of `mapping`, each once, with those of the mappings it merges in place of each `<<`.
+    private static func keysWithMerged(_ mapping: Node.Mapping) -> [String] {
+        var seen: Set<String> = []
+        return mapping.flatMap { key, value -> [String] in
+            guard let name = key.string else { return [] }
+            guard name == "<<" else { return [name] }
+            let merged = value.mapping.map { [$0] } ?? value.sequence?.compactMap(\.mapping) ?? []
+            return merged.flatMap(keysWithMerged)
+        }
+        .filter { seen.insert($0).inserted }
     }
 
     /// Whether the file has no rule in it at all: none listed, configured in any form, or its own.
