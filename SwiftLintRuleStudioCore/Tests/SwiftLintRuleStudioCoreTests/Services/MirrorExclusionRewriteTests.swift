@@ -69,6 +69,21 @@ struct MirrorExclusionRewriteTests {
         #expect(written == rewrite.written)
     }
 
+    @Test("an entry in an outside folder inside another is written for the inner one's copy, in either order",
+          arguments: ["/opt/kit/G", "/opt/kit"], [false, true])
+    func nestedOutsideFolders(entry: String, innerFirst: Bool) throws {
+        let outer = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt"), path: "outer/tree")
+        let inner = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt/kit"), path: "inner/tree")
+        let written = try MirrorPaths.mirroredExclusion(
+            entry,
+            base: "/a/ws",
+            mirrorBase: "ws",
+            anchor: "/a",
+            outsideFolders: innerFirst ? [inner, outer] : [outer, inner]
+        )
+        #expect(written == "../inner/tree" + entry.dropFirst("/opt/kit".count))
+    }
+
     @Test("under /tmp, /var and /etc a /private spelling is placed as the mirror spells it; elsewhere not")
     func privateSpelling() throws {
         let written = try MirrorPaths.mirroredExclusion(

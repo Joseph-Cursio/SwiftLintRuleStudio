@@ -128,6 +128,13 @@ nonisolated struct LinkedHolder: Sendable, CustomTestStringConvertible {
             links: ["top/ws/Sources/M.swift": "../../../zoo/F.swift"],
             linted: ["top/P.swift", "top/ws/Sources/A.swift", "zoo/F.swift"]
         ),
+        Self(
+            testDescription: "in a folder further out, excluded, with another link to one in the folder holding that",
+            config: "included:\n  - Sources\nexcluded:\n  - ../../zoo/F.swift\n",
+            files: ["E.swift", "zoo/F.swift"],
+            links: ["top/ws/Sources/L.swift": "../../../E.swift", "top/ws/Sources/M.swift": "../../../zoo/F.swift"],
+            linted: ["E.swift", "top/ws/Sources/A.swift"]
+        ),
     ]
 }
 
