@@ -146,6 +146,11 @@ public struct DiscoveredConfig: Identifiable, Sendable {
     /// Whether this is one of the workspace's own `.swiftlint.yml` files or a
     /// config the root pulls in from elsewhere.
     nonisolated public let origin: ConfigOrigin
+    /// Whether SwiftLint fails on this file too: it can't be opened, or isn't YAML. In
+    /// the root graph that costs the whole root configuration (see
+    /// ``ConfigTree/unreadableRootConfigs``). Narrower than ``parseError``, which is
+    /// also set for YAML that holds no mapping: SwiftLint reads that as an empty config.
+    nonisolated public let failsInSwiftLint: Bool
 
     /// A config's identity is where it is.
     ///
@@ -172,7 +177,8 @@ public struct DiscoveredConfig: Identifiable, Sendable {
         parseError: String?,
         summary: ConfigSummary,
         rootGraphPosition: Int? = nil,
-        origin: ConfigOrigin = .workspaceFolder
+        origin: ConfigOrigin = .workspaceFolder,
+        failsInSwiftLint: Bool = false
     ) {
         self.configPath = configPath
         self.directoryPath = directoryPath
@@ -185,6 +191,7 @@ public struct DiscoveredConfig: Identifiable, Sendable {
         self.summary = summary
         self.rootGraphPosition = rootGraphPosition
         self.origin = origin
+        self.failsInSwiftLint = failsInSwiftLint
     }
 
     /// Short label for the UI: `root`, the governed folder's name (`Tests`), or,
@@ -255,6 +262,17 @@ public struct ConfigTree: Sendable {
             .filter { $0.isRoot || $0.rootGraphPosition != nil }
             .sorted { ($0.rootGraphPosition ?? 0) < ($1.rootGraphPosition ?? 0) }
     }
+
+    /// The configs of ``rootGraph`` SwiftLint fails on. One is enough for SwiftLint to
+    /// drop the root configuration altogether, the configs it can read included, and
+    /// fall back to its default configuration, with a warning.
+    nonisolated public var unreadableRootConfigs: [DiscoveredConfig] {
+        rootGraph.filter(\.failsInSwiftLint)
+    }
+
+    /// Whether SwiftLint applies the root config and the configs it pulls in, rather
+    /// than its defaults in their place (see ``unreadableRootConfigs``).
+    nonisolated public var appliesRootConfiguration: Bool { unreadableRootConfigs.isEmpty }
 
     /// Whether the workspace has no `.swiftlint.yml` at all.
     nonisolated public var isEmpty: Bool { configs.isEmpty }

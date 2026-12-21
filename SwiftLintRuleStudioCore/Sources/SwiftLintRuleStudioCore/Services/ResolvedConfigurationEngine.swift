@@ -28,8 +28,12 @@ public struct ResolvedConfigurationEngine {
     /// The layer chain is the root config with the configs it pulls in, then the
     /// nearest nested config at or above `targetDirectory` (see
     /// ``layerChain(for:in:)``); the other configs above it are reported as
-    /// skipped. Configs that failed to parse contribute nothing rather than
+    /// skipped. A nested config that failed to parse contributes nothing rather than
     /// aborting the merge.
+    ///
+    /// Where SwiftLint fails on the root config or one it pulls in, it drops them all
+    /// and starts from its defaults, so none of them is a layer; they are reported as
+    /// ``ResolvedConfiguration/ignoredRootLayers``. Nested configs still apply.
     ///
     /// `excluded`, `included` and `reporter` are read from the root configuration
     /// alone — the root config and the configs it pulls in — as SwiftLint reads
@@ -38,12 +42,14 @@ public struct ResolvedConfigurationEngine {
         let ancestors = Self.ancestorConfigs(of: targetDirectory, in: tree)
         let chain = Self.layerChain(among: ancestors, in: tree)
         let chainIDs = Set(chain.map(\.id))
+        let ignored = tree.appliesRootConfiguration ? [] : tree.rootGraph.filter { !chainIDs.contains($0.id) }
+        let ignoredIDs = Set(ignored.map(\.id))
         var accumulator = Accumulator()
         for discovered in chain {
             guard let config = discovered.config else { continue }
             let layer = ConfigLayer(discovered)
             Self.merge(config: config, layer: layer, into: &accumulator)
-            if discovered.isRoot || discovered.rootGraphPosition != nil {
+            if tree.appliesRootConfiguration, discovered.isRoot || discovered.rootGraphPosition != nil {
                 Self.mergeRootConfigurationKeys(
                     config: config,
                     of: discovered,
@@ -55,13 +61,16 @@ public struct ResolvedConfigurationEngine {
         }
         // SwiftLint keeps the reporter of the first config it builds the root
         // configuration from, its default where that config names none.
-        if let first = tree.rootGraph.first, let reporterName = first.config?.reporter {
+        if tree.appliesRootConfiguration, let first = tree.rootGraph.first, let reporterName = first.config?.reporter {
             accumulator.reporter = AttributedValue(value: reporterName, setBy: ConfigLayer(first))
         }
         return accumulator.resolved(
             targetDirectory: targetDirectory,
             layerChain: chain.map(ConfigLayer.init),
-            skippedLayers: ancestors.filter { !chainIDs.contains($0.id) }.map(ConfigLayer.init)
+            skippedLayers: ancestors
+                .filter { !chainIDs.contains($0.id) && !ignoredIDs.contains($0.id) }
+                .map(ConfigLayer.init),
+            ignoredRootLayers: ignored.map(ConfigLayer.init)
         )
     }
 
@@ -91,6 +100,10 @@ public struct ResolvedConfigurationEngine {
     /// them: with the root's `child_config: Sub/.swiftlint.yml`, a file in
     /// `Sub/Deeper` beside its own config gets `Sub`'s settings as part of the
     /// root's, and those of `Sub/Deeper` on top.
+    ///
+    /// When SwiftLint fails on one of those configs, it applies none of them, and the
+    /// search passes over none either: `Sub/.swiftlint.yml` is then a nested config
+    /// like any other, for the files in `Sub`.
     nonisolated static func layerChain(for targetDirectory: URL, in tree: ConfigTree) -> [DiscoveredConfig] {
         layerChain(among: ancestorConfigs(of: targetDirectory, in: tree), in: tree)
     }
@@ -113,6 +126,9 @@ public struct ResolvedConfigurationEngine {
         among ancestors: [DiscoveredConfig],
         in tree: ConfigTree
     ) -> [DiscoveredConfig] {
+        guard tree.appliesRootConfiguration else {
+            return ancestors.last { !$0.isRoot }.map { [$0] } ?? []
+        }
         let nearest = ancestors.last { !$0.isRoot && $0.rootGraphPosition == nil }
         return tree.rootGraph + (nearest.map { [$0] } ?? [])
     }
@@ -133,12 +149,14 @@ public struct ResolvedConfigurationEngine {
         func resolved(
             targetDirectory: URL,
             layerChain: [ConfigLayer],
-            skippedLayers: [ConfigLayer]
+            skippedLayers: [ConfigLayer],
+            ignoredRootLayers: [ConfigLayer]
         ) -> ResolvedConfiguration {
             ResolvedConfiguration(
                 targetDirectory: targetDirectory,
                 layerChain: layerChain,
                 skippedLayers: skippedLayers,
+                ignoredRootLayers: ignoredRootLayers,
                 disabledRules: disabled.decisions(),
                 optInRules: optIn.decisions(),
                 analyzerRules: analyzer.decisions(),
@@ -160,14 +178,15 @@ public struct ResolvedConfigurationEngine {
         let path: String
 
         init(written: String, folder: URL, layer: ConfigLayer, workspaceRoot: URL) {
-            let isAbsolute = written.hasPrefix("/")
+            let (relative, base) = WorkingDirectoryVariable.expand(written, in: folder, workspaceRoot: workspaceRoot)
+            let isAbsolute = relative.hasPrefix("/")
             // The folder is standardized before the entry joins it: that drops a
             // `/private` the file walk spells and the workspace's path may not, which
             // standardizing does only for a path that exists.
             let url = isAbsolute
-                ? URL(fileURLWithPath: written)
-                : folder.standardizedFileURL.appendingPathComponent(written)
-            let trailing = written.hasSuffix("/") ? "/" : ""
+                ? URL(fileURLWithPath: relative)
+                : base.standardizedFileURL.appendingPathComponent(relative)
+            let trailing = relative.hasSuffix("/") ? "/" : ""
             path = url.standardizedFileURL.path + trailing
             entry = AttributedValue(
                 value: isAbsolute ? written : ConfigTreeDiscovery.path(of: url, from: workspaceRoot),
@@ -337,7 +356,8 @@ public struct ResolvedConfigurationEngine {
     /// path, its `included` entries drop such `excluded` entries, and then its own
     /// are added. So a parent's exclusion of a folder its child includes keeps
     /// nothing out. Each entry is read relative to the folder of the config that
-    /// writes it — a remote config's, the folder of the config that pulled it in.
+    /// writes it — a remote config's, the folder of the config that pulled it in — or,
+    /// where it starts with `${PWD}`, to the workspace.
     private static func mergeRootConfigurationKeys(
         config: YAMLConfig,
         of discovered: DiscoveredConfig,

@@ -26,7 +26,8 @@ public struct ConfigMapPresenter {
     /// Nesting follows folders, not merging: SwiftLint merges each nested config
     /// onto the root alone. So a row under a nested config's row says which config
     /// it replaces, lest it read as building on it — unless the root pulls that
-    /// config in, which makes it part of the root's settings everywhere.
+    /// config in, which makes it part of the root's settings everywhere, as long as
+    /// SwiftLint can read them all.
     ///
     /// A config the root pulls in from beyond the workspace's own files has no
     /// folder here to be a row for; the root's row names it instead.
@@ -43,9 +44,17 @@ public struct ConfigMapPresenter {
 
         var rows: [ConfigTreeRow] = []
         func visit(_ config: DiscoveredConfig, parent: DiscoveredConfig?, level: Int) {
-            let replaced = parent.flatMap { $0.isRoot || $0.rootGraphPosition != nil ? nil : $0 }
+            let replaced = parent.flatMap { parent in
+                parent.isRoot || (parent.rootGraphPosition != nil && tree.appliesRootConfiguration) ? nil : parent
+            }
             let pullsIn = config.isRoot ? tree.referencedConfigs.map(\.displayName) : []
-            rows.append(Self.row(for: config, indentLevel: level, replacing: replaced, pullsIn: pullsIn))
+            rows.append(Self.row(
+                for: config,
+                indentLevel: level,
+                replacing: replaced,
+                pullsIn: pullsIn,
+                isNotInEffect: config.isRoot && !tree.appliesRootConfiguration
+            ))
             let children = (childrenByParent[config.id] ?? [])
                 .sorted { $0.relativePath < $1.relativePath }
             for child in children {
@@ -64,13 +73,15 @@ public struct ConfigMapPresenter {
     public func display(for resolved: ResolvedConfiguration, in tree: ConfigTree) -> ResolvedConfigDisplay {
         ResolvedConfigDisplay(
             targetLabel: Self.relativeLabel(of: resolved.targetDirectory, root: tree.workspaceRoot),
-            layerChainLabels: resolved.layerChain.map(\.displayName),
+            layerChainLabels: resolved.ignoredRootLayers.map { "\($0.displayName) (not in effect)" }
+                + resolved.layerChain.map(\.displayName),
             ruleRows: Self.ruleRows(for: resolved),
             onlyRulesNotice: Self.onlyRulesNotice(for: resolved),
             excludedNotice: Self.excludedNotice(for: resolved),
             inheritsNotice: Self.inheritsNotice(for: resolved, in: tree),
             skippedNotice: Self.skippedNotice(for: resolved),
-            unreadNotice: Self.unreadNotice(for: resolved, in: tree)
+            unreadNotice: Self.unreadNotice(for: resolved, in: tree),
+            ignoredRootNotice: Self.ignoredRootNotice(in: tree)
         )
     }
 
@@ -80,7 +91,8 @@ public struct ConfigMapPresenter {
         for config: DiscoveredConfig,
         indentLevel: Int,
         replacing replaced: DiscoveredConfig?,
-        pullsIn: [String]
+        pullsIn: [String],
+        isNotInEffect: Bool
     ) -> ConfigTreeRow {
         ConfigTreeRow(
             id: config.id,
@@ -92,7 +104,8 @@ public struct ConfigMapPresenter {
             hasIneffectiveExclusions: config.hasIneffectiveExclusions,
             hasParseError: config.parseError != nil,
             replaces: replaced?.directoryPath.lastPathComponent,
-            pullsIn: pullsIn
+            pullsIn: pullsIn,
+            isNotInEffect: isNotInEffect
         )
     }
 
@@ -197,8 +210,11 @@ public struct ConfigMapPresenter {
         }
         guard definesOwnConfig == false else { return nil }
         // The configs the root pulls in are part of the root's settings, not a
-        // layer the folder inherits from in their own right.
-        let rootGraph = Set(tree.rootGraph.filter { !$0.isRoot }.map(\.id))
+        // layer the folder inherits from in their own right, unless SwiftLint ignores
+        // the root's: one that applies here then does so as a nested config.
+        let rootGraph = tree.appliesRootConfiguration
+            ? Set(tree.rootGraph.filter { !$0.isRoot }.map(\.id))
+            : []
         let inheritedFrom = resolved.layerChain.last { !rootGraph.contains($0.id) }?.displayName
             ?? "the SwiftLint defaults"
         return "No config in this folder — it inherits from \(inheritedFrom)."
@@ -232,6 +248,17 @@ public struct ConfigMapPresenter {
                 : "\(config.displayName) couldn't be read, so its settings aren't shown."
         }
         return sentences.joined(separator: " ")
+    }
+
+    /// Says that SwiftLint uses its defaults in place of the root config and those it
+    /// pulls in, and names the ones it fails on: a pulled-in one may have no row in the
+    /// Config Tree to flag it on.
+    private static func ignoredRootNotice(in tree: ConfigTree) -> String? {
+        let names = tree.unreadableRootConfigs.map { $0.isRoot ? "the root config" : $0.displayName }
+        guard let last = names.last else { return nil }
+        let failing = names.count == 1 ? last : "\(names.dropLast().joined(separator: ", ")) and \(last)"
+        let ignored = tree.rootGraph.count == 1 ? "it" : "the root config and every config it pulls in"
+        return "SwiftLint can't read \(failing), so it ignores \(ignored) and starts from its defaults."
     }
 
     private static func relativeLabel(of directory: URL, root: URL) -> String {

@@ -144,4 +144,100 @@ extension ResolvedConfigurationEngineTests {
         #expect(reporter.value == "emoji")
         #expect(reporter.setBy.displayName == "../../.swiftlint.yml")
     }
+
+    @Test("${PWD} in excluded and included names the workspace, whichever config writes it")
+    @MainActor
+    func testWorkingDirectoryInPaths() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig(
+            "excluded:\n  - ${PWD}/Generated\n  - ${PWD}/Sources\n  - ${PWD}Other\nincluded: ${PWD}\n",
+            at: "",
+            in: repository
+        )
+        try writeConfig(
+            "parent_config: ../../.swiftlint.yml\nincluded:\n  - Sources\nexcluded:\n  - ${PWD}/Vendor\n",
+            at: "Packages/Foo",
+            in: repository
+        )
+
+        let resolved = resolve(at: "", in: workspace)
+        // The package's `Sources` is the folder the repository's config excludes, so it drops out.
+        #expect(resolved.excluded.map(\.value) == ["Generated", "../../${PWD}Other", "Vendor"])
+        #expect(resolved.included.map(\.value) == [".", "Sources"])
+    }
+
+    // MARK: - A file SwiftLint fails on
+
+    @Test("a pulled-in config SwiftLint can't read costs the whole root configuration")
+    @MainActor
+    func testUnreadableParentConfig() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig("disabled_rules: [todo\n", at: "", in: repository)
+        try writeConfig(
+            "parent_config: ../../.swiftlint.yml\ndisabled_rules: [force_cast]\n"
+                + "excluded: [Generated]\nincluded: [Sources]\nreporter: json\n",
+            at: "Packages/Foo",
+            in: repository
+        )
+
+        let atSources = resolve(at: "Sources", in: workspace)
+        #expect(atSources.layerChain.isEmpty)
+        #expect(atSources.ignoredRootLayers.map(\.displayName) == ["../../.swiftlint.yml", "root"])
+        #expect(atSources.skippedLayers.isEmpty)
+        #expect(atSources.disabledRules.isEmpty)
+        #expect(atSources.excluded.isEmpty)
+        #expect(atSources.included.isEmpty)
+        #expect(atSources.reporter == nil)
+
+        // Nested configs apply all the same, onto SwiftLint's defaults.
+        let atSub = resolve(at: "Sub", in: workspace)
+        #expect(atSub.layerChain.map(\.displayName) == ["Sub"])
+        #expect(atSub.disabledRules.map(\.identifier) == ["empty_count"])
+    }
+
+    @Test("beside a config SwiftLint can't read, a folder's config the root pulls in is a nested one again")
+    @MainActor
+    func testUnreadableChildConfigBesideANestedOne() throws {
+        let workspace = try makeWorkspace()
+        defer { cleanup(workspace) }
+        try writeConfig("child_config: Sub/.swiftlint.yml\nopt_in_rules: [empty_count]\n", at: "", in: workspace)
+        try writeConfig(
+            "child_config: ../strict.yml\ndisabled_rules: [todo]\nexcluded: [Generated]\n",
+            at: "Sub",
+            in: workspace
+        )
+        try writeConfig("disabled_rules: [force_try]\n", at: "Sub/Deeper", in: workspace)
+        try "disabled_rules: [\n".write(
+            to: workspace.appendingPathComponent("strict.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        #expect(resolve(at: "", in: workspace).layerChain.isEmpty)
+
+        let atSub = resolve(at: "Sub", in: workspace)
+        #expect(atSub.layerChain.map(\.displayName) == ["Sub"])
+        #expect(atSub.ignoredRootLayers.map(\.displayName) == ["root", "strict.yml"])
+        #expect(atSub.disabledRules.map(\.identifier) == ["todo"])
+        #expect(atSub.excluded.isEmpty, "a nested config's excluded has no effect")
+
+        let atDeeper = resolve(at: "Sub/Deeper", in: workspace)
+        #expect(atDeeper.layerChain.map(\.displayName) == ["Deeper"])
+        #expect(atDeeper.disabledRules.map(\.identifier) == ["force_try"])
+    }
+
+    @Test("a pulled-in config that is YAML but no mapping is an empty one, as SwiftLint reads it")
+    @MainActor
+    func testPulledInConfigWithNoMapping() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig("- todo\n", at: "", in: repository)
+
+        let resolved = resolve(at: "", in: workspace)
+        #expect(resolved.layerChain.map(\.displayName) == ["../../.swiftlint.yml", "root"])
+        #expect(resolved.ignoredRootLayers.isEmpty)
+        #expect(resolved.disabledRules.map(\.identifier) == ["force_cast"])
+    }
 }

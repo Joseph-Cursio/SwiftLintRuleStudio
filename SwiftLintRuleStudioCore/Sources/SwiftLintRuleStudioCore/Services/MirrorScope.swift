@@ -64,7 +64,7 @@ nonisolated private struct MirrorScopeBuilder {
 
     /// The `excluded` entry `written` in a config read relative to `base`, absolute.
     private func exclusion(_ written: String, base: URL) -> String {
-        let (entry, entryBase) = expandingPWD(written, base: base)
+        let (entry, entryBase) = WorkingDirectoryVariable.expand(written, in: base, workspaceRoot: root)
         return MirrorPaths.unprivate(MirrorPaths.absolute(entry, base: entryBase.path) ?? entry)
     }
 
@@ -86,7 +86,7 @@ nonisolated private struct MirrorScopeBuilder {
               let keys = RawConfigKeys.read(config) else { return }
         var layer = Layer(order: order, excluded: keys.excluded.map { exclusion($0, base: base) })
         for written in keys.included {
-            let (entry, entryBase) = expandingPWD(written, base: base)
+            let (entry, entryBase) = WorkingDirectoryVariable.expand(written, in: base, workspaceRoot: root)
             let trimmed = entry.trimmingCharacters(in: .whitespaces)
             guard !trimmed.hasPrefix("/"), !trimmed.hasPrefix("~") else {
                 throw MirrorUnsupportedSetupError(
@@ -105,15 +105,6 @@ nonisolated private struct MirrorScopeBuilder {
         if let child = keys.childConfig {
             try follow(child, from: config, order: order + 1)
         }
-    }
-
-    /// `${PWD}` names the folder SwiftLint runs in — the workspace, and in the mirror the lint
-    /// root — whichever config writes it; so an entry starting with it is relative to the
-    /// workspace.
-    private func expandingPWD(_ entry: String, base: URL) -> (String, URL) {
-        guard entry.hasPrefix("${PWD}") else { return (entry, base) }
-        let rest = entry.dropFirst("${PWD}".count).drop { $0 == "/" }
-        return (rest.isEmpty ? "." : String(rest), root)
     }
 
     /// Records a `parent_config`/`child_config` the mirror must hold, and walks it; `order` is its

@@ -38,6 +38,7 @@ struct ConfigTreeRowView: View {
     private var accessibilityText: String {
         var parts = [row.displayName]
         if let badge = row.badge { parts.append(badge) }
+        if row.isNotInEffect { parts.append("not in effect") }
         if let replaced = row.replaces { parts.append("replaces \(replaced)") }
         if !row.pullsIn.isEmpty { parts.append(pullsInText) }
         if row.hasIneffectiveExclusions { parts.append("ineffective exclusions") }
@@ -52,6 +53,12 @@ struct ConfigTreeRowView: View {
                 Text(badge)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if row.isNotInEffect {
+                Text("not in effect")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .help("SwiftLint can't read this config or one it pulls in, so it uses its defaults instead.")
             }
             if let replaced = row.replaces {
                 Text("replaces \(replaced)")

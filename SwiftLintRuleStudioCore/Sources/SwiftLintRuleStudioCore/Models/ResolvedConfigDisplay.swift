@@ -7,7 +7,9 @@
 public struct ResolvedConfigDisplay: Sendable {
     /// The folder being inspected, relative to the workspace root (or `root`).
     nonisolated public let targetLabel: String
-    /// The layer chain that applies, root → deepest (`["root", "Tests"]`).
+    /// The layer chain that applies, root → deepest (`["root", "Tests"]`). When
+    /// SwiftLint ignores the root config and the configs it pulls in, they come first,
+    /// marked: `["root (not in effect)", "Tests"]`.
     nonisolated public let layerChainLabels: [String]
     /// The rules the config layers changed, with attribution. (Rules left at
     /// their SwiftLint defaults are summarized by ``inheritedDefaultsNotice``
@@ -26,6 +28,9 @@ public struct ResolvedConfigDisplay: Sendable {
     /// couldn't be read — a remote config SwiftLint hasn't fetched yet, or a file
     /// that doesn't parse — so the settings shown leave out its own.
     nonisolated public let unreadNotice: String?
+    /// Set when SwiftLint fails on the root config or one it pulls in, and so uses its
+    /// default configuration in place of them all.
+    nonisolated public let ignoredRootNotice: String?
 
     nonisolated public init(
         targetLabel: String,
@@ -35,7 +40,8 @@ public struct ResolvedConfigDisplay: Sendable {
         excludedNotice: String?,
         inheritsNotice: String?,
         skippedNotice: String?,
-        unreadNotice: String?
+        unreadNotice: String?,
+        ignoredRootNotice: String?
     ) {
         self.targetLabel = targetLabel
         self.layerChainLabels = layerChainLabels
@@ -45,5 +51,6 @@ public struct ResolvedConfigDisplay: Sendable {
         self.inheritsNotice = inheritsNotice
         self.skippedNotice = skippedNotice
         self.unreadNotice = unreadNotice
+        self.ignoredRootNotice = ignoredRootNotice
     }
 }

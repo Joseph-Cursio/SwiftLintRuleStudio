@@ -240,6 +240,33 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                                                                      |
         | https://example.com/base.yml isn't shown: SwiftLint fetches it the next time it lints here. |
 
+    Scenario: One that SwiftLint can't read leaves the root out too
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules: [todo]
+        excluded: [Generated]
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        opt_in_rules: [empty_count
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes                                                   |
+        | root   | -1 disabled, not in effect, pulls in ../Shared/base.yml |
+        | Tests  | -1 disabled                                             |
+      And the layer chain for Tests is "../Shared/base.yml (not in effect) ▸ root (not in effect) ▸ Tests"
+      And the Config Map shows these settings for Tests:
+        | rule       | state          | detail | set by |
+        | force_cast | off (disabled) |        | Tests  |
+      And the Config Map says about Tests:
+        | notice                                                                                                                            |
+        | SwiftLint can't read ../Shared/base.yml, so it ignores the root config and every config it pulls in and starts from its defaults. |
+
   Rule: included, excluded and reporter come from the root alone
 
     Scenario: A nested file's paths have no effect, and its folder says so
@@ -268,6 +295,19 @@ Feature: Which .swiftlint.yml files apply in a folder
       And the Config Map says about Tests:
         | notice                                                            |
         | excluded: ../Shared/Vendor (../Shared/base.yml); Generated (root) |
+
+    Scenario: ${PWD} is the project's folder, whichever file names it
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        excluded: ["${PWD}/Generated", Vendor]
+        """
+      Then the Config Map says about root:
+        | notice                                                     |
+        | excluded (../Shared/base.yml): Generated, ../Shared/Vendor |
 
     # Should the folder say so, as it does for paths? SwiftLint ignores a nested reporter in the same way.
     @undecided
