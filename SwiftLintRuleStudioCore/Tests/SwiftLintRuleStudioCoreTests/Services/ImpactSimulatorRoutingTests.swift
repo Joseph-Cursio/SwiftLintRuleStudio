@@ -243,29 +243,31 @@ struct ImpactSimulatorRoutingTests {
         #expect(captured.included == ["Sources", "Tests"])
     }
 
-    @Test("An absolute included path fails the simulation rather than lint the original files")
-    func absoluteIncludedPathFails() async throws {
-        // In a copy of the workspace an absolute entry still names the original files, under
-        // the original — unchanged — configs, so whatever it measured could be short.
+    @Test("An absolute included path names the copy in the mirror, rather than the original files")
+    func absoluteIncludedPathNamesCopy() async throws {
+        // As written it would still name the original files, under the original — unchanged —
+        // configs, so whatever it measured could be short.
         let tempDir = try ImpactSimulatorTestHelpers.createTempWorkspaceDirectory()
         defer { ImpactSimulatorTestHelpers.cleanupTempDirectory(tempDir) }
 
         let baseConfigPath = tempDir.appendingPathComponent(".swiftlint.yml")
-        try "included:\n  - /opt/elsewhere/Sources\n".write(to: baseConfigPath, atomically: true, encoding: .utf8)
+        let beside = tempDir.deletingLastPathComponent().path + "/elsewhere/Sources"
+        try "included:\n  - \(tempDir.path)/Sources\n  - \(beside)\n"
+            .write(to: baseConfigPath, atomically: true, encoding: .utf8)
 
         let workspace = Workspace(path: tempDir)
         let (mockCLI, store) = await Self.makeConfigSnapshotCLI()
 
-        await #expect(throws: MirrorUnsupportedSetupError.self) {
-            _ = try await ImpactSimulatorTestHelpers.withImpactSimulator(swiftLintCLI: mockCLI) { simulator in
-                try await simulator.simulateRule(
-                    ruleId: "force_cast",
-                    workspace: workspace,
-                    baseConfigPath: baseConfigPath
-                )
-            }
+        _ = try await ImpactSimulatorTestHelpers.withImpactSimulator(swiftLintCLI: mockCLI) { simulator in
+            try await simulator.simulateRule(
+                ruleId: "force_cast",
+                workspace: workspace,
+                baseConfigPath: baseConfigPath
+            )
         }
-        #expect(await store.configs.isEmpty, "nothing was linted")
+
+        let captured = try #require(await store.configs.first)
+        #expect(captured.included == ["Sources", "../elsewhere/Sources"])
     }
 
     @Test("Missing included section stays missing in temp config")

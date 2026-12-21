@@ -27,4 +27,25 @@ struct ConfigPathVariablesTests {
         let filled = ConfigPathVariables.fill(written, workspaceRoot: workspace, environment: Self.environment)
         #expect(filled == expected)
     }
+
+    @Test("In a copy of the workspace a path is written from the config's folder", arguments: [
+        ("Sources", "Sources"),
+        ("", "."),
+        ("${PWD}/Sources", "../Sources"),
+        ("${PWD}/Sub/", "."),
+        ("/ws/Sub", "../Sub"),
+        ("/ws/Sources/", "../Sources/"),
+        ("/ws/Sources/*.swift", "../Sources/*.swift"),
+        ("/private/tmp/x/../base.yml", "../../tmp/base.yml"),
+    ])
+    func fromFolder(path: String, expected: String) {
+        #expect(MirrorPaths.fromFolder(path, base: "/ws/Sub", workspaceRoot: URL(fileURLWithPath: "/ws")) == expected)
+    }
+
+    @Test("Only a variable that isn't set remains", arguments: [
+        ("${PWD}/base.yml", false), ("${NOPE}/base.yml", true), ("${PWD}/${NOPE}", true), ("base.yml", false),
+    ])
+    func remaining(path: String, isLeft: Bool) {
+        #expect(ConfigPathVariables.remain(in: path) == isLeft)
+    }
 }

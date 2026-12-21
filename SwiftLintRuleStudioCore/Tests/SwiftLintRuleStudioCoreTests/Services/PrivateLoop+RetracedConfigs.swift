@@ -112,18 +112,16 @@ nonisolated extension PrivateLoop {
     /// SwiftLint lints these, but what it lints can't be told: refused, saying so.
     private static let unsure: [Case] = [
         Case(
-            testDescription: "config pulled in by an environment variable",
-            config: "excluded:\n  - vendor\nchild_config: ${PWD}/extra.yml\n",
-            files: ["ws/Other/O.swift"],
-            configs: ["ws/extra.yml": "excluded:\n  - Other\n"],
+            testDescription: "config pulled in by an environment variable that isn't set",
+            config: "excluded:\n  - vendor\nchild_config: ${BUILD_DIR}/extra.yml\n",
             links: [link("ws/Vendor/loop", to: "..")],
-            outcome: .refused(saying: "holds an environment variable")
+            outcome: .refused(saying: "holds an environment variable that isn't set")
         ),
         Case(
             testDescription: "environment variable in `excluded`",
             config: "excluded:\n  - vendor\n  - ${BUILD_DIR}\n",
             links: [link("ws/Vendor/loop", to: "..")],
-            outcome: .refused(saying: "holds an environment variable")
+            outcome: .refused(saying: "holds an environment variable that isn't set")
         ),
         Case(
             testDescription: "parent config that isn't YAML",

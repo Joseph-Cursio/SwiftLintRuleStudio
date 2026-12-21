@@ -79,14 +79,26 @@ nonisolated struct MirrorScopeBuilder {
     private(set) var recreatedLinks: Set<String> = []
     private var visited: Set<String> = []
 
-    init(root: URL) {
+    /// The workspace's path as the app hands it to SwiftLint, which `${PWD}` stands for.
+    let workingDirectory: URL
+
+    /// `root` is the workspace's real path, and `workingDirectory` its path as opened.
+    init(root: URL, workingDirectory: URL) {
         self.root = root
+        self.workingDirectory = workingDirectory
         rootComponents = root.pathComponents
+    }
+
+    /// `written`, a path in a config, with its environment variables filled in as the mirror's configs
+    /// have them.
+    private func filled(_ written: String) -> String {
+        ConfigPathVariables.fill(written, workspaceRoot: root)
     }
 
     /// The `excluded` entry `written` in a config read relative to `base`, absolute.
     private func exclusion(_ written: String, base: URL) -> String {
-        let (entry, entryBase) = WorkingDirectoryVariable.expand(written, in: base, workspaceRoot: root)
+        let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
+        let (entry, entryBase) = WorkingDirectoryVariable.expand(filled, in: base, workspaceRoot: root)
         return MirrorPaths.unprivate(MirrorPaths.absolute(entry, base: entryBase.path) ?? entry)
     }
 
@@ -118,20 +130,20 @@ nonisolated struct MirrorScopeBuilder {
         var layer = Layer(
             order: order,
             excluded: keys.excluded.map { exclusion($0, base: base) },
-            written: .init(file: layers.isEmpty ? nil : config, included: keys.included, excluded: keys.excluded)
+            written: .init(
+                file: layers.isEmpty ? nil : config,
+                included: keys.included.map(filled),
+                excluded: keys.excluded.map(filled)
+            )
         )
         for written in keys.included {
-            let (entry, entryBase) = WorkingDirectoryVariable.expand(written, in: base, workspaceRoot: root)
-            let trimmed = entry.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.hasPrefix("/"), !trimmed.hasPrefix("~") else {
-                throw MirrorUnsupportedSetupError(
-                    reason: "The configuration's `included` names \(written), an absolute path, which in a copy of "
-                        + "the workspace still names the original files. Make it relative to the workspace to simulate."
-                )
-            }
+            let entry = filled(written)
+            try checkPattern(entry, written: written)
+            let trimmed = MirrorPaths.fromFolder(entry, base: base.path, workspaceRoot: root)
+                .trimmingCharacters(in: .whitespaces)
             let parts = trimmed.split(separator: "/").map(String.init)
             layer.included.append(
-                Target(written: written, config: config.lastPathComponent, base: entryBase.pathComponents, parts: parts)
+                Target(written: written, config: config.lastPathComponent, base: base.pathComponents, parts: parts)
             )
         }
         layers.append(layer)
@@ -145,31 +157,28 @@ nonisolated struct MirrorScopeBuilder {
 
     /// Records a `parent_config`/`child_config` the mirror must hold, and walks it; `order` is its
     /// place in the chain SwiftLint merges (see ``Layer``).
-    private mutating func follow(_ reference: String, from config: URL, order: Int) throws {
+    private mutating func follow(_ written: String, from config: URL, order: Int) throws {
+        let reference = filled(written)
         if reference.hasPrefix("http://") || reference.hasPrefix("https://") {
             // SwiftLint fetches it in the mirror as it does in the workspace, but the mirror
             // can't rewrite it, and it can turn the rule off.
             throw MirrorUnsupportedSetupError(
-                reason: "\(config.lastPathComponent) pulls in \(reference), a remote configuration, which can turn "
+                reason: "\(config.lastPathComponent) pulls in \(written), a remote configuration, which can turn "
                     + "rules off where the copy of the workspace can't turn them back on."
             )
         }
-        guard !reference.hasPrefix("/"), !reference.hasPrefix("~") else {
-            throw MirrorUnsupportedSetupError(
-                reason: "\(config.lastPathComponent) pulls in \(reference) by an absolute path, which in a copy of "
-                    + "the workspace still names the original, unchanged."
-            )
-        }
-        // SwiftLint fills in an environment variable; this looks for a file named with it.
-        if reference.contains("${") { readsAllConfigs = false }
+        if ConfigPathVariables.remain(in: reference) { readsAllConfigs = false }
+        let folder = config.deletingLastPathComponent()
+        let path = MirrorPaths.fromFolder(reference, base: folder.path, workspaceRoot: root)
         let target = Target(
-            written: reference,
+            written: written,
             config: config.lastPathComponent,
-            base: config.deletingLastPathComponent().pathComponents,
-            parts: reference.split(separator: "/").map(String.init)
+            base: folder.pathComponents,
+            parts: path.split(separator: "/").map(String.init)
         )
         // Where a link is SwiftLint reads it by the link's path, and what it holds relative to the link's
-        // folder. `standardizedFileURL` would follow it when `reference` holds a `..`.
+        // folder. `standardizedFileURL` would follow it when `path` holds a `..`, as SwiftLint does only for
+        // one written absolute, which `path` has followed already.
         let file = URL(fileURLWithPath: target.path)
         guard FileManager.default.fileExists(atPath: file.path) else {
             // SwiftLint goes on as if it were empty, and only the first config's paths it spells its own way.
@@ -289,17 +298,6 @@ nonisolated struct MirrorScopeBuilder {
             }
         }
         return included
-    }
-
-    /// `components`, an absolute path's, as ``MirrorLinkReach`` holds an entry.
-    private func relativeToRoot(_ components: [String]) -> [String] {
-        let common = commonPrefixCount(components)
-        return Array(repeating: "..", count: rootComponents.count - common) + components.dropFirst(common)
-    }
-
-    private func isFile(_ target: Target) -> Bool {
-        var isFolder: ObjCBool = false
-        return FileManager.default.fileExists(atPath: target.path, isDirectory: &isFolder) && !isFolder.boolValue
     }
 
     /// Refuses a path whose first folder in the container is one the container keeps for itself.

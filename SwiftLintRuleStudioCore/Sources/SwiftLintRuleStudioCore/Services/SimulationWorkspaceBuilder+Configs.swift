@@ -26,8 +26,10 @@ extension SimulationWorkspaceBuilder {
     ///
     /// A config with nothing in it, or only comments, is mirrored empty: SwiftLint finds it and
     /// looks no further up, so leaving it out would hand its folder a config further up. A root
-    /// config SwiftLint can't read it replaces with its defaults, and so does the mirror; any
-    /// other it stops on, so the simulation stops too (``MirrorUnsupportedSetupError``).
+    /// config SwiftLint can't read it replaces with its defaults, and so does the mirror. One that
+    /// config pulls in it replaces with its defaults too, the root config with it, so turning a rule on
+    /// there may change nothing; and a nested one it stops on. For either the simulation stops
+    /// (``MirrorUnsupportedSetupError``).
     func loadConfigs(
         of plan: WorkspaceMirrorPlan,
         for workspace: Workspace,
@@ -45,16 +47,16 @@ extension SimulationWorkspaceBuilder {
                 : WorkspaceMirrorPlan.relative(from: plan.lintRoot, to: file.path)
             let isRoot = relative == ConfigTreeDiscovery.configFileName
             // The seed below stands in for an unreadable root config.
-            guard var config = try Self.read(file, isRoot: isRoot) else { continue }
-            Self.prepare(&config, readFrom: file.source)
+            let isPulledIn = plan.referencedConfigPaths.contains(file.path)
+            guard var config = try Self.read(file, isRoot: isRoot, isPulledIn: isPulledIn) else { continue }
+            Self.prepare(&config, readFrom: file.source, workspaceRoot: plan.workspaceRoot)
             customRuleIds.formUnion(RawConfigKeys.read(file.source)?.customRuleIds ?? [])
             if isRoot {
                 haveRoot = true
             }
-            let isRootConfiguration = isRoot || plan.referencedConfigPaths.contains(file.path)
+            let isRootConfiguration = isRoot || isPulledIn
             if isRootConfiguration {
-                Self.keepMissingReferencesMissing(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
-                try Self.mirrorExclusions(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
+                try Self.mirrorPaths(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
             }
             // A repeated one SwiftLint takes for a nested config, and reads no paths from.
             entries.append(.init(
@@ -68,11 +70,10 @@ extension SimulationWorkspaceBuilder {
         if !haveRoot {
             var seed = seedRootConfig(baseConfigPath: baseConfigPath, workspace: workspace)
             if let source = rootConfigFile(for: workspace, baseConfigPath: baseConfigPath) {
-                Self.prepare(&seed, readFrom: source)
+                Self.prepare(&seed, readFrom: source, workspaceRoot: plan.workspaceRoot)
                 customRuleIds.formUnion(RawConfigKeys.read(source)?.customRuleIds ?? [])
             }
-            Self.keepMissingReferencesMissing(in: &seed, pulledIn: nil, plan: plan)
-            try Self.mirrorExclusions(in: &seed, pulledIn: nil, plan: plan)
+            try Self.mirrorPaths(in: &seed, pulledIn: nil, plan: plan)
             entries.insert(
                 .init(
                     relativePath: ConfigTreeDiscovery.configFileName,
@@ -88,10 +89,11 @@ extension SimulationWorkspaceBuilder {
     }
 
     /// The config `file` holds; empty for one with nothing in it, nil for a root config SwiftLint
-    /// can't read. Any other it can't read SwiftLint stops on, and so does the simulation.
+    /// can't read. For any other it can't read, the simulation stops.
     private static func read(
         _ file: WorkspaceMirrorPlan.File,
-        isRoot: Bool
+        isRoot: Bool,
+        isPulledIn: Bool
     ) throws -> YAMLConfigurationEngine.YAMLConfig? {
         do {
             return try YAMLConfigurationEngine.loadConfig(at: file.source)
@@ -99,7 +101,8 @@ extension SimulationWorkspaceBuilder {
             if isRoot { return nil }
             throw MirrorUnsupportedSetupError(
                 reason: "SwiftLint can't read the configuration at \(file.source.path) "
-                    + "(\(error.localizedDescription)), and stops on it."
+                    + "(\(error.localizedDescription)), "
+                    + (isPulledIn ? "and falls back to its default configuration." : "and stops on it.")
             )
         }
     }
@@ -109,14 +112,44 @@ extension SimulationWorkspaceBuilder {
     ///   when the path is absolute, and write one nobody reads when it isn't;
     /// - points `baseline` at the user's file, by its absolute path — SwiftLint only reads it —
     ///   until each rule's write puts a copy of it in the mirror (see ``MirrorBaseline``).
-    static func prepare(_ config: inout YAMLConfigurationEngine.YAMLConfig, readFrom source: URL) {
+    static func prepare(
+        _ config: inout YAMLConfigurationEngine.YAMLConfig,
+        readFrom source: URL,
+        workspaceRoot: String
+    ) {
+        let root = URL(fileURLWithPath: workspaceRoot, isDirectory: true)
         config.passthroughNodes["write_baseline"] = nil
         config.keyOrder.removeAll { $0 == "write_baseline" }
-        if let baseline = config.passthroughNodes["baseline"]?.string, !baseline.hasPrefix("/") {
+        if let baseline = config.passthroughNodes["baseline"]?.string {
             // SwiftLint reads it relative to the config's own folder.
-            let original = source.deletingLastPathComponent().appendingPathComponent(baseline).standardizedFileURL
+            let folder = source.deletingLastPathComponent()
+            let original = LinkedConfigPath.file(baseline, in: folder, workspaceRoot: root)
             config.passthroughNodes["baseline"] = Node(original.path)
         }
+    }
+
+    /// Writes a root configuration's paths, all but `baseline`, to name in the mirror what they name in
+    /// the workspace; `pulledIn` is as for ``mirrorExclusions(in:pulledIn:plan:)``.
+    private static func mirrorPaths(
+        in config: inout YAMLConfigurationEngine.YAMLConfig,
+        pulledIn: WorkspaceMirrorPlan.File?,
+        plan: WorkspaceMirrorPlan
+    ) throws {
+        let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
+        let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
+        func placed(_ written: String) -> String {
+            let filled = ConfigPathVariables.fill(written, workspaceRoot: root)
+            return MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root)
+        }
+        for key in ["parent_config", "child_config"] {
+            guard let reference = config.passthroughNodes[key]?.string else { continue }
+            let path = placed(reference)
+            // Quoted, as a variable's value may be one YAML takes for a number or a date.
+            if path != reference { config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted) }
+        }
+        config.included = config.included?.map(placed)
+        keepMissingReferencesMissing(in: &config, pulledIn: pulledIn, plan: plan)
+        try mirrorExclusions(in: &config, pulledIn: pulledIn, plan: plan)
     }
 
     /// Names another file in the same folder, one no mirror holds, where a root configuration's
@@ -129,11 +162,13 @@ extension SimulationWorkspaceBuilder {
         pulledIn: WorkspaceMirrorPlan.File?,
         plan: WorkspaceMirrorPlan
     ) {
-        let folder = pulledIn?.source.deletingLastPathComponent() ?? URL(fileURLWithPath: plan.workspaceRoot)
+        let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
+        let folder = pulledIn?.source.deletingLastPathComponent() ?? root
         for key in ["parent_config", "child_config"] {
-            // What an environment variable names can't be told, so one with that stays.
-            guard let reference = config.passthroughNodes[key]?.string, !reference.contains("${") else { continue }
-            let file = folder.appendingPathComponent(reference).standardizedFileURL
+            // What a variable the app has no value for names can't be told, so one with that stays.
+            guard let reference = config.passthroughNodes[key]?.string,
+                  !ConfigPathVariables.remain(in: reference) else { continue }
+            let file = LinkedConfigPath.file(reference, in: folder, workspaceRoot: root)
             guard !FileManager.default.fileExists(atPath: file.path) else { continue }
             let folders = reference.split(separator: "/").dropLast().map(String.init)
             config.passthroughNodes[key] = Node((folders + [Self.missingConfigName]).joined(separator: "/"))
@@ -144,17 +179,19 @@ extension SimulationWorkspaceBuilder {
     /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:mirrorBase:anchor:outsideFolders:)``.
     /// The root config's are read relative to the workspace, and those of a config it pulls in,
     /// `pulledIn`, relative to that config's folder.
-    static func mirrorExclusions(
+    private static func mirrorExclusions(
         in config: inout YAMLConfigurationEngine.YAMLConfig,
         pulledIn: WorkspaceMirrorPlan.File?,
         plan: WorkspaceMirrorPlan
     ) throws {
         let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
+        let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
         let mirrorBase = pulledIn.map { $0.path.split(separator: "/").dropLast().joined(separator: "/") }
             ?? plan.lintRoot
-        config.excluded = try config.excluded?.map { entry in
-            try MirrorPaths.mirroredExclusion(
-                entry,
+        config.excluded = try config.excluded?.map { written in
+            let entry = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
+            return try MirrorPaths.mirroredExclusion(
+                entry.isEmpty ? "." : entry,
                 base: base,
                 mirrorBase: mirrorBase,
                 anchor: plan.anchor,
