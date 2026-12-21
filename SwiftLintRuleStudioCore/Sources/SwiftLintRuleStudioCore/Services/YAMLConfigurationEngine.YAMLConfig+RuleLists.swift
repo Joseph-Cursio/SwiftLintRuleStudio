@@ -133,7 +133,8 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     ///    are then dropped, and their comment blocks move above
     ///    `only_rules`. `all` is not carried over: it names every opt-in rule only in default
     ///    mode. If every listed rule is also disabled, the fold would empty `only_rules` and
-    ///    turn on every default rule, so `only_rules` is kept as it was instead.
+    ///    turn on every default rule, so `only_rules` is kept as it was instead. Either way, a
+    ///    disabled rule leaves `analyzer_rules`.
     /// 2. An id listed under both `only_rules` and `analyzer_rules` keeps only its
     ///    `analyzer_rules` entry — unless that would empty `only_rules`, in which case it keeps
     ///    the `only_rules` one. SwiftLint runs the union, so neither changes what runs.
@@ -161,10 +162,11 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             .filter { !isDisabled($0) }
         if !folded.isEmpty {
             onlyRules = folded
-            // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running.
-            if let remaining = analyzerRules?.filter({ !isDisabled($0) }) {
-                analyzerRules = remaining.isEmpty ? nil : remaining
-            }
+        }
+        // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running. That list
+        // can be emptied, unlike `only_rules`: without it no analyzer rule runs.
+        if let remaining = analyzerRules?.filter({ !isDisabled($0) }) {
+            analyzerRules = remaining.isEmpty ? nil : remaining
         }
 
         var blocks = ["opt_in_rules", "disabled_rules"].compactMap { comments[$0] }

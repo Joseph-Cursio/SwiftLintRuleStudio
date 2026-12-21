@@ -210,10 +210,7 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
           - force_cast
         """
 
-    # The question is whether unused_import should leave analyzer_rules, as it does when only_rules keeps a rule. The
-    # repair drops disabled_rules, so both rules it named run.
-    @undecided
-    Scenario: With every only_rules rule disabled, a disabled analyzer rule stays too
+    Scenario: With every only_rules rule disabled, a disabled analyzer rule still leaves analyzer_rules
       Given the .swiftlint.yml:
         """yaml
         only_rules:
@@ -231,9 +228,13 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
         only_rules:
           - force_cast
         analyzer_rules:
-          - unused_import
           - explicit_self
         """
+      And these rules run or not:
+        | rule          | kind     | runs |
+        | force_cast    | standard | yes  |
+        | unused_import | analyzer | no   |
+        | explicit_self | analyzer | yes  |
 
   Rule: A rule belongs in only_rules or analyzer_rules, not both
 
