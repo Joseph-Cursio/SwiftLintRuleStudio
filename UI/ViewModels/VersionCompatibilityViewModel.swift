@@ -53,9 +53,9 @@ class VersionCompatibilityViewModel {
                 // Superseded by a newer check — leave the newer run's state alone.
                 guard !Task.isCancelled else { return }
 
-                // NOTE: `loadConfig(at:)` does synchronous file I/O, an existing design
+                // NOTE: loading a config does synchronous file I/O, an existing design
                 // constraint of the Core layer's @MainActor isolation. Avoid heavy configs.
-                let config = try YAMLConfigurationEngine.loadConfig(at: configPath)
+                let config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
 
                 currentVersion = version
                 report = checker.checkCompatibility(config: config, swiftLintVersion: version)

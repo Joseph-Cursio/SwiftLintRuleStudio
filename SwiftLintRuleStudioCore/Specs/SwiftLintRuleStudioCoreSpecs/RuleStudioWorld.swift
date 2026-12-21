@@ -102,7 +102,7 @@ final class RuleStudioWorld {
     /// What the Migration Assistant plans when the user gives `version` as the previous one.
     func migrationPlan(from version: String) throws -> MigrationPlan {
         try MigrationAssistant().detectMigrations(
-            config: requireConfig(),
+            config: requireConfigKnowingLinkedRules(),
             fromVersion: version,
             toVersion: requireInstalledVersion()
         )
@@ -110,7 +110,7 @@ final class RuleStudioWorld {
 
     /// `When the user applies the migration from SwiftLint …`. Every Auto step of the plan, in one save.
     func migrate(from version: String) throws {
-        var changed = try requireConfig()
+        var changed = try requireConfigKnowingLinkedRules()
         let plan = try migrationPlan(from: version)
         guard !plan.autoApplyableSteps.isEmpty else {
             throw StepFailure("The plan has no Auto step, so the app offers nothing to apply.")
@@ -124,7 +124,7 @@ final class RuleStudioWorld {
     /// What Version Check says about the file and the SwiftLint installed.
     func compatibilityReport() throws -> CompatibilityReport {
         try VersionCompatibilityChecker().checkCompatibility(
-            config: requireConfig(),
+            config: requireConfigKnowingLinkedRules(),
             swiftLintVersion: requireInstalledVersion()
         )
     }
@@ -139,6 +139,12 @@ final class RuleStudioWorld {
             changed.renameRule(rename.oldRuleId, to: rename.newRuleId)
             try save(changed)
         }
+    }
+
+    /// The file with the custom rules of the configs it pulls in, as Version Check, the Migration Assistant and the
+    /// Dashboard read it. A step can write those files after this one, so they are read when they are needed.
+    func requireConfigKnowingLinkedRules() throws -> YAMLConfigurationEngine.YAMLConfig {
+        try ConfigTreeDiscovery.knowingLinkedRules(requireConfig(), at: files.config)
     }
 
     private func requireInstalledVersion() throws -> String {

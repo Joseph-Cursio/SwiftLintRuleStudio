@@ -19,14 +19,15 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     /// The names among ``ruleIdsAsWritten`` that SwiftLint reads as a rule of its own, now or once: all
-    /// but the entries in the file's lists that name a rule it defines under `custom_rules`. A name
+    /// but the entries in the file's lists that name a rule defined under `custom_rules`, in the file or in
+    /// one it pulls in with `parent_config` or `child_config` (``customRuleIdsInReach``). A name
     /// SwiftLint has given up is free to use again, so with a custom rule `valid_docs` the entry in
     /// `disabled_rules` is what keeps that rule off. An old name it still reads as an alias isn't free:
     /// `variable_name` in a list is `identifier_name`, even beside a custom rule called that. Nor does a
     /// custom rule make its name a key of its own: SwiftLint calls `valid_docs: error` invalid all the same.
     var builtInRuleIdsAsWritten: Set<String> {
         ruleIdsAsWritten
-            .subtracting(customRuleIds.filter { SwiftLintDeprecations.ruleAliases[$0] == nil })
+            .subtracting(customRuleIdsInReach.filter { SwiftLintDeprecations.ruleAliases[$0] == nil })
             .union(rules.keys)
             .union(unmodeledRuleKeys)
     }

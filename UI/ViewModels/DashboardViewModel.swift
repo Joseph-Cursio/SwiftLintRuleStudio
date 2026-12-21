@@ -82,7 +82,7 @@ final class DashboardViewModel {
         let engine = makeConfigEngine(configPath)
         do {
             try engine.load()
-            return engine.getConfig()
+            return ConfigTreeDiscovery.knowingLinkedRules(engine.getConfig(), at: configPath)
         } catch {
             problems.append("Couldn't read .swiftlint.yml: \(error.localizedDescription)")
             return nil

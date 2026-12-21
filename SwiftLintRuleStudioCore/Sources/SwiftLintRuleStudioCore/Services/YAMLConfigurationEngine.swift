@@ -107,6 +107,11 @@ public class YAMLConfigurationEngine {
         /// re-emits the scalar form instead of expanding it to a mapping.
         var scalarShorthandRules: Set<String> = []
 
+        /// The names of the custom rules that the configs this file pulls in define, which its lists can
+        /// name as they can its own. Not in the file itself, so a parse leaves it empty, and nothing writes
+        /// it: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)`` fills it in.
+        var linkedCustomRuleIds: Set<String> = []
+
         /// Create an empty YAML configuration
         public init() {
             self.rules = [:]

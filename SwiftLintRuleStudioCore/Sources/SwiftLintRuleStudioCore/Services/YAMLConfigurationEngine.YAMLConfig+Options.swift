@@ -30,6 +30,11 @@ extension YAMLConfigurationEngine.YAMLConfig {
         .filter { seen.insert($0).inserted }
     }
 
+    /// The names a list in the file can use for a custom rule: its own, and those of the configs it pulls in.
+    var customRuleIdsInReach: Set<String> {
+        linkedCustomRuleIds.union(customRuleIds)
+    }
+
     /// Whether the file has no rule in it at all: none listed, configured in any form, or its own.
     var namesNoRules: Bool {
         ruleIdsAsWritten.isEmpty && customRuleIds.isEmpty
