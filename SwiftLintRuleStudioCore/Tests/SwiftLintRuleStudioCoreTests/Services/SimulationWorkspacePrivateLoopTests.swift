@@ -158,15 +158,21 @@ struct SimulationWorkspacePrivateLoopTests {
         try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
     }
 
-    @Test("a mirror without the folder above the workspace a link goes on to is refused")
-    func mirrorMissingFolderAbove() async throws {
-        // In /tmp SwiftLint goes through the link once, and lints what is beside the workspace.
-        let layout = try makeLayout(config: "included:\n  - Sources\nexcluded:\n  - ../ws\n  - ../kit\n")
+    @Test("a mirror that holds the folder a link leads to, but not where `excluded` misses it, is refused")
+    func mirrorOfHolderReadDifferently() async throws {
+        // SwiftLint matches no pattern spelled with /private against a path; the mirror's is written
+        // without, and would keep it out of Side.
+        let base = PrivateLoop.makeBase(underPrivate: true)
+        let layout = try makeLayout(
+            config: "included:\n  - ../../kit\nexcluded:\n  - \"/private\(base.path)/top/S*\"\n",
+            workspace: "top/ws",
+            base: base
+        )
         defer { try? FileManager.default.removeItem(at: layout.base) }
-        try write("let x = 1\n", to: layout.base.appendingPathComponent("Other/O.swift"))
-        try link(layout.workspace.appendingPathComponent("Sources/up"), to: "../..")
+        try write("let x = 1\n", to: layout.base.appendingPathComponent("top/Side/S.swift"))
+        try link(layout.base.appendingPathComponent("kit/up"), to: "../top")
 
-        try await expectRefusedMirror(of: layout.workspace, saying: "a folder that holds the workspace")
+        try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
     }
 
     /// Expects a mirror of `workspace` to be written and then refused: off the main actor, as Rule

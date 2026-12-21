@@ -64,8 +64,12 @@ nonisolated struct SwiftLintFileWalk: Sendable {
     let isComplete: Bool
 
     /// What becomes of the walk; it is undecided once it meets more than `limit` entries in the
-    /// folders outside the workspace.
-    func run(outsideEntryLimit limit: Int = MirrorLinkDiscovery.outsideEntryLimit) throws -> Outcome {
+    /// folders outside the workspace. With `skippedLinks`, spelled by ``key(_:)``, what would if
+    /// those links weren't there.
+    func run(
+        outsideEntryLimit limit: Int = MirrorLinkDiscovery.outsideEntryLimit,
+        skipping skippedLinks: Set<String> = []
+    ) throws -> Outcome {
         guard isComplete, let real = realpath(workspace.path, nil) else { return .undecided(.configuration) }
         defer { free(real) }
         let workingDirectory = URL(filePath: String(cString: real), directoryHint: .isDirectory)
@@ -88,6 +92,7 @@ nonisolated struct SwiftLintFileWalk: Sendable {
             var walker = Walker(
                 matchers: matchers.compactMap(\.self),
                 workspace: Self.key(workingDirectory.path),
+                skippedLinks: skippedLinks,
                 limit: limit
             )
             do {
@@ -198,6 +203,7 @@ nonisolated struct SwiftLintFileWalk: Sendable {
         let matchers: [SwiftLintFilenameMatcher]
         /// See ``SwiftLintFileWalk/key(_:)``.
         let workspace: String
+        let skippedLinks: Set<String>
         let limit: Int
         private(set) var files: Set<URL> = []
         private(set) var followedLinks: Set<String> = []
@@ -205,9 +211,10 @@ nonisolated struct SwiftLintFileWalk: Sendable {
         private var walked: Set<URL> = []
         private var outsideEntries = 0
 
-        init(matchers: [SwiftLintFilenameMatcher], workspace: String, limit: Int) {
+        init(matchers: [SwiftLintFilenameMatcher], workspace: String, skippedLinks: Set<String>, limit: Int) {
             self.matchers = matchers
             self.workspace = workspace
+            self.skippedLinks = skippedLinks
             self.limit = limit
         }
 
@@ -255,14 +262,14 @@ nonisolated struct SwiftLintFileWalk: Sendable {
         }
 
         /// What SwiftLint makes of the entry `entry` of a folder: itself, or what the link there
-        /// leads to. Nil for a link it excludes, or one leading nowhere.
+        /// leads to. Nil for a link it excludes, one leading nowhere, or one to skip.
         private func element(at entry: URL) throws -> Element? {
             guard let values = try? entry.resourceValues(forKeys: Self.keys) else { return nil }
             guard values.isSymbolicLink == true else {
                 return Element(url: entry, link: nil, isFile: values.isRegularFile == true)
             }
             let link = entry.standardizedFileURL
-            guard try !excludes(link) else { return nil }
+            guard !skippedLinks.contains(SwiftLintFileWalk.key(link.path)), try !excludes(link) else { return nil }
             var target = link
             target.resolveSymlinksInPath()
             guard let targetValues = try? target.resourceValues(forKeys: Self.keys) else { return nil }

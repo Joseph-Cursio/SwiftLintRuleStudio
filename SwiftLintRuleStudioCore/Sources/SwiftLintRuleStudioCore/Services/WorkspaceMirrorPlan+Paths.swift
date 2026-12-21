@@ -23,8 +23,8 @@ nonisolated extension WorkspaceMirrorPlan {
     /// to a folder holding the workspace is walked too, as SwiftLint reads what lies past it at
     /// another path. And where the mirror would leave a looping link out, as one SwiftLint never
     /// gets to, the walk has the last word if it goes through that link. It also tells what the
-    /// mirror must give when a link leads to a folder holding the workspace, whose copy holds the
-    /// workspace a second time, where `excluded` may not reach.
+    /// mirror must give when a link leads to a folder holding the workspace: SwiftLint then lints the
+    /// workspace from outside it too.
     static func discover(
         _ scope: MirrorScope,
         outsideEntryLimit: Int,
@@ -36,8 +36,8 @@ nonisolated extension WorkspaceMirrorPlan {
             let links = try findLinks(scope, outsideEntryLimit: outsideEntryLimit, fileManager: fileManager)
             if scope.reach != .everyLink { return (links, nil) }
             if scope.hosted.linksToHolders.isEmpty {
-                let copiesWorkspace = links.linkedFolders.contains { MirrorRegions.isInside(scope.workspaceRoot, $0) }
-                if links.cyclicLinks.isEmpty, !copiesWorkspace { return (links, nil) }
+                let leadsToHolder = links.linkedFolders.contains { MirrorRegions.isInside(scope.workspaceRoot, $0) }
+                if links.cyclicLinks.isEmpty, !leadsToHolder { return (links, nil) }
                 settled = links
             }
         } catch let error as MirrorUnsupportedSetupError where scope.reach == .everyLink {
@@ -67,14 +67,48 @@ nonisolated extension WorkspaceMirrorPlan {
             }) {
                 return (settled, found.files)
             }
-            let links = try findLinks(
-                scope,
-                outsideEntryLimit: outsideEntryLimit,
-                fileManager: fileManager,
-                followed: found.followedLinks
-            )
+            let links = try findLinks(scope, found: found, limit: outsideEntryLimit, fileManager: fileManager)
             return (links, found.files)
         }
+    }
+
+    /// Finds the links as ``discover(_:outsideEntryLimit:fileManager:)`` does, once SwiftLint's walk is
+    /// known to find `found`.
+    private static func findLinks(
+        _ scope: MirrorScope,
+        found: SwiftLintFileWalk.Found,
+        limit: Int,
+        fileManager: FileManager
+    ) throws -> MirrorLinkDiscovery {
+        let links = try findLinks(
+            scope,
+            outsideEntryLimit: limit,
+            fileManager: fileManager,
+            followed: found.followedLinks
+        )
+        guard try needsLoopedHolders(links, toFind: found, scope: scope, limit: limit) else { return links }
+        return try findLinks(
+            scope,
+            outsideEntryLimit: limit,
+            fileManager: fileManager,
+            followed: found.followedLinks,
+            mirrorsLoopedHolders: true
+        )
+    }
+
+    /// Whether SwiftLint lints other files for going through the looping links in `links` that lead to
+    /// folders holding the workspace. Where it doesn't, the mirror does without them: such a folder may
+    /// hold much that SwiftLint is kept out of, and configs that can't all have a place.
+    private static func needsLoopedHolders(
+        _ links: MirrorLinkDiscovery,
+        toFind found: SwiftLintFileWalk.Found,
+        scope: MirrorScope,
+        limit: Int
+    ) throws -> Bool {
+        guard !links.loopsToHolders.isEmpty else { return false }
+        let without = try scope.walk.run(outsideEntryLimit: limit, skipping: links.loopsToHolders)
+        guard case .finds(let others) = without else { return true }
+        return Set(others.files) != Set(found.files)
     }
 
     private static func neverEnds(through link: String?, scope: MirrorScope) -> MirrorUnsupportedSetupError {
@@ -119,7 +153,8 @@ nonisolated extension WorkspaceMirrorPlan {
         outsideEntryLimit: Int,
         fileManager: FileManager,
         followed: Set<String>? = nil,
-        endless: String? = nil
+        endless: String? = nil,
+        mirrorsLoopedHolders: Bool = false
     ) throws -> MirrorLinkDiscovery {
         var discovery = MirrorLinkDiscovery(
             fileManager: fileManager,
@@ -131,6 +166,7 @@ nonisolated extension WorkspaceMirrorPlan {
             isUnderPrivate: scope.isUnderPrivate,
             linksKnownFollowed: followed,
             endlessLink: endless,
+            mirrorsLoopedHolders: mirrorsLoopedHolders,
             outsideEntryLimit: outsideEntryLimit
         )
         try discovery.explore(URL(fileURLWithPath: scope.workspaceRoot), at: "")

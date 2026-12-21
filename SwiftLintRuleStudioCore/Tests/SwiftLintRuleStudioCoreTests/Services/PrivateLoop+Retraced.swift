@@ -8,7 +8,7 @@
 
 nonisolated extension PrivateLoop {
     /// The four kinds of issue 176, each beside a neighbour SwiftLint does crash on.
-    static let retraced: [Case] = accents + letterCase + secondPass + throughHolders
+    static let retraced: [Case] = accents + letterCase + secondPass + throughHolders + intoHolders
 
     /// SwiftLint reads a path holding an accent or an emoji short, and mostly skips what
     /// `excluded` names all the same: it matches the folder, or what is in it.

@@ -46,6 +46,9 @@ nonisolated struct MirrorLinkDiscovery {
     /// The one link to refuse, spelled the same way, once the walk has shown which SwiftLint follows
     /// for ever; nil to refuse the first the exclusions don't keep it out of.
     let endlessLink: String?
+    /// Whether the mirror holds the folders holding the workspace that SwiftLint gets to through a
+    /// loop it gets out of (see ``loopsToHolders``).
+    let mirrorsLoopedHolders: Bool
     private let outsideEntryLimit: Int
 
     private(set) var linkedFolders: Set<String> = []
@@ -61,6 +64,9 @@ nonisolated struct MirrorLinkDiscovery {
     /// ``isOnTheWayToUnwalkedEntry(_:)``), just once; and, its walk retraced, all it goes through
     /// (``linksKnownFollowed``), looping ones it is kept out of the second time included.
     private(set) var linksOnTheWay: Set<String> = []
+    /// The looping links, spelled by ``SwiftLintFileWalk/key(_:)``, that SwiftLint, its walk
+    /// retraced, goes through to a folder holding the workspace.
+    private(set) var loopsToHolders: Set<String> = []
     /// Links SwiftLint follows without coming back round: on a route it walks, or on the way to
     /// a walk an `included` entry starts beyond the link.
     private var followedLinks: Set<String> = []
@@ -82,6 +88,7 @@ nonisolated struct MirrorLinkDiscovery {
         isUnderPrivate: Bool = false,
         linksKnownFollowed: Set<String>? = nil,
         endlessLink: String? = nil,
+        mirrorsLoopedHolders: Bool = false,
         outsideEntryLimit: Int = Self.outsideEntryLimit
     ) {
         self.fileManager = fileManager
@@ -93,6 +100,7 @@ nonisolated struct MirrorLinkDiscovery {
         self.isUnderPrivate = isUnderPrivate
         self.linksKnownFollowed = linksKnownFollowed
         self.endlessLink = endlessLink
+        self.mirrorsLoopedHolders = mirrorsLoopedHolders
         self.outsideEntryLimit = outsideEntryLimit
     }
 
@@ -194,9 +202,15 @@ nonisolated struct MirrorLinkDiscovery {
         if walking.contains(where: { MirrorRegions.isInside($0.path, target.path) }) {
             try closeLoop(link, to: target, at: linkPath)
             // SwiftLint goes through this one all the same, so a folder outside the workspace it
-            // leads to is one the mirror needs.
-            guard isKnownFollowed(link, at: linkPath), !MirrorRegions.isInside(target.path, workspaceRoot),
-                  !MirrorRegions.isInside(workspaceRoot, target.path) else { return }
+            // leads to is one the mirror needs. One holding the workspace it may only come back down
+            // from (see ``MirrorHosted/linksToHolders``), or walk and find nothing more in.
+            guard isKnownFollowed(link, at: linkPath), !MirrorRegions.isInside(target.path, workspaceRoot) else {
+                return
+            }
+            if MirrorRegions.isInside(workspaceRoot, target.path) {
+                loopsToHolders.insert(SwiftLintFileWalk.key(link.url.path))
+                guard mirrorsLoopedHolders else { return }
+            }
         }
         if reach == .everyLink, hasWalkStart(below: linkPath)
             || (isWalked(linkPath) && !isExcluded(link.url.path, target: target.path, at: linkPath)) {

@@ -16,6 +16,7 @@ extension MirrorScope {
             workspaceRoot: workspaceRoot,
             anchor: anchor,
             lintRoot: lintRoot,
+            rootConfig: rootConfig,
             reach: reach,
             walkRoots: walkRoots,
             includedFiles: includedFiles,
