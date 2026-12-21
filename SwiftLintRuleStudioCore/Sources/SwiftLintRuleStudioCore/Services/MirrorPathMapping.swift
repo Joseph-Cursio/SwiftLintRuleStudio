@@ -20,7 +20,10 @@ nonisolated struct MirrorPathMapping: Sendable {
     /// `folders`' mirrors, inside the container at `container` as it is now, which stands for the
     /// folder at `anchor`.
     init(container: URL, folders: [WorkspaceMirrorPlan.ExternalFolder], anchor: String? = nil) {
-        let copies = folders.map { (container.appendingPathComponent($0.path), $0.original.path) }
+        // The longest path first: a folder holding the workspace may be the container itself, and the outside
+        // copies are in that too.
+        let longestFirst = folders.sorted { $0.path.count > $1.path.count }
+        let copies = longestFirst.map { (container.appendingPathComponent($0.path), $0.original.path) }
             + (anchor.map { [(container, $0 == "/" ? "" : $0)] } ?? [])
         self.folders = copies.map { mirror, original in
             // SwiftLint reports a path under a firmlink such as `/var` either way.

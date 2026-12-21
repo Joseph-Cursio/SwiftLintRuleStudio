@@ -105,6 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - what an `included` entry names that climbs above the workspace and comes back (`../../App/Sources`)
 - Rule Audit says it can't simulate a workspace where an `included` pattern, or a second symlink, leads to files through a symlink to a folder holding the workspace. It used to leave those files out of the count without a word.
 - Rule Audit counts files once when a symlink in a folder beside the workspace leads to a folder holding the workspace (#193). Its copy held the workspace twice there, so it used to count files twice, or ones `excluded` leaves out. It also no longer refuses a workspace where SwiftLint goes once through a looping symlink to such a folder, before an exclusion stops it, and lints what else is there.
+- Rule Audit gives the real path of a file a symlink leads to further out when `included` names a file in the folder holding the workspace. It used to give one inside its own copy (#203).
 - When the configuration excludes something, Rule Audit refuses a symlink loop in an `included` folder whose name ends in `.swift`, or that an `included` pattern with a stray `[` names: `swiftlint lint` crashes on it, and the audit used to show a count.
 - When the configuration excludes something, Rule Audit no longer counts a symlink named like a Swift file that leads to another kind of file, which `swiftlint lint` skips.
 - Rule Audit applies the `.swiftlint.yml` in the folder of a symlink that an `included` file is named through, as `swiftlint lint` does.

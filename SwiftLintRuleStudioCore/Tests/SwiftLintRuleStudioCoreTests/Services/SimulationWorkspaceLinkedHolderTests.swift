@@ -71,6 +71,17 @@ nonisolated struct LinkedHolder: Sendable, CustomTestStringConvertible {
             linted: ["kit/up/ws/Sources/A.swift"]
         ),
     ]
+
+    /// Workspaces with a link to a file in a folder holding them.
+    static let linkedFiles: [Self] = [
+        Self(
+            testDescription: "one `included` names, and a link to a file further out",
+            config: "included:\n  - Sources\n  - ../P.swift\nexcluded:\n  - Nope\n",
+            files: ["top/P.swift", "zoo/F.swift"],
+            links: ["top/ws/Sources/M.swift": "../../../zoo/F.swift"],
+            linted: ["top/P.swift", "top/ws/Sources/A.swift", "zoo/F.swift"]
+        ),
+    ]
 }
 
 struct SimulationWorkspaceLinkedHolderTests {
@@ -192,6 +203,25 @@ struct SimulationWorkspaceLinkedHolderTests {
             try mirror.writeRootConfiguration()
             let inMirror = try linted(at: mirror.root).map { mirror.originalPath(ofLinted: $0) ?? $0 }
             #expect(relative(inMirror, to: base) == holder.linted)
+        }
+    }
+
+    /// Checks that SwiftLint lints the same files, at their real paths, in `mirror` as in the workspace.
+    private func expectSameFiles(in mirror: SimulationWorkspace, as workspace: URL, base: URL) throws {
+        try mirror.writeRootConfiguration()
+        let inMirror = try linted(at: mirror.root).map { mirror.originalPath(ofLinted: $0) ?? $0 }
+        #expect(try relative(inMirror, to: base) == relative(linted(at: workspace), to: base))
+    }
+
+    @Test("a file a link leads to in a folder holding the workspace is excluded as in the workspace",
+          arguments: LinkedHolder.linkedFiles, [false, true])
+    func linkedFile(_ holder: LinkedHolder, underPrivate: Bool) throws {
+        try withMirror(of: holder, underPrivate: underPrivate) { base, workspace, mirror in
+            // Under /private SwiftLint doesn't match where a link leads against `excluded`.
+            if !underPrivate {
+                #expect(try relative(linted(at: workspace), to: base) == holder.linted.sorted())
+            }
+            try expectSameFiles(in: mirror, as: workspace, base: base)
         }
     }
 }
