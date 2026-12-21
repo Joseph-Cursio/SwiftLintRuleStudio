@@ -1,0 +1,74 @@
+//
+//  MirrorScopeBuilder+Ways.swift
+//  SwiftLintRuleStudio
+//
+//  How SwiftLint gets from the workspace to what an `included` entry names, through which links.
+//
+
+import Foundation
+
+nonisolated extension MirrorScopeBuilder {
+    /// How the mirror gets SwiftLint to what an `included` entry names.
+    enum Way {
+        /// It finds nothing there.
+        case nothing
+        /// At the path the entry spells, no link recreated.
+        case asSpelled
+        /// Through the links on the way, recreated.
+        case through(MirrorPaths.Route)
+    }
+
+    /// The way to the `included` entry `target`, up to its first glob.
+    ///
+    /// With `excluded` set SwiftLint lists a folder beside the workspace by its real path (see
+    /// ``MirrorHosted``), and nothing from an entry that is itself a link. Without, it lists one as
+    /// spelled, so the links on the way needn't be there, unless an entry is itself one. An entry in
+    /// the workspace leads beside it only through a link to a folder holding it.
+    func way(to target: Target) -> Way {
+        let common = commonPrefixCount(target.components)
+        let below = target.components.dropFirst(common)
+        let literal = Array(below.prefix { !MirrorLinkReach.hasGlob($0) })
+        let base = Array(rootComponents.prefix(common))
+        let route = MirrorPaths.route(along: literal, under: base, toward: root.path)
+        if !route.holders.isEmpty {
+            let path = (base + literal).dropFirst().joined(separator: "/")
+            guard FileManager.default.fileExists(atPath: "/" + path) else { return .nothing }
+        }
+        if common == rootComponents.count {
+            guard !route.holders.isEmpty else { return .asSpelled }
+        } else if !excludesAnything {
+            let isLink = MirrorPaths.folderLinkTarget(MirrorPaths.asOnDisk(literal, under: base)) != nil
+            return isLink || !recreatedLinks.isDisjoint(with: route.links) ? .through(route) : .asSpelled
+        }
+        let isWalkedFrom = !excludesAnything || !route.endsAtLink || literal.count < below.count
+        return isWalkedFrom ? .through(route) : .nothing
+    }
+
+    /// How many folders above the workspace the furthest folder is that the links on the way to
+    /// the `included` entry `target` lead to (see ``MirrorHosted/linksToHolders``), or 0.
+    func climbThroughLinks(to target: Target) -> Int {
+        guard case .through(let route) = way(to: target) else { return 0 }
+        let folders = route.holders.map { URL(fileURLWithPath: $0.target).pathComponents.count }
+        return folders.map { rootComponents.count - $0 }.max() ?? 0
+    }
+
+    /// Whether a link on the way to an `included` entry leads to the folder `climb` levels above the
+    /// workspace, which has no config, though one above it does.
+    ///
+    /// SwiftLint looks up the path the entry spells, so it goes on from there to the folder holding the
+    /// link, not to the one above. The container must then stand for the next folder up: the config
+    /// from above goes in its top, where the link must not lead.
+    func isHolderShort(ofConfigAbove climb: Int) -> Bool {
+        let folder = "/" + rootComponents.dropLast(climb).dropFirst().joined(separator: "/")
+        let isLedTo = includedTargets.contains { target in
+            guard case .through(let route) = way(to: target) else { return false }
+            return route.holders.contains { $0.target == folder }
+        }
+        guard isLedTo, let above = WorkspaceMirrorPlan.nearestConfig(
+            from: URL(fileURLWithPath: folder),
+            fileManager: .default,
+            skipping: configGraph
+        ) else { return false }
+        return above.deletingLastPathComponent().path != folder
+    }
+}

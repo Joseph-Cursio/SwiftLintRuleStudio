@@ -46,14 +46,14 @@ nonisolated extension PrivateLoop {
             underPrivate: false,
             outcome: .keeps("ws/Lib/X/L0")
         ),
-        // SwiftLint may not match a path holding a character that takes two UTF-16 units.
+        // SwiftLint cuts the paths in G😀 short, and still skips it.
         Case(
             testDescription: "excluded folder on the way to a loop, named with an emoji, outside /private",
             config: "excluded:\n  - \"Core/G😀\"\n",
             files: ["ws/Core/C.swift", "ws/Core/G😀/G.swift"],
             links: [link("ws/App/L4", to: "../Core"), link("ws/Core/G😀/L1", to: "../../App")],
             underPrivate: false,
-            outcome: .refused(saying: nil)
+            outcome: .lints(["ws/Sources/A.swift", "ws/Core/C.swift"])
         ),
         // The walk starts at A/Lnk/Sub, which SwiftLint reads by its real path, T/Sub. Crashes.
         Case(

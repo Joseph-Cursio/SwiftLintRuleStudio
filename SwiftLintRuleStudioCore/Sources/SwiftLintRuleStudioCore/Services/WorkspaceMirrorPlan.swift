@@ -65,17 +65,27 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     private(set) var lintRoot = ""
     private(set) var sources: [File] = []
     private(set) var configs: [File] = []
-    private(set) var links: [Link] = []
+    var links: [Link] = []
     /// Folders outside the workspace mirrored in the container — beside the lint root or in its
     /// outside folder — so a path SwiftLint reports in one can be put back at the real one.
     private(set) var externalFolders: [ExternalFolder] = []
     /// Every folder a link points at, so a link to a folder with nothing to mirror still resolves.
-    private(set) var linkedFolderPaths: [String] = []
+    var linkedFolderPaths: [String] = []
     /// Where the configs the root config pulls in are, relative to the container.
     private(set) var referencedConfigPaths: Set<String> = []
     /// Whether SwiftLint, looking for some file's nested config, may climb out of the mirror's
     /// container — and so find a config above it that nothing in the workspace sees.
     private(set) var climbsPastContainer = false
+    /// The files SwiftLint lints in the workspace, by ``SwiftLintFileWalk``, when it took that to
+    /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``; else nil. The
+    /// mirror is checked against them.
+    var retracedFiles: [String]?
+    /// A link SwiftLint may go through that the mirror leaves out, having nowhere to point it: it
+    /// leads to a folder holding the workspace.
+    var missingLink: MirrorHosted.FolderLink?
+    /// Whether the ``missingLink`` is on the way to what an `included` entry names, as far as the
+    /// entries tell; else it only might be, through other links.
+    var isMissingLinkOnTheWay = false
 
     private var placedSourcePaths: Set<String> = []
     private var outsideEntries = 0
@@ -92,13 +102,18 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit,
         fileManager: FileManager = .default
     ) throws -> Self {
-        let discovery = try discover(scope, outsideEntryLimit: outsideEntryLimit, fileManager: fileManager)
+        let (discovery, retraced) = try discover(
+            scope,
+            outsideEntryLimit: outsideEntryLimit,
+            fileManager: fileManager
+        )
         let regions = MirrorRegions(
             scope: scope,
             linkedFolders: discovery.linkedFolders,
-            linkedFiles: discovery.linkedFiles
+            linkedFiles: discovery.linkedFiles.union(scope.hosted.files)
         )
         var plan = Self()
+        plan.retracedFiles = retraced
         plan.anchor = scope.anchor
         plan.lintRoot = scope.lintRoot
         plan.outsideEntryLimit = outsideEntryLimit
@@ -121,6 +136,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             try plan.place(URL(fileURLWithPath: region.real), at: region.mirror, regions: regions, discovery: discovery)
         }
         try plan.placeHostedLinks(scope, regions: regions)
+        try plan.retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
         try plan.checkConfigsAboveDontLeak(regions, scope: scope)
         var seen: Set<String> = []
         plan.configs = plan.configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
@@ -162,13 +178,16 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         for fileRegion in besideFiles {
             placeConfigsBetween(URL(fileURLWithPath: fileRegion.region.real), scope: scope, fileManager: fileManager)
         }
+        for folder in scope.hosted.configFolders {
+            placeConfigsBetween(URL(fileURLWithPath: folder), scope: scope, fileManager: fileManager)
+        }
         if scope.isUnderPrivate {
             // The files in the workspace climb out of it too, through the folders up to the anchor.
             let workspaceParent = URL(fileURLWithPath: scope.workspaceRoot).deletingLastPathComponent()
             placeConfigsBetween(workspaceParent, scope: scope, fileManager: fileManager)
         }
         let anchorURL = URL(fileURLWithPath: scope.anchor)
-        guard !regions.beside.isEmpty || !besideFiles.isEmpty || scope.isUnderPrivate,
+        guard Self.reachesBeside(regions, scope: scope) || scope.isUnderPrivate,
               let above = Self.nearestConfig(from: anchorURL, fileManager: fileManager, skipping: graph)
         else { return }
         if let referenced = configs.first(where: { $0.path == ConfigTreeDiscovery.configFileName }) {
@@ -194,6 +213,12 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
     }
 
+    /// Whether SwiftLint looks for configs from a place beside the lint root.
+    private static func reachesBeside(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
+        !regions.beside.isEmpty || regions.fileRegions.contains(where: \.isBeside)
+            || !scope.hosted.configFolders.isEmpty
+    }
+
     /// The folder in the outside folder holding the copy at `mirror` (`…/<n>/tree`).
     private static func outsideFolder(of mirror: String) -> String {
         mirror.hasSuffix("/tree") ? String(mirror.dropLast("/tree".count)) : mirror
@@ -214,7 +239,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             !configs.contains { $0.path == Self.outsideFolder(of: root) + "/" + ConfigTreeDiscovery.configFileName }
                 && !configs.contains { $0.path == root + "/" + ConfigTreeDiscovery.configFileName }
         }
-        let reachesContainer = !regions.beside.isEmpty || regions.fileRegions.contains(where: \.isBeside)
+        let reachesContainer = Self.reachesBeside(regions, scope: scope)
         if stopsLookups, !unguarded.isEmpty {
             throw MirrorUnsupportedSetupError(
                 reason: "The workspace's configuration reaches beside the workspace, and its links lead to "
@@ -254,41 +279,17 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
                 record(entry.url, at: entryMirrorPath)
 
             case .folderLink(let target):
-                // A link SwiftLint can't follow, into a folder outside every mirrored one, has
-                // nowhere to point; it isn't linted in the workspace either. A link back into a
-                // folder holding it is a cycle, whether or not the walk got that far — unless
-                // SwiftLint only goes through it on the way to an `included` entry.
-                guard discovery.linksOnTheWay.contains(entry.url.path)
-                        || (!discovery.cyclicLinks.contains(entry.url.path)
-                            && !MirrorRegions.isInside(folder.path, target.path)),
-                      let targetMirrorPath = regions.mirrorPath(of: target.path) else { continue }
-                let destination = Self.linkDestination(from: mirrorPath, to: targetMirrorPath)
-                links.append(Link(path: entryMirrorPath, destination: destination))
-                linkedFolderPaths.append(targetMirrorPath)
+                placeFolderLink(
+                    MirrorHosted.FolderLink(path: entry.url.path, target: target.path),
+                    at: entryMirrorPath,
+                    in: mirrorPath,
+                    regions: regions,
+                    discovery: discovery
+                )
 
             case .fileLink(let target):
                 placeFileLink(entry, target: target, at: entryMirrorPath, in: mirrorPath, regions: regions)
             }
-        }
-    }
-
-    /// Recreates the links on the way to the folders `included` entries name beside the
-    /// workspace (see ``MirrorScope/hostedLinks``), each pointing at the mirror of its target.
-    private mutating func placeHostedLinks(_ scope: MirrorScope, regions: MirrorRegions) throws {
-        for link in scope.hostedLinks {
-            let target = URL(fileURLWithPath: link).resolvingSymlinksInPath().path
-            guard let place = MirrorRegions.besidePath(of: link, in: scope),
-                  let targetMirrorPath = regions.mirrorPath(of: target) else {
-                throw MirrorUnsupportedSetupError(
-                    reason: "The configuration's `included` runs through the symlink at \(link) to \(target), "
-                        + "which a copy of the workspace can't hold where SwiftLint finds it."
-                )
-            }
-            // A link in a folder the mirror holds anyway is there already.
-            guard !links.contains(where: { $0.path == place }) else { continue }
-            let folder = place.split(separator: "/").dropLast().joined(separator: "/")
-            links.append(Link(path: place, destination: Self.linkDestination(from: folder, to: targetMirrorPath)))
-            linkedFolderPaths.append(targetMirrorPath)
         }
     }
 
@@ -305,21 +306,19 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             return
         }
         guard entry.name.hasSuffix(".swift") || target.pathExtension == "swift" else { return }
-        if let targetMirrorPath = regions.mirrorPath(of: target.path), regions.isMirrored(file: target.path) {
-            let destination = Self.linkDestination(from: folderMirrorPath, to: targetMirrorPath)
-            links.append(Link(path: entryMirrorPath, destination: destination))
-        } else {
-            // The target won't be in the mirror — it isn't a `.swift` file — so mirror a copy
-            // where the link is, which is where SwiftLint lints it without `excluded`. With
-            // `excluded`, only the nested config it gets could differ.
+        guard let targetMirrorPath = regions.mirrorPath(of: target.path) else {
             sources.append(File(source: target, path: entryMirrorPath))
+            return
         }
+        if !regions.isMirrored(file: target.path), placedSourcePaths.insert(targetMirrorPath).inserted {
+            // Not a `.swift` file, so not mirrored of itself. SwiftLint lints it by the link's name when
+            // it lints the link, and skips it when it resolves the link first, as with `excluded`.
+            sources.append(File(source: target, path: targetMirrorPath))
+        }
+        let destination = Self.linkDestination(from: folderMirrorPath, to: targetMirrorPath)
+        links.append(Link(path: entryMirrorPath, destination: destination))
     }
 
-    /// Copies the outside files that file links point at into their folder's mirror. One in the
-    /// outside folder gets the nearest config at or above that folder — the one SwiftLint gives
-    /// them when it lints them at their real path; one beside the lint root has the configs
-    /// between it and the container placed already.
     private mutating func placeFiles(
         of fileRegion: MirrorRegions.FileRegion,
         skipping graph: Set<String>,
@@ -327,8 +326,9 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     ) {
         let folder = URL(fileURLWithPath: fileRegion.region.real)
         for file in fileRegion.files {
-            let name = URL(fileURLWithPath: file).lastPathComponent
-            sources.append(File(source: URL(fileURLWithPath: file), path: fileRegion.region.mirror + "/" + name))
+            let url = URL(fileURLWithPath: file)
+            // One an `included` entry names may be a link: SwiftLint lints it where the link is.
+            sources.append(File(source: url.resolvingSymlinksInPath(), path: fileRegion.mirrorPath(of: file)))
         }
         guard !fileRegion.isBeside else { return }
         if let config = Self.nearestConfig(from: folder, fileManager: fileManager, skipping: graph) {

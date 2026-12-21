@@ -9,7 +9,8 @@
 @testable import SwiftLintRuleStudioCore
 
 extension MirrorScope {
-    /// This scope with ``isUnderPrivate`` set to `isUnderPrivate`.
+    /// This scope with ``isUnderPrivate`` set to `isUnderPrivate`. Its ``walk`` still reads the
+    /// real folders, so a loop only that settles needs a workspace that is really outside.
     func underPrivate(_ isUnderPrivate: Bool) -> MirrorScope {
         MirrorScope(
             workspaceRoot: workspaceRoot,
@@ -18,8 +19,8 @@ extension MirrorScope {
             reach: reach,
             walkRoots: walkRoots,
             includedFiles: includedFiles,
-            hostedFolders: hostedFolders,
-            hostedLinks: hostedLinks,
+            hosted: hosted,
+            walk: walk,
             referencedConfigs: referencedConfigs,
             configGraph: configGraph,
             exclusions: exclusions,

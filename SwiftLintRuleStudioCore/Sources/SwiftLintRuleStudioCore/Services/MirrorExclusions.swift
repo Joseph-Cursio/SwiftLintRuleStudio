@@ -16,7 +16,7 @@ import Foundation
 /// So it only counts an exclusion SwiftLint surely applies: SwiftLint ignores case, and a path
 /// matching both ignoring and minding case is one it excludes, while minding case alone could
 /// take one it doesn't — `[!a]` takes `A`, and a `**/` before more of the pattern settles on a
-/// different folder.
+/// different folder. Where that leaves a loop open, ``SwiftLintFileWalk`` tells whether it is.
 nonisolated struct MirrorExclusions: Sendable {
     /// Each pattern twice: as SwiftLint matches it, ignoring case, and minding case.
     private let expressions: [(caseless: NSRegularExpression, cased: NSRegularExpression)]
@@ -52,7 +52,7 @@ nonisolated struct MirrorExclusions: Sendable {
 
     /// SwiftLint's `Glob.createFilenameMatchers`: a pattern also covers what is inside a folder
     /// it names.
-    private static func matcherPatterns(_ pattern: String) -> [String] {
+    static func matcherPatterns(_ pattern: String) -> [String] {
         if pattern.hasSuffix(".swift") || pattern.hasSuffix("/**") { return [pattern] }
         if pattern.hasSuffix("/") { return [pattern + "**"] }
         return [pattern, pattern + "/**"]
@@ -65,8 +65,12 @@ nonisolated struct MirrorExclusions: Sendable {
     }
 
     /// `fnmatch.translate` with globstar, as SwiftLint's `FilenameMatcher` has it: `*` matches
-    /// across `/`, as in Python, and `**/` matches no folder or any number of them.
-    static func translate(_ pattern: String) -> String {
+    /// across `/`, as in Python, and `**/` matches no folder or any number of them. The two
+    /// `counting`s differ only in what they make of a set.
+    static func translate(
+        _ pattern: String,
+        counting: SwiftLintFilenameMatcher.Counting = .miscounted
+    ) -> String {
         let characters = Array(pattern)
         var parts: [Part] = []
         var index = 0
@@ -85,12 +89,14 @@ nonisolated struct MirrorExclusions: Sendable {
                 parts.append(.fixed("."))
 
             case "[":
-                guard let (set, next) = characterSet(in: characters, from: index) else {
+                guard let (set, next) = characterSet(in: characters, from: index, counting: counting) else {
                     parts.append(.fixed("\\["))
                     continue
                 }
                 parts.append(.fixed(set))
-                index = next
+                // Miscounted, it goes on from the place it has reached in UTF-16 units, so it skips
+                // a character for each one so far that takes two.
+                index = counting == .whole ? next : characters[..<next].reduce(0) { $0 + $1.utf16.count }
 
             case "/" where parts.last == .stars(2):
                 parts[parts.count - 1] = .fixed("(?:.*/)?")
@@ -126,17 +132,18 @@ nonisolated struct MirrorExclusions: Sendable {
 
     /// The bracket expression starting after a `[` at `start`, and where it ends, or nil when it
     /// never closes (then the `[` is literal, as in `fnmatch`).
-    private static func characterSet(in characters: [Character], from start: Int) -> (String, Int)? {
+    private static func characterSet(
+        in characters: [Character],
+        from start: Int,
+        counting: SwiftLintFilenameMatcher.Counting
+    ) -> (String, Int)? {
         var end = start
         if end < characters.count, characters[end] == "!" { end += 1 }
         if end < characters.count, characters[end] == "]" { end += 1 }
         while end < characters.count, characters[end] != "]" { end += 1 }
         guard end < characters.count else { return nil }
         var body = setBody(characters, from: start, to: end)
-        // `&&`, `~~` and `||` are set operations in ICU. SwiftLint's matcher means to escape each
-        // `&`, `~` and `|` but writes `\1` in its place, which matches none of them; so does this,
-        // never counting on a match SwiftLint might not make.
-        body = body.replacingOccurrences(of: "[&~|]", with: "\\\\1", options: .regularExpression)
+        body = escapingSetOperations(in: body, counting: counting)
         if body.isEmpty { return ("(?!)", end + 1) }
         if body == "!" { return (".", end + 1) }
         if body.hasPrefix("!") {
@@ -145,6 +152,22 @@ nonisolated struct MirrorExclusions: Sendable {
             body = "\\" + body
         }
         return ("[" + body + "]", end + 1)
+    }
+
+    /// `body` with `&`, `~` and `|` escaped: `&&`, `~~` and `||` are set operations in ICU.
+    /// Miscounted, SwiftLint's matcher writes `\1` in place of each, which matches none of them, and
+    /// looks at only as many UTF-16 units as the set has characters.
+    private static func escapingSetOperations(
+        in body: String,
+        counting: SwiftLintFilenameMatcher.Counting
+    ) -> String {
+        let end = counting == .whole ? body.endIndex : String.Index(utf16Offset: body.count, in: body)
+        return body.replacingOccurrences(
+            of: "([&~|])",
+            with: counting == .whole ? "\\\\$1" : "\\\\1",
+            options: .regularExpression,
+            range: body.startIndex..<end
+        )
     }
 
     /// The characters of a set from `start` to `end`, `\` escaped, with a `-` kept as a range only

@@ -62,8 +62,8 @@ struct SimulationWorkspaceSymlinkTests {
     }
 
     /// With `excluded` set, as most configs have, SwiftLint follows every link it meets.
-    private func makeLayout(config: String = "excluded:\n  - Nope\n") throws -> Layout {
-        let base = try makeTempFolder()
+    private func makeLayout(config: String = "excluded:\n  - Nope\n", in folder: URL? = nil) throws -> Layout {
+        let base = try folder ?? makeTempFolder()
         let layout = Layout(
             base: base,
             workspace: base.appendingPathComponent("ws", isDirectory: true),
@@ -186,9 +186,12 @@ struct SimulationWorkspaceSymlinkTests {
     @Test("a link back to a folder that holds it, which SwiftLint excludes, is left out")
     func excludedCyclicLinkIsLeftOut() throws {
         // SwiftLint skips an excluded link before it resolves it — however the pattern names it,
-        // outside /private (which a test's temp folder isn't).
+        // outside /private.
         for excluded in ["Sources/loop", "Sources", "**/loop", "Sour*/l?op"] {
-            let layout = try makeLayout(config: "excluded:\n  - \"\(excluded)\"\n")
+            let layout = try makeLayout(
+                config: "excluded:\n  - \"\(excluded)\"\n",
+                in: PrivateLoop.makeBase(underPrivate: false)
+            )
             defer { try? FileManager.default.removeItem(at: layout.base) }
             try write("let a = 1\n", to: layout.workspace.appendingPathComponent("Other/O.swift"))
             try link(layout.workspace.appendingPathComponent("Sources/loop"), to: "..")
@@ -197,8 +200,9 @@ struct SimulationWorkspaceSymlinkTests {
                 rootConfig: layout.workspace.appendingPathComponent(".swiftlint.yml")
             )
 
-            let plan = try WorkspaceMirrorPlan.make(for: scope.underPrivate(false))
+            let plan = try WorkspaceMirrorPlan.make(for: scope)
 
+            #expect(!scope.isUnderPrivate)
             #expect(plan.sources.contains { $0.path == "ws/Other/O.swift" })
             #expect(!plan.links.contains { $0.path == "ws/Sources/loop" }, "\(excluded)")
         }
@@ -207,7 +211,7 @@ struct SimulationWorkspaceSymlinkTests {
     @Test("a link back to a folder that holds it, which SwiftLint follows, fails the simulation")
     func followedCyclicLinkFails() throws {
         // With `excluded` set SwiftLint resolves it and walks the folder again until it crashes:
-        // there is no count to measure. Exclusions are case-sensitive, as SwiftLint's are.
+        // there is no count to measure. The temp folder is under /private, where it skips no link.
         for excluded in ["Nope", "sources/loop", "Sources/loop/x"] {
             let layout = try makeLayout(config: "excluded:\n  - \(excluded)\n")
             defer { try? FileManager.default.removeItem(at: layout.base) }
@@ -264,7 +268,9 @@ struct SimulationWorkspaceSymlinkTests {
         let copy = resolved(shadow.root.appendingPathComponent("Shared"))
         #expect(shadow.originalPath(ofLinted: copy + "/B.swift") == resolved(layout.kit) + "/B.swift")
         #expect(shadow.originalPath(ofLinted: "/private" + copy + "/B.swift") == resolved(layout.kit) + "/B.swift")
-        #expect(shadow.originalPath(ofLinted: resolved(shadow.root) + "/Sources/A.swift") == nil)
+        let source = "/Sources/A.swift"
+        #expect(shadow.originalPath(ofLinted: resolved(shadow.root) + source) == resolved(layout.workspace) + source)
+        #expect(shadow.originalPath(ofLinted: resolved(layout.workspace) + source) == nil)
     }
 
     // MARK: - File links

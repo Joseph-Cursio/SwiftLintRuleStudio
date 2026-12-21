@@ -54,7 +54,7 @@ struct MirrorScopeTests {
 
         let scope = try scope(of: layout)
 
-        #expect(scope.hostedFolders == [resolved(layout.base) + "/Shared"])
+        #expect(scope.hosted.folders == [resolved(layout.base) + "/Shared"])
         #expect(scope.reach == .towardIncluded([["..", "Shared"], ["Lib"], ["Tests"]]))
     }
 
@@ -170,7 +170,7 @@ struct MirrorScopeTests {
         #expect(scope.anchor == resolved(mono))
         #expect(scope.lintRoot == layout.base.lastPathComponent + "/ws")
         #expect(scope.referencedConfigs.map(\.path) == [".swiftlint.yml"])
-        #expect(scope.hostedFolders == [resolved(layout.base) + "/Lib"])
+        #expect(scope.hosted.folders == [resolved(layout.base) + "/Lib"])
         #expect(scope.reach == .towardIncluded([["Sources"], ["..", "Lib"]]))
     }
 

@@ -10,21 +10,25 @@ import Foundation
 /// Where the mirror's copies of folders outside the workspace really are, so a path SwiftLint
 /// reports in one can be put back at the real one. A value, so it can travel off the main actor
 /// with the lint output it maps.
+///
+/// The container stands for a folder holding the workspace, so a path in it but in no such copy is
+/// put back below that folder as SwiftLint spells it: in another case than the folder
+/// (`../SHARED`), or through a link the mirror recreates.
 nonisolated struct MirrorPathMapping: Sendable {
     private let folders: [(spellings: [String], original: String)]
 
-    /// `folders`' mirrors, inside the container at `container` as it is now.
-    init(container: URL, folders: [WorkspaceMirrorPlan.ExternalFolder]) {
-        self.folders = folders.map { folder in
-            let mirror = container.appendingPathComponent(folder.path)
+    /// `folders`' mirrors, inside the container at `container` as it is now, which stands for the
+    /// folder at `anchor`.
+    init(container: URL, folders: [WorkspaceMirrorPlan.ExternalFolder], anchor: String? = nil) {
+        let copies = folders.map { (container.appendingPathComponent($0.path), $0.original.path) }
+            + (anchor.map { [(container, $0 == "/" ? "" : $0)] } ?? [])
+        self.folders = copies.map { mirror, original in
             // SwiftLint reports a path under a firmlink such as `/var` either way.
-            let spellings = [mirror.path, mirror.resolvingSymlinksInPath().path, "/private" + mirror.path]
-            return (spellings, folder.original.path)
+            ([mirror.path, mirror.resolvingSymlinksInPath().path, "/private" + mirror.path], original)
         }
     }
 
-    /// The real path of a file reported at `path`, or nil when `path` isn't in a mirrored
-    /// outside folder.
+    /// The real path of a file reported at `path`, or nil when `path` isn't in the mirror.
     func originalPath(of path: String) -> String? {
         for folder in folders {
             if let base = folder.spellings.first(where: { path.hasPrefix($0 + "/") }) {

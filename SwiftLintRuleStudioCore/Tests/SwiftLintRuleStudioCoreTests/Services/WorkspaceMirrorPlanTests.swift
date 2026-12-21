@@ -94,7 +94,7 @@ struct WorkspaceMirrorPlanTests {
 
     // MARK: - Links
 
-    @Test("a file link counts by its name or its target's; one to a file the mirror lacks is copied in its place")
+    @Test("a file link counts by its name or its target's; one to another kind of file brings that file")
     func fileLinksByNameOrTarget() throws {
         let layout = try makeLayout()
         defer { try? FileManager.default.removeItem(at: layout.base) }
@@ -104,8 +104,10 @@ struct WorkspaceMirrorPlanTests {
 
         let plan = try WorkspaceMirrorPlan.make(for: scope(of: layout.workspace))
 
-        #expect(plan.sources.contains { $0.path == "ws/Notes.swift" && $0.source.lastPathComponent == "notes.txt" })
-        #expect(!plan.links.contains { $0.path == "ws/Notes.swift" })
+        // Kept a link: SwiftLint skips it when it looks at what the link leads to.
+        #expect(plan.links.contains { $0.path == "ws/Notes.swift" })
+        #expect(plan.sources.contains { $0.path == "ws/notes.txt" })
+        #expect(!plan.sources.contains { $0.path == "ws/Notes.swift" })
         #expect(plan.links.contains { $0.path == "ws/Script" })
     }
 

@@ -40,6 +40,12 @@ nonisolated struct MirrorLinkDiscovery {
     let includedFiles: [[String]]
     /// See ``MirrorScope/isUnderPrivate``.
     let isUnderPrivate: Bool
+    /// The links SwiftLint goes through, as ``SwiftLintFileWalk/key(_:)`` spells them, once its
+    /// walk has been retraced and found to end; nil when it hasn't been, and the exclusions decide.
+    let linksKnownFollowed: Set<String>?
+    /// The one link to refuse, spelled the same way, once the walk has shown which SwiftLint follows
+    /// for ever; nil to refuse the first the exclusions don't keep it out of.
+    let endlessLink: String?
     private let outsideEntryLimit: Int
 
     private(set) var linkedFolders: Set<String> = []
@@ -50,9 +56,10 @@ nonisolated struct MirrorLinkDiscovery {
     /// crashes. A link may do so only on a route SwiftLint never walks, or one an exclusion
     /// keeps it off, and lead somewhere new on one it walks; it isn't one then.
     private(set) var cyclicLinks: Set<String> = []
-    /// Links SwiftLint goes through on the way to an `included` entry it lints without walking
-    /// what lies behind the link (see ``isOnTheWayToUnwalkedEntry(_:)``): just once, so the
-    /// mirror keeps them, though they lead back round where SwiftLint doesn't go.
+    /// Links the mirror keeps though they lead back round: those SwiftLint goes through on the way
+    /// to an `included` entry it lints without walking what lies behind the link (see
+    /// ``isOnTheWayToUnwalkedEntry(_:)``), just once; and, its walk retraced, all it goes through
+    /// (``linksKnownFollowed``), looping ones it is kept out of the second time included.
     private(set) var linksOnTheWay: Set<String> = []
     /// Links SwiftLint follows without coming back round: on a route it walks, or on the way to
     /// a walk an `included` entry starts beyond the link.
@@ -73,6 +80,8 @@ nonisolated struct MirrorLinkDiscovery {
         walkRoots: [[String]]? = nil,
         includedFiles: [[String]] = [],
         isUnderPrivate: Bool = false,
+        linksKnownFollowed: Set<String>? = nil,
+        endlessLink: String? = nil,
         outsideEntryLimit: Int = Self.outsideEntryLimit
     ) {
         self.fileManager = fileManager
@@ -82,6 +91,8 @@ nonisolated struct MirrorLinkDiscovery {
         self.walkRoots = walkRoots
         self.includedFiles = includedFiles
         self.isUnderPrivate = isUnderPrivate
+        self.linksKnownFollowed = linksKnownFollowed
+        self.endlessLink = endlessLink
         self.outsideEntryLimit = outsideEntryLimit
     }
 
@@ -177,12 +188,15 @@ nonisolated struct MirrorLinkDiscovery {
 
     private mutating func follow(_ link: MirrorDirectoryEntry, to target: URL, at linkPath: String) throws {
         guard reach.follows(linkAt: linkPath) else { return }
-        if isOnTheWayToUnwalkedEntry(linkPath) {
+        if isOnTheWayToUnwalkedEntry(linkPath) || isKnownFollowed(link, at: linkPath) {
             linksOnTheWay.insert(link.url.path)
         }
         if walking.contains(where: { MirrorRegions.isInside($0.path, target.path) }) {
             try closeLoop(link, to: target, at: linkPath)
-            return
+            // SwiftLint goes through this one all the same, so a folder outside the workspace it
+            // leads to is one the mirror needs.
+            guard isKnownFollowed(link, at: linkPath), !MirrorRegions.isInside(target.path, workspaceRoot),
+                  !MirrorRegions.isInside(workspaceRoot, target.path) else { return }
         }
         if reach == .everyLink, hasWalkStart(below: linkPath)
             || (isWalked(linkPath) && !isExcluded(link.url.path, target: target.path, at: linkPath)) {
@@ -207,19 +221,28 @@ nonisolated struct MirrorLinkDiscovery {
         // is and no exclusion keeps it out — so the mirror would measure a workspace
         // SwiftLint can't lint. Following only the way to an `included` entry, SwiftLint
         // goes through it once, and the mirror keeps it (see ``linksOnTheWay``).
-        guard reach == .everyLink else { return }
+        guard reach == .everyLink, linksKnownFollowed == nil,
+              endlessLink == nil || endlessLink == SwiftLintFileWalk.key(link.url.path) else { return }
         // The mirror writes each `excluded` entry to name its place there, so an exclusion that
         // keeps SwiftLint off the link here keeps it off in the mirror too.
         if isWalked(linkPath), !isExcluded(link.url.path, target: target.path, at: linkPath) {
             throw MirrorUnsupportedSetupError(
                 reason: "SwiftLint follows the symlink at \(linkPath) back into a folder that holds it, round "
-                    + "and round until it crashes. " + loopAdvice(forLink: link.url.path, at: linkPath)
+                    + "and round until it crashes. " + loopAdvice(forLink: link.url.path, at: linkPath),
+                loopingLink: linkPath
             )
         }
         // A walk an `included` entry starts beyond the link begins in the folder it points
         // at, which holds the link: no exclusion above it keeps that walk out.
         guard hasWalkStart(below: linkPath) else { return }
         throw Self.includedThroughLoop(at: linkPath)
+    }
+
+    /// Whether SwiftLint, its walk retraced, goes through `link`: on the walk, or on the way to
+    /// where one starts.
+    private func isKnownFollowed(_ link: MirrorDirectoryEntry, at linkPath: String) -> Bool {
+        guard let linksKnownFollowed else { return false }
+        return linksKnownFollowed.contains(SwiftLintFileWalk.key(link.url.path)) || hasWalkStart(below: linkPath)
     }
 
     /// Whether SwiftLint goes through the link at `linkPath`, which it may follow, on the way to
@@ -242,7 +265,8 @@ nonisolated struct MirrorLinkDiscovery {
     private static func includedThroughLoop(at linkPath: String) -> MirrorUnsupportedSetupError {
         MirrorUnsupportedSetupError(
             reason: "An `included` entry runs through the symlink at \(linkPath), which points back into a "
-                + "folder that holds it."
+                + "folder that holds it.",
+            loopingLink: linkPath
         )
     }
 
