@@ -9,54 +9,6 @@ import Foundation
 import LintStudioCore
 import Yams
 
-// MARK: - Errors
-
-public enum YAMLConfigError: LocalizedError, Sendable {
-    case parseError(String)
-    case serializationError(String)
-    case invalidSeverity(ruleId: String, severity: String)
-    case invalidPath(path: String)
-    case fileNotFound
-    case writeFailed(String)
-    /// `only_rules` alongside `opt_in_rules` or `disabled_rules`, which SwiftLint rejects.
-    case onlyRulesConflict
-    /// Turning these rules off would empty `only_rules`, which SwiftLint reads as no list.
-    case wouldEmptyOnlyRules(ruleIds: [String])
-
-    public var errorDescription: String? {
-        switch self {
-        case .parseError(let message):
-            return "Failed to parse YAML: \(message)"
-
-        case .serializationError(let message):
-            return "Failed to serialize YAML: \(message)"
-
-        case let .invalidSeverity(ruleId, severity):
-            return "Invalid severity '\(severity)' for rule '\(ruleId)'. Must be 'warning' or 'error'."
-
-        case .invalidPath(let path):
-            return "Invalid path: \(path)"
-
-        case .fileNotFound:
-            return "Configuration file not found"
-
-        case .writeFailed(let message):
-            return "Failed to write configuration: \(message)"
-
-        case .onlyRulesConflict:
-            return "SwiftLint can't use a configuration that lists rules under only_rules and also under "
-                + "opt_in_rules or disabled_rules. It ignores the whole file and falls back to its default "
-                + "configuration, so the change wasn't saved."
-
-        case .wouldEmptyOnlyRules(let ruleIds):
-            let names = ruleIds.joined(separator: ", ")
-            return "Turning off \(names) would leave only_rules empty. SwiftLint treats an empty only_rules "
-                + "as no list at all and runs its default rules, so this would turn on every default rule "
-                + "instead. Turn on another rule first."
-        }
-    }
-}
-
 /// Service for safely editing SwiftLint YAML configuration files
 /// with comment preservation and validation
 public class YAMLConfigurationEngine {
@@ -117,6 +69,10 @@ public class YAMLConfigurationEngine {
         /// it: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)`` fills it in.
         var linkedCustomRuleIds: Set<String> = []
 
+        /// What the configs this file pulls in say about which rules run. Like ``linkedCustomRuleIds``, it
+        /// isn't in the file itself.
+        var linkedRules = LinkedRuleLists()
+
         /// Create an empty YAML configuration
         public init() {
             self.rules = [:]
@@ -160,6 +116,8 @@ public class YAMLConfigurationEngine {
         /// What the change does to SwiftLint, when the diff was built from two parsed
         /// configurations.
         public let changes: ConfigChangeSummary?
+        /// What each side knows of the configs it pulls in, which its text doesn't say.
+        var links = (before: YAMLConfig(), after: YAMLConfig())
 
         public var hasChanges: Bool {
             !addedRules.isEmpty || !removedRules.isEmpty || !modifiedRules.isEmpty
@@ -204,7 +162,7 @@ public class YAMLConfigurationEngine {
 
     // MARK: - Loading
 
-    /// Load configuration from file
+    /// Load configuration from file, with what the configs it pulls in say about its rules.
     public func load() throws {
         guard FileManager.default.fileExists(atPath: configPath.path) else {
             // File doesn't exist, start with empty config
@@ -217,7 +175,7 @@ public class YAMLConfigurationEngine {
         originalContent = try String(contentsOf: configPath, encoding: .utf8)
 
         // Everything past reading the file is pure — see `parse(_:)`.
-        currentConfig = try Self.parse(originalContent)
+        currentConfig = try ConfigTreeDiscovery.knowingLinkedRules(Self.parse(originalContent), at: configPath)
     }
 
     /// Read and parse the configuration at `url`, without an engine.
@@ -277,7 +235,7 @@ public class YAMLConfigurationEngine {
         let before = (try? serialize(current)) ?? ""
         let after = (try? serialize(proposed)) ?? ""
 
-        return ConfigDiff(
+        var diff = ConfigDiff(
             addedRules: addedRules.sorted(),
             removedRules: removedRules.sorted(),
             modifiedRules: Array(modifiedRules).sorted(),
@@ -286,10 +244,12 @@ public class YAMLConfigurationEngine {
             // From what's written, not the in-memory configs: a setting the serializer drops,
             // such as `enabled: false` on a rule, changes nothing SwiftLint will see.
             changes: ConfigChangeSummary(
-                from: (try? parse(before)) ?? current,
-                to: (try? parse(after)) ?? proposed
+                from: (try? parse(before))?.knowingLinks(of: current) ?? current,
+                to: (try? parse(after))?.knowingLinks(of: proposed) ?? proposed
             )
         )
+        diff.links = (current, proposed)
+        return diff
     }
 
     /// Validate configuration before saving.

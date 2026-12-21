@@ -163,11 +163,12 @@ extension RuleAuditView {
         return count
     }
 
+    /// The workspace's own config, with what the configs it pulls in say about which rules run.
     static func loadConfiguration(for workspace: Workspace) -> YAMLConfigurationEngine.YAMLConfig {
         let configPath = workspace.configPath
             ?? workspace.path.appendingPathComponent(".swiftlint.yml")
         do {
-            return try YAMLConfigurationEngine.loadConfig(at: configPath)
+            return try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
         } catch {
             return YAMLConfigurationEngine.YAMLConfig()
         }

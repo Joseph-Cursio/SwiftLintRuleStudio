@@ -104,6 +104,32 @@ struct GitBranchDiffServiceTests {
         #expect(result.onlyInSecond.contains("array_init"))
     }
 
+    /// The branch's file is compared from a copy in a temporary folder, where `team.yml` isn't.
+    @Test("A rule the parent config turns off, and only the branch turns on, differs")
+    func testBranchOverridesParentConfig() async throws {
+        let own = "parent_config: team.yml\n"
+        let repoDir = try createTempGitRepo(initialConfig: own)
+        defer { cleanup(repoDir) }
+        try createBranch(at: repoDir, name: "naming", config: own + "opt_in_rules: [identifier_name]\n")
+        try "disabled_rules: [identifier_name]\n".write(
+            to: repoDir.appendingPathComponent("team.yml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let result = try await GitBranchDiffService(gitService: GitServiceActor()).compareConfigWithBranch(
+            repoPath: repoDir,
+            branch: "naming",
+            configRelativePath: ".swiftlint.yml",
+            knownRules: [
+                Rule(id: "identifier_name", name: "", description: "", category: .style, isOptIn: false),
+            ]
+        )
+
+        #expect(result.onlyInFirst.isEmpty)
+        #expect(result.onlyInSecond == ["identifier_name"])
+    }
+
     @Test("Identical configs on different branches show no differences")
     func testIdenticalBranchConfigs() async throws {
         let config = "rules:\n  force_cast: true\n"

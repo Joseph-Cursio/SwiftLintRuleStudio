@@ -9,9 +9,12 @@
 import SwiftLintRuleStudioCore
 
 extension RuleDetailViewModel {
-    /// Throws when turning the rule off would empty `only_rules`, which SwiftLint
+    /// Throws when a `child_config` decides whether the rule runs, so that the change does
+    /// nothing, or when turning the rule off would empty `only_rules`, which SwiftLint
     /// reads as no list at all — see `YAMLConfig.disableRules(_:kind:)`.
     func applyRuleChanges(to config: inout YAMLConfigurationEngine.YAMLConfig) throws {
+        // First, since it can't be helped by another rule in only_rules, as an empty list can.
+        try config.checkLinkedConfigs(allow: [rule], enabled: isEnabled)
         if isEnabled {
             applyEnabledRule(to: &config)
         } else {

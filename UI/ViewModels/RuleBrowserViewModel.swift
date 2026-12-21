@@ -271,36 +271,52 @@ class RuleBrowserViewModel {
 
     func enableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
         guard loadConfig(yamlEngine) else { return }
-        var config = yamlEngine.getConfig()
-
-        for ruleId in selectedRuleIds.sorted() {
-            // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
-            // This used to ignore only_rules: an opt-in rule went into opt_in_rules beside
-            // it, which SwiftLint rejects (issue #83), and a default rule went nowhere.
-            config.turnOnRule(ruleId, kind: ruleListKind(of: ruleId))
+        changeSelected(to: true, in: yamlEngine) { config, ruleIds in
+            for ruleId in ruleIds {
+                // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
+                // This used to ignore only_rules: an opt-in rule went into opt_in_rules beside
+                // it, which SwiftLint rejects (issue #83), and a default rule went nowhere.
+                config.turnOnRule(ruleId, kind: ruleListKind(of: ruleId))
+            }
         }
-
-        guard canSave(config) else { return }
-        bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
     }
 
-    func disableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine) else { return }
+    /// Previews the selected rules turned on or off by `change`. Those a `child_config` decides, which no
+    /// change to this file can turn on or off, are left out, and a note says why.
+    private func changeSelected(
+        to enabled: Bool,
+        in yamlEngine: any YAMLConfigurationEngineProtocol,
+        by change: (inout YAMLConfigurationEngine.YAMLConfig, [String]) throws -> Void
+    ) {
         var config = yamlEngine.getConfig()
-        let ruleIds = selectedRuleIds.sorted()
-
-        // The whole selection at once: under only_rules, turning off every listed rule
-        // would empty the list, which SwiftLint reads as "run the default rules". Rule by
-        // rule, that would trip partway through and leave the earlier ones half-done.
+        let selected = ruleRegistry.rules.filter { selectedRuleIds.contains($0.id) }
+        let overruled = Set(config.overruledByLinkedConfigs(selected, enabled: enabled).map(\.id))
+        var note: String?
         do {
-            try config.turnOffRules(ruleIds, kind: ruleListKind(of:))
+            do {
+                try config.checkLinkedConfigs(allow: selected, enabled: enabled)
+            } catch where overruled.count < selectedRuleIds.count {
+                note = error.localizedDescription
+            }
+            try change(&config, selectedRuleIds.subtracting(overruled).sorted())
         } catch {
             bulkOperationError = error.localizedDescription
             return
         }
 
         guard canSave(config) else { return }
+        bulkNote = note
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
+    }
+
+    func disableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
+        guard loadConfig(yamlEngine) else { return }
+        // The whole selection at once: under only_rules, turning off every listed rule
+        // would empty the list, which SwiftLint reads as "run the default rules". Rule by
+        // rule, that would trip partway through and leave the earlier ones half-done.
+        changeSelected(to: false, in: yamlEngine) { config, ruleIds in
+            try config.turnOffRules(ruleIds, kind: ruleListKind(of:))
+        }
     }
 
     /// Whether the changed configuration can be saved; false after recording why it can't.

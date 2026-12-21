@@ -117,10 +117,10 @@ class ConfigVersionHistoryViewModel {
     /// Reverses the comparison, so the Summary reads the other way and the restore button
     /// brings back the other version.
     func swapComparison() {
-        guard let before = selectedBackup, let after = comparisonBackup else { return }
+        guard let configPath, let before = selectedBackup, let after = comparisonBackup else { return }
         // Diff first, so a failure leaves the comparison as it was rather than half swapped.
         do {
-            currentDiff = try service.diffBetween(after, before)
+            currentDiff = try service.diffBetween(after, before, of: configPath)
             selectedBackup = after
             comparisonBackup = before
         } catch {
@@ -219,9 +219,9 @@ class ConfigVersionHistoryViewModel {
     /// False when the diff couldn't be worked out; `error` then says why.
     @discardableResult
     private func refreshDiff() -> Bool {
-        guard let before = selectedBackup, let after = comparisonBackup else { return true }
+        guard let configPath, let before = selectedBackup, let after = comparisonBackup else { return true }
         do {
-            currentDiff = try service.diffBetween(before, after)
+            currentDiff = try service.diffBetween(before, after, of: configPath)
             return true
         } catch {
             self.error = error

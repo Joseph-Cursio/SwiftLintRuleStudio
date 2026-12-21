@@ -64,15 +64,15 @@ struct RuleStudioStepsTests {
             message: "+ | unused_import | standard | yes  |"
         ),
         FailingCase(
-            testDescription: "an analyzer rule that only opt_in_rules names",
+            testDescription: "an analyzer rule that opt_in_rules names",
             steps: config + """
                     Then these rules run or not:
                       | rule        | kind     | runs |
-                      | empty_count | analyzer | yes  |
+                      | empty_count | analyzer | no   |
 
                 """,
             failingStep: runs,
-            message: "+ | empty_count | analyzer | no   |"
+            message: "+ | empty_count | analyzer | yes  |"
         ),
         FailingCase(
             testDescription: "an answer that is neither yes nor no",

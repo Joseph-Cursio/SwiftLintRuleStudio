@@ -59,16 +59,16 @@ struct RuleAuditIsRuleEnabledTests {
         #expect(RuleAuditView.isRuleEnabled(rule, config: config) == false)
     }
 
-    @Test("Analyzer rule presence in opt_in_rules does not enable it")
-    func analyzerRuleNotEnabledByOptInRulesList() {
-        // SwiftLint only honors analyzer rules in `analyzer_rules:`. Make sure
-        // we mirror that — a stray entry under `opt_in_rules:` should not count.
+    @Test("Analyzer rule presence in opt_in_rules enables it, as in SwiftLint")
+    func analyzerRuleEnabledByOptInRulesList() {
+        // SwiftLint reads the two lists as one. It warns that the rule belongs in
+        // `analyzer_rules:`, and `swiftlint analyze` runs it.
         var config = YAMLConfigurationEngine.YAMLConfig()
         config.optInRules = ["explicit_self"]
 
         let rule = makeRule(id: "explicit_self", isOptIn: true, isAnalyzer: true)
 
-        #expect(RuleAuditView.isRuleEnabled(rule, config: config) == false)
+        #expect(RuleAuditView.isRuleEnabled(rule, config: config))
     }
 
     @Test("Opt-in (non-analyzer) rule listed in opt_in_rules is enabled")

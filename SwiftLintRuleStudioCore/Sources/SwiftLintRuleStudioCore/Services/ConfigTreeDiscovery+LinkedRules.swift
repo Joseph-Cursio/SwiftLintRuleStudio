@@ -2,29 +2,30 @@
 //  ConfigTreeDiscovery+LinkedRules.swift
 //  SwiftLintRuleStudio
 //
-//  The workspace's own config with the custom rules of the configs it pulls in
+//  The workspace's own config with what the configs it pulls in say about rules
 //
 
 import Foundation
 
 public extension ConfigTreeDiscovery {
-    /// Loads the workspace's own config at `configPath`, knowing the custom rules of the configs it pulls
-    /// in: see ``knowingLinkedRules(_:at:)``.
+    /// Loads the workspace's own config at `configPath`, knowing the custom rules and the rule lists of the
+    /// configs it pulls in: see ``knowingLinkedRules(_:at:)``.
     static func loadConfigKnowingLinkedRules(at configPath: URL) throws -> YAMLConfig {
         try knowingLinkedRules(YAMLConfigurationEngine.loadConfig(at: configPath), at: configPath)
     }
 
     /// `config`, the workspace's own, read from `configPath`, with the names of the custom rules defined by
-    /// the configs it pulls in with `parent_config` and `child_config`, and by those they pull in. SwiftLint
-    /// merges them all, so an entry in one's lists can name a custom rule of another.
+    /// the configs it pulls in with `parent_config` and `child_config`, and by those they pull in, and with
+    /// their rule lists. SwiftLint merges them all, so an entry in one's lists can name a custom rule of
+    /// another, and one can turn off a rule this file never mentions.
     ///
     /// This reads only those files, not the whole workspace. The rules of a remote config SwiftLint hasn't
     /// fetched yet, or of a file the app can't read, stay unknown.
     static func knowingLinkedRules(_ config: YAMLConfig, at configPath: URL) -> YAMLConfig {
         var knowing = config
-        knowing.linkedCustomRuleIds = Set(
-            linkedConfigs(of: config, at: configPath).flatMap { $0.config?.customRuleIds ?? [] }
-        )
+        let linked = linkedConfigs(of: config, at: configPath)
+        knowing.linkedCustomRuleIds = Set(linked.flatMap { $0.config?.customRuleIds ?? [] })
+        knowing.linkedRules = LinkedRuleLists(linked)
         return knowing
     }
 }

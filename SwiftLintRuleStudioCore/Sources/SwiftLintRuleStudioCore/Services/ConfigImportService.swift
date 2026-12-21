@@ -78,8 +78,8 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
 
         if let currentPath = currentConfigPath,
            FileManager.default.fileExists(atPath: currentPath.path) {
-            let current = try YAMLConfigurationEngine.loadConfig(at: currentPath)
-            diffs = Self.diffs(from: current, importing: parsedConfig)
+            let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: currentPath)
+            diffs = Self.diffs(from: current, importing: parsedConfig, at: currentPath)
             mergeNeedsRepair = current.hasOnlyRulesConflict
             // With no file to merge into, the whole import becomes the file.
             optionsLeftOut = current.optionsLeftOut(of: parsedConfig)
@@ -111,15 +111,21 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         )
     }
 
-    /// What `applyImport` would change in `current`, for each mode it wouldn't refuse.
+    /// What `applyImport` would change in `current`, the file at `path`, for each mode it wouldn't refuse. Each
+    /// result can pull in other configs than `current` does.
     private static func diffs(
         from current: YAMLConfigurationEngine.YAMLConfig,
-        importing imported: YAMLConfigurationEngine.YAMLConfig
+        importing imported: YAMLConfigurationEngine.YAMLConfig,
+        at path: URL
     ) -> [ImportMode: YAMLConfigurationEngine.ConfigDiff] {
         guard !imported.hasOnlyRulesConflict else { return [:] }
-        var diffs = [ImportMode.replace: YAMLConfigurationEngine.diff(from: current, to: imported)]
+        let replacement = ConfigTreeDiscovery.knowingLinkedRules(imported, at: path)
+        var diffs = [ImportMode.replace: YAMLConfigurationEngine.diff(from: current, to: replacement)]
         if !current.hasOnlyRulesConflict {
-            let merged = merge(existing: current, imported: imported)
+            let merged = ConfigTreeDiscovery.knowingLinkedRules(
+                merge(existing: current, imported: imported),
+                at: path
+            )
             diffs[.merge] = YAMLConfigurationEngine.diff(from: current, to: merged)
         }
         return diffs

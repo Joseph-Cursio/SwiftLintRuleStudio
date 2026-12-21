@@ -137,11 +137,11 @@ public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable 
         let currentConfigPath = repoPath.appendingPathComponent(configRelativePath)
 
         let svc = resolvedComparisonService
+        // The branch's file is compared with the configs it pulls in as the project has them now, since only that
+        // file is read from the branch.
         return try svc.compare(
-            config1: currentConfigPath,
-            label1: "Current",
-            config2: branchConfigFile,
-            label2: branch,
+            ComparedConfig(file: currentConfigPath, label: "Current"),
+            with: ComparedConfig(file: branchConfigFile, label: branch, path: currentConfigPath),
             knownRules: knownRules
         )
     }

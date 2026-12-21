@@ -389,7 +389,7 @@ Earlier versions wrote backups beside `.swiftlint.yml`. Version History still li
 
 **Compare two backups:**
 
-The list starts with **Current**, the `.swiftlint.yml` as it is now, followed by the backups. Click one version, then a second. Version **①** (blue) is "before" and **②** (green) is "after": the older of two backups goes first, and **Current** always goes first, so the comparison shows what restoring the backup would change. The panel on the right shows the change from ① to ② with the same **Summary** and **Full Diff** tabs as the YAML Diff Preview.
+The list starts with **Current**, the `.swiftlint.yml` as it is now, followed by the backups. Click one version, then a second. Version **①** (blue) is "before" and **②** (green) is "after": the older of two backups goes first, and **Current** always goes first, so the comparison shows what restoring the backup would change. The panel on the right shows the change from ① to ② with the same **Summary** and **Full Diff** tabs as the YAML Diff Preview. The summary reads the files that `parent_config` and `child_config` pull in as they are now, since the history keeps only this file.
 
 Click the **→** arrow between the two dates to swap before and after. The restore button always brings back the "after" version, and says which: **Restore Older Version** or **Restore Newer Version**. It is hidden when **Current** is the "after" version, since there is nothing to restore. **Clear Comparison**, or **Clear** above the list, deselects both.
 

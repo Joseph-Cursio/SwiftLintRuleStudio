@@ -1,0 +1,193 @@
+//
+//  LinkedRuleLists.swift
+//  SwiftLintRuleStudio
+//
+//  What a file and the configs it pulls in say about which rules run.
+//
+
+/// What one configuration's lists say about a rule.
+nonisolated enum RuleVerdict: Sendable {
+    case runs, isOff
+    /// Nothing: the configs before it decide, or else the rule's kind.
+    case leavesOpen
+}
+
+/// The rule lists of one configuration, with every rule under its current name.
+nonisolated struct RuleLists: Equatable, Sendable {
+    /// Names every opt-in rule in `opt_in_rules`, and every analyzer rule in `analyzer_rules`. Beneath the file's
+    /// own `only_rules` it names nothing.
+    static let all = "all"
+
+    /// Nil in default mode, which an empty `only_rules` is too.
+    let only: Set<String>?
+    let disabled: Set<String>
+    let optIn: Set<String>
+    let analyzer: Set<String>
+
+    init(_ config: YAMLConfigurationEngine.YAMLConfig) {
+        self.init(config, optIn: config.optInRules)
+    }
+
+    /// `optIn` in place of the config's own `opt_in_rules`.
+    init(_ config: YAMLConfigurationEngine.YAMLConfig, optIn optInRules: [String]?) {
+        only = config.usesOnlyRules ? Self.currentNames(config.onlyRules) : nil
+        disabled = Self.currentNames(config.disabledRules)
+        optIn = Self.currentNames(optInRules)
+        analyzer = Self.currentNames(config.analyzerRules)
+    }
+
+    /// Every rule the lists name.
+    var named: Set<String> {
+        disabled.union(optIn).union(analyzer).union(only ?? []).subtracting([Self.all])
+    }
+
+    var turnsOnEveryOptInRule: Bool { only == nil && optIn.contains(Self.all) }
+    var turnsOnEveryAnalyzerRule: Bool { only == nil && analyzer.contains(Self.all) }
+
+    func verdict(on ruleId: String, kind: RuleListKind) -> RuleVerdict {
+        let name = SwiftLintDeprecations.currentName(of: ruleId)
+        if let only {
+            return only.contains(name) || analyzer.contains(name) ? .runs : .isOff
+        }
+        if disabled.contains(name) { return .isOff }
+        return turnsOn(name, kind: kind) ? .runs : .leavesOpen
+    }
+
+    /// SwiftLint reads `opt_in_rules` and `analyzer_rules` as one list, whatever the kind of a rule in them.
+    /// `all` in `analyzer_rules` takes the place of the other entries there.
+    private func turnsOn(_ name: String, kind: RuleListKind) -> Bool {
+        optIn.contains(name)
+            || turnsOnEveryOptInRule && kind == .optIn
+            || (turnsOnEveryAnalyzerRule ? kind == .analyzer : analyzer.contains(name))
+    }
+
+    private static func currentNames(_ rules: [String]?) -> Set<String> {
+        Set((rules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+    }
+}
+
+/// The lists of several configurations, in the order SwiftLint merges them. The last one that says anything about
+/// a rule decides whether it runs (`RulesWrapper.merged(with:)`): `only_rules` does for every rule, and the other
+/// lists for those they name.
+nonisolated struct RuleListSequence: Equatable, Sendable {
+    /// From the last config with `only_rules`, which leaves nothing of those before it.
+    let effective: ArraySlice<RuleLists>
+
+    init(_ lists: [RuleLists]) {
+        effective = lists[(lists.lastIndex { $0.only != nil } ?? 0)...]
+    }
+
+    var isBeneathOnlyRules: Bool { effective.first?.only != nil }
+
+    /// Every rule the lists name.
+    var named: Set<String> {
+        effective.reduce(into: []) { $0.formUnion($1.named) }
+    }
+
+    /// Those of them that run beneath an `only_rules`, where a rule needs no kind to run by name.
+    var namedAndRun: Set<String> {
+        named.filter { run($0, kind: .standard) }
+    }
+
+    func run(_ ruleId: String, kind: RuleListKind) -> Bool {
+        for lists in effective.reversed() {
+            switch lists.verdict(on: ruleId, kind: kind) {
+            case .runs: return true
+            case .isOff: return false
+            case .leavesOpen: continue
+            }
+        }
+        return kind == .standard
+    }
+}
+
+/// The rule lists of the configs a file pulls in with `parent_config` and `child_config`, and of those they pull
+/// in. SwiftLint reads the parents before the file, so the file can override them, and the children after it, so it
+/// can't override those.
+nonisolated struct LinkedRuleLists: Equatable, Sendable {
+    private struct Child: Equatable {
+        /// Its path from the workspace, or its URL.
+        let name: String
+        let lists: RuleLists
+    }
+
+    private var parents: [RuleLists] = []
+    private var children: [Child] = []
+
+    init() {
+        // Of a file that pulls in nothing.
+    }
+
+    /// `configs` are the ones pulled in, in the order SwiftLint merges them. It ignores them all, and the
+    /// file too, when it can't use one of them, so then they say nothing.
+    init(_ configs: [DiscoveredConfig]) {
+        guard !configs.contains(where: { $0.failsInSwiftLint || $0.config?.hasOnlyRulesConflict == true }) else {
+            return
+        }
+        for linked in configs {
+            guard let config = linked.config, let position = linked.rootGraphPosition else { continue }
+            let lists = RuleLists(config)
+            if position < 0 {
+                parents.append(lists)
+            } else {
+                children.append(Child(name: linked.relativePath, lists: lists))
+            }
+        }
+    }
+
+    /// The lists SwiftLint goes by, for a file with the lists `own`.
+    func around(_ own: RuleLists) -> RuleListSequence {
+        RuleListSequence(parents + [own] + children.map(\.lists))
+    }
+
+    /// The same without the children: what the file can change.
+    func before(_ own: RuleLists) -> RuleListSequence {
+        RuleListSequence(parents + [own])
+    }
+
+    /// The name of the config read after the file that turns `ruleId` on, or off, against `enabled`.
+    func child(keeping ruleId: String, kind: RuleListKind, from enabled: Bool) -> String? {
+        for child in children.reversed() {
+            switch child.lists.verdict(on: ruleId, kind: kind) {
+            case .runs: return enabled ? nil : child.name
+            case .isOff: return enabled ? child.name : nil
+            case .leavesOpen: continue
+            }
+        }
+        return nil
+    }
+}
+
+extension YAMLConfigurationEngine.YAMLConfig {
+    /// The rule lists SwiftLint goes by: this file's, among those of the configs it pulls in.
+    nonisolated var ruleListSequence: RuleListSequence {
+        linkedRules.around(RuleLists(self))
+    }
+
+    /// This configuration, read again from text, with what `other` knows of the configs the file pulls in.
+    func knowingLinks(of other: Self) -> Self {
+        var knowing = self
+        knowing.linkedCustomRuleIds = other.linkedCustomRuleIds
+        knowing.linkedRules = other.linkedRules
+        return knowing
+    }
+
+    /// Throws if a config this file pulls in with `child_config` leaves one of `rules` on, or off, against
+    /// `enabled`. SwiftLint reads that config last, so no change to this file can help.
+    public func checkLinkedConfigs(allow rules: [Rule], enabled: Bool) throws {
+        var decided: [String: [String]] = [:]
+        for rule in rules {
+            if let child = linkedRules.child(keeping: rule.id, kind: RuleListKind(rule), from: enabled) {
+                decided[child, default: []].append(rule.id)
+            }
+        }
+        guard decided.isEmpty else {
+            throw YAMLConfigError.decidedByChildConfigs(decided, enabled: enabled)
+        }
+    }
+
+    /// Those of `rules` that a config this file pulls in with `child_config` turns on, or off, against `enabled`.
+    public func overruledByLinkedConfigs(_ rules: [Rule], enabled: Bool) -> [Rule] {
+        rules.filter { linkedRules.child(keeping: $0.id, kind: RuleListKind($0), from: enabled) != nil }
+    }
+}
