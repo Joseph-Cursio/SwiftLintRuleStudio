@@ -148,4 +148,17 @@ struct ConfigTreeDiscoveryReferencedConfigTests {
 
         #expect(tree.referencedConfigs.map(\.relativePath) == ["https://example.com/base.yml"])
     }
+
+    @Test("a reference starting with ${PWD} is read from the workspace, whichever config writes it")
+    func readsReferencesFromTheWorkingDirectory() throws {
+        let (repository, workspace) = try Self.repository([
+            "Packages/Foo/.swiftlint.yml": "parent_config: ${PWD}/../../.swiftlint.yml\n",
+            ".swiftlint.yml": "parent_config: ${PWD}/base.yml\n",
+            "Packages/Foo/base.yml": "disabled_rules: [todo]\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: repository) }
+        let tree = ConfigTreeDiscovery().discover(in: workspace)
+
+        #expect(tree.rootGraph.map(\.relativePath) == ["base.yml", "../../.swiftlint.yml", ".swiftlint.yml"])
+    }
 }

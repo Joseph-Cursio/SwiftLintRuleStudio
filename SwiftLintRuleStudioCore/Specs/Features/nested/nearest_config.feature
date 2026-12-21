@@ -269,6 +269,19 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                                            |
         | excluded: ../Shared/Vendor (../Shared/base.yml); Generated (root) |
 
+    Scenario: ${PWD} is the project's folder, whichever file names it
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        excluded: ["${PWD}/Generated", Vendor]
+        """
+      Then the Config Map says about root:
+        | notice                                                     |
+        | excluded (../Shared/base.yml): Generated, ../Shared/Vendor |
+
     # Should the folder say so, as it does for paths? SwiftLint ignores a nested reporter in the same way.
     @undecided
     Scenario: Nothing says that a nested file's reporter has no effect

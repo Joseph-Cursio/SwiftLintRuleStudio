@@ -144,4 +144,26 @@ extension ResolvedConfigurationEngineTests {
         #expect(reporter.value == "emoji")
         #expect(reporter.setBy.displayName == "../../.swiftlint.yml")
     }
+
+    @Test("${PWD} in excluded and included names the workspace, whichever config writes it")
+    @MainActor
+    func testWorkingDirectoryInPaths() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig(
+            "excluded:\n  - ${PWD}/Generated\n  - ${PWD}/Sources\n  - ${PWD}Other\nincluded: ${PWD}\n",
+            at: "",
+            in: repository
+        )
+        try writeConfig(
+            "parent_config: ../../.swiftlint.yml\nincluded:\n  - Sources\nexcluded:\n  - ${PWD}/Vendor\n",
+            at: "Packages/Foo",
+            in: repository
+        )
+
+        let resolved = resolve(at: "", in: workspace)
+        // The package's `Sources` is the folder the repository's config excludes, so it drops out.
+        #expect(resolved.excluded.map(\.value) == ["Generated", "../../${PWD}Other", "Vendor"])
+        #expect(resolved.included.map(\.value) == [".", "Sources"])
+    }
 }
