@@ -9,6 +9,15 @@ import Foundation
 import LintStudioCore
 import SwiftLintCLISeam
 
+/// What one lint of a workspace reported.
+public struct ParsedLintReport: Sendable {
+    /// The violations in the workspace's files.
+    public let violations: [Violation]
+    /// The message of the error SwiftLint adds, with no file, when the warnings reach
+    /// `warning_threshold`; nil when they don't.
+    public let warningThresholdError: String?
+}
+
 public extension WorkspaceAnalyzer {
     /// Marks the analyzer as actively running and resets progress
     func beginAnalysis() {
@@ -51,13 +60,13 @@ public extension WorkspaceAnalyzer {
         return nil
     }
 
-    /// Runs SwiftLint and parses the JSON output into violation models, showing in
+    /// Runs SwiftLint and parses its JSON output, showing in
     /// `currentProgress` how many files the lint has finished, when the backend reports it.
     func runLintAndParse(
         configPath: URL?,
         workspacePath: URL,
         detectedAt: Date
-    ) async throws -> [Violation] {
+    ) async throws -> ParsedLintReport {
         // The lint reports once per file, one report at a time, from whichever thread finished
         // it. The stream keeps the reports in order and, holding only the newest, never queues
         // more than the main actor can draw.
@@ -96,7 +105,7 @@ public extension WorkspaceAnalyzer {
         }
         // Drain the last report before the caller marks the analysis complete.
         await display.value
-        return try parseViolations(
+        return try parseReport(
             from: lintData, workspacePath: workspacePath, detectedAt: detectedAt
         )
     }
@@ -106,7 +115,8 @@ public extension WorkspaceAnalyzer {
         violations: [Violation],
         filesAnalyzed: Int,
         startedAt: Date,
-        configHash: String?
+        configHash: String?,
+        warningThresholdError: String? = nil
     ) -> AnalysisResult {
         let completedAt = now()
         return AnalysisResult(
@@ -115,7 +125,8 @@ public extension WorkspaceAnalyzer {
             duration: completedAt.timeIntervalSince(startedAt),
             startedAt: startedAt,
             completedAt: completedAt,
-            configHash: configHash
+            configHash: configHash,
+            warningThresholdError: warningThresholdError
         )
     }
 
@@ -152,9 +163,9 @@ public extension WorkspaceAnalyzer {
                 configPath: configPath ?? workspace.configPath,
                 workspacePath: workspace.path
             )
-            let violations = try parseViolations(
+            let violations = try parseReport(
                 from: lintData, workspacePath: workspace.path, detectedAt: detectedAt
-            )
+            ).violations
             let filteredViolations = filterViolations(
                 violations,
                 batch: batch,
@@ -223,27 +234,33 @@ public extension WorkspaceAnalyzer {
         return swiftFiles
     }
 
-    /// Parses SwiftLint JSON output into an array of `Violation` models.
+    /// Parses SwiftLint JSON output into `Violation` models, and the `warning_threshold` error
+    /// apart from them: it has no file to show, open or suppress.
     ///
     /// `detectedAt` is supplied rather than read, and is the same instant for every violation in
     /// one analysis. It used to be `Date.now` inside the loop, which gave each violation a
     /// different microsecond — and `ViolationInspectorViewModel` sorts by `detectedAt` with a
     /// file/line tie-break underneath, so that tie-break could never be reached. A list the user
     /// asked to see newest-first came back in whatever order the JSON happened to arrive.
-    func parseViolations(
+    func parseReport(
         from data: Data, workspacePath: URL, detectedAt: Date
-    ) throws -> [Violation] {
+    ) throws -> ParsedLintReport {
         guard let jsonArray = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
             if let string = String(data: data, encoding: .utf8),
                string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return []
+                return ParsedLintReport(violations: [], warningThresholdError: nil)
             }
             throw WorkspaceAnalyzerError.invalidOutput("Could not parse SwiftLint JSON output")
         }
 
         var violations: [Violation] = []
+        var warningThresholdError: String?
 
         for jsonDict in jsonArray {
+            if jsonDict["rule_id"] as? String == "warning_threshold", !(jsonDict["file"] is String) {
+                warningThresholdError = jsonDict["reason"] as? String
+                continue
+            }
             guard let filePath = jsonDict["file"] as? String,
                   let line = jsonDict["line"] as? Int,
                   let ruleID = jsonDict["rule_id"] as? String ?? jsonDict["type"] as? String,
@@ -277,7 +294,7 @@ public extension WorkspaceAnalyzer {
             violations.append(violation)
         }
 
-        return violations
+        return ParsedLintReport(violations: violations, warningThresholdError: warningThresholdError)
     }
 
     /// Computes a SHA-256 hash of the config file for change detection

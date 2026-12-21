@@ -112,11 +112,12 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                 let actualConfigPath = self.resolveConfigPath(configPath, workspace: workspace)
                 // One instant for the whole run. Every violation this pass finds was found by
                 // this pass, and stamping them individually made that untrue by microseconds.
-                let violations = try await self.runLintAndParse(
+                let report = try await self.runLintAndParse(
                     configPath: actualConfigPath,
                     workspacePath: workspace.path,
                     detectedAt: startedAt
                 )
+                let violations = report.violations
                 // A run superseded by a newer analyze() (which cancels this one)
                 // must not overwrite the newer run's stored results or UI state.
                 try Task.checkCancellation()
@@ -128,7 +129,8 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                     violations: violations,
                     filesAnalyzed: Set(violations.map(\.filePath)).count,
                     startedAt: startedAt,
-                    configHash: configHash
+                    configHash: configHash,
+                    warningThresholdError: report.warningThresholdError
                 )
                 self.analyzedWorkspaceIDs.insert(workspace.id)
                 self.finalizeAnalysisSuccess(result: result, violationsCount: violations.count)
