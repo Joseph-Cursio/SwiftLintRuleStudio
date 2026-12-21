@@ -94,7 +94,7 @@ nonisolated enum MirrorPaths {
         asOnDisk(components, under: "/" + base.dropFirst().joined(separator: "/"))
     }
 
-    private static func asOnDisk(_ components: [String], under folder: String) -> String {
+    static func asOnDisk(_ components: [String], under folder: String) -> String {
         components.reduce(folder) { folder, component in
             let parent = folder == "/" ? "" : folder
             let values = try? URL(fileURLWithPath: parent + "/" + component).resourceValues(forKeys: [.nameKey])

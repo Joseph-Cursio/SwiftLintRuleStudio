@@ -124,7 +124,7 @@ struct WorkspaceMirrorPlanTests {
 
         #expect(plan.sources.map(\.path) == ["ws/Sources/A.swift"])
         #expect(plan.externalFolders.isEmpty)
-        #expect(plan.configs.map(\.path) == ["ws/.swiftlint.yml", "ws/Sources/.swiftlint.yml"])
+        #expect(plan.configs.map(\.path).sorted() == ["ws/.swiftlint.yml", "ws/Sources/.swiftlint.yml"])
     }
 
     @Test("a link back into a folder that holds it is left out, even where the walk never reaches it")

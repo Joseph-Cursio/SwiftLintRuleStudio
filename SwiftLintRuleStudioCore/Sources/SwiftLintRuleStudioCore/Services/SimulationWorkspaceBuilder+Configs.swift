@@ -56,10 +56,11 @@ extension SimulationWorkspaceBuilder {
                 Self.keepMissingReferencesMissing(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
                 try Self.mirrorExclusions(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
             }
+            // A repeated one SwiftLint takes for a nested config, and reads no paths from.
             entries.append(.init(
                 relativePath: relative,
                 original: config,
-                isRootConfiguration: isRootConfiguration,
+                isRootConfiguration: isRootConfiguration || plan.repeatedConfigPaths.contains(file.path),
                 baseline: Self.baseline(of: config)
             ))
         }

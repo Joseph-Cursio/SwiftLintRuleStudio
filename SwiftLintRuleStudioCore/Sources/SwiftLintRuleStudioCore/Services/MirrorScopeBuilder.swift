@@ -166,16 +166,18 @@ nonisolated struct MirrorScopeBuilder {
         }
         // SwiftLint fills in an environment variable; this looks for a file named with it.
         if reference.contains("${") { readsAllConfigs = false }
-        let file = config.deletingLastPathComponent().appendingPathComponent(reference).standardizedFileURL
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
         let target = Target(
             written: reference,
             config: config.lastPathComponent,
             base: config.deletingLastPathComponent().pathComponents,
             parts: reference.split(separator: "/").map(String.init)
         )
+        // Where a link is SwiftLint reads it by the link's path, and what it holds relative to the link's
+        // folder. `standardizedFileURL` would follow it when `reference` holds a `..`.
+        let file = URL(fileURLWithPath: target.path)
+        guard FileManager.default.fileExists(atPath: file.path) else { return }
         referencedTargets.append((target, file))
-        configGraph.insert(file.resolvingSymlinksInPath().path)
+        configGraph.insert(file.path)
         try visit(file, base: file.deletingLastPathComponent(), order: order)
     }
 

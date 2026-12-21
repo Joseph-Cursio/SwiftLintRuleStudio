@@ -18,9 +18,10 @@ final class SimulationWorkspace {
     struct ConfigEntry {
         let relativePath: String
         let original: YAMLConfigurationEngine.YAMLConfig
-        /// The root config, or one it pulls in: the configuration Enable changes. A nested
-        /// config Enable leaves alone, and so does the simulation — its `disabled_rules` still
-        /// turn the rule off beneath it once it is enabled.
+        /// The root config, or one it pulls in: the configuration Enable changes; or the root config
+        /// again, at another path a link leads to it from. A nested config Enable leaves alone, and so
+        /// does the simulation — its `disabled_rules` still turn the rule off beneath it once it is
+        /// enabled.
         var isRootConfiguration = false
         /// The user's file its `baseline` names, which the mirror gets a copy of.
         var baseline: URL?

@@ -66,7 +66,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// The lint root's path in the mirror's container: the workspace folder's own name.
     private(set) var lintRoot = ""
     private(set) var sources: [File] = []
-    private(set) var configs: [File] = []
+    var configs: [File] = []
     var links: [Link] = []
     /// Folders outside the workspace mirrored in the container — beside the lint root or in its
     /// outside folder — so a path SwiftLint reports in one can be put back at the real one.
@@ -75,6 +75,9 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     var linkedFolderPaths: [String] = []
     /// Where the configs the root config pulls in are, relative to the container.
     private(set) var referencedConfigPaths: Set<String> = []
+    /// Where the root config is again, relative to the container: SwiftLint meets it at another path
+    /// through a link, and there takes it for a nested config.
+    var repeatedConfigPaths: Set<String> = []
     /// Whether SwiftLint, looking for some file's nested config, may climb out of the mirror's
     /// container — and so find a config above it that nothing in the workspace sees.
     private(set) var climbsPastContainer = false
@@ -177,6 +180,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         try checkConfigsAboveDontLeak(regions, scope: scope)
         var seen: Set<String> = []
         configs = configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
+        settleRootConfiguration()
     }
 
     /// Mirrors the configs SwiftLint finds above the folders the mirror copies from outside the
@@ -241,8 +245,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         var current = folder
         while let mirror = MirrorRegions.placeInContainer(of: current.path, in: scope) {
             let config = current.appendingPathComponent(ConfigTreeDiscovery.configFileName)
-            if fileManager.fileExists(atPath: config.path),
-               !scope.configGraph.contains(config.resolvingSymlinksInPath().path) {
+            if fileManager.fileExists(atPath: config.path), !scope.configGraph.contains(config.path) {
                 configs.append(File(source: config, path: mirror + "/" + ConfigTreeDiscovery.configFileName))
             }
             current = current.deletingLastPathComponent()
@@ -325,7 +328,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     ) {
         // SwiftLint reads a nested config through a link, whatever it excludes.
         if entry.name == ConfigTreeDiscovery.configFileName {
-            configs.append(File(source: target, path: entryMirrorPath))
+            configs.append(File(source: entry.url, path: entryMirrorPath))
             return
         }
         guard entry.mayBeLinted(asLinkTo: target) else { return }
