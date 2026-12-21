@@ -62,7 +62,7 @@ nonisolated struct MirrorScopeBuilder {
     let rootComponents: [String]
     var configGraph: Set<String> = []
     /// Absolute, as SwiftLint makes them: each config's folder joined with the entry. Once
-    /// ``merge()`` has run, what the merged configuration excludes.
+    /// ``merge(as:)`` has run, what the merged configuration excludes.
     private(set) var excludedPatterns: [String] = []
     /// The merged configuration excludes something.
     var excludesAnything: Bool { !excludedPatterns.isEmpty }
@@ -70,13 +70,12 @@ nonisolated struct MirrorScopeBuilder {
     private var referencedTargets: [(target: Target, file: URL)] = []
     private var layers: [Layer] = []
     /// The configs in the order SwiftLint merges them, as written.
-    var writtenConfigs: [SwiftLintFileWalk.Config] {
-        layers.sorted { $0.order < $1.order }.map(\.written)
-    }
+    var writtenConfigs: [SwiftLintFileWalk.Config] { orderedLayers.map(\.written) }
+    private var orderedLayers: [Layer] { layers.sorted { $0.order < $1.order } }
     /// Whether SwiftLint surely reads the same `included` and `excluded` from the same configs.
     private(set) var readsAllConfigs = true
     /// The links beside the workspace the mirror recreates though nothing is excluded, once
-    /// ``merge()`` has run: every entry through one goes by it, as nothing else can be in its place.
+    /// ``merge(as:)`` has run: every entry through one goes by it, as nothing else can be in its place.
     private(set) var recreatedLinks: Set<String> = []
     private var visited: Set<String> = []
 
@@ -91,17 +90,14 @@ nonisolated struct MirrorScopeBuilder {
         return MirrorPaths.unprivate(MirrorPaths.absolute(entry, base: entryBase.path) ?? entry)
     }
 
-    /// Merges the configs as SwiftLint does, from the furthest parent down to the last child:
-    /// each one's `included` entries drop those its parents exclude by the same path, and its
-    /// `excluded` entries those they include. So a parent's exclusion of a folder a child
-    /// includes keeps nothing out.
-    mutating func merge() {
-        for layer in layers.sorted(by: { $0.order < $1.order }) {
-            let childIncluded = Set(layer.included.map(\.path))
-            let childExcluded = Set(layer.excluded)
-            includedTargets = includedTargets.filter { !childExcluded.contains($0.path) } + layer.included
-            excludedPatterns = excludedPatterns.filter { !childIncluded.contains($0) } + layer.excluded
-        }
+    /// Merges the configs as SwiftLint does in `walk`, made with ``writtenConfigs``: a parent's
+    /// exclusion of a folder a child includes keeps nothing out, where SwiftLint spells the two the
+    /// same (see ``SwiftLintFileWalk/mergedEntries()``).
+    mutating func merge(as walk: SwiftLintFileWalk) {
+        let merged = walk.mergedEntries()
+        let ordered = orderedLayers
+        includedTargets = merged.included.map { ordered[$0.config].included[$0.index] }
+        excludedPatterns = merged.excluded.map { ordered[$0.config].excluded[$0.index] }
         guard !excludesAnything else { return }
         var found = 0
         repeat {
@@ -175,7 +171,11 @@ nonisolated struct MirrorScopeBuilder {
         // Where a link is SwiftLint reads it by the link's path, and what it holds relative to the link's
         // folder. `standardizedFileURL` would follow it when `reference` holds a `..`.
         let file = URL(fileURLWithPath: target.path)
-        guard FileManager.default.fileExists(atPath: file.path) else { return }
+        guard FileManager.default.fileExists(atPath: file.path) else {
+            // SwiftLint goes on as if it were empty, and only the first config's paths it spells its own way.
+            layers.append(Layer(order: order, written: .init(file: file, included: [], excluded: [])))
+            return
+        }
         referencedTargets.append((target, file))
         configGraph.insert(file.path)
         try visit(file, base: file.deletingLastPathComponent(), order: order)

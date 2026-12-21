@@ -121,39 +121,68 @@ nonisolated struct SwiftLintFileWalk: Sendable {
 
     // MARK: - Paths
 
-    /// What the merged configuration includes and excludes (`FileGraph.merged` and
-    /// `Configuration.merged(withChild:)`), or nil when an entry names an environment variable
-    /// other than `PWD`, which the app sets to the workspace.
+    /// An `included` or `excluded` entry the merged configuration keeps.
+    struct Entry: Sendable {
+        /// Which of ``SwiftLintFileWalk/configs`` it is from.
+        let config: Int
+        /// Which of that config's `included` or `excluded` entries it is.
+        let index: Int
+        /// Where SwiftLint takes it to lead, any environment variable but `PWD` left as written.
+        let url: URL
+        /// Whether it names such a variable. `PWD` the app sets to the workspace.
+        let hasVariable: Bool
+    }
+
+    /// The entries the merged configuration keeps: a config's `excluded` entries drop the same paths
+    /// from what the configs before it include, and its `included` entries from what they exclude.
+    /// The same path is one SwiftLint spells the same, so in `/tmp` and `/var` an entry of the first
+    /// config never is another's, and `Sources/` isn't `Sources`.
+    func mergedEntries() -> (included: [Entry], excluded: [Entry]) {
+        guard let real = realpath(workspace.path, nil) else { return ([], []) }
+        defer { free(real) }
+        return mergedEntries(workingDirectory: URL(filePath: String(cString: real), directoryHint: .isDirectory))
+    }
+
+    /// What the merged configuration includes and excludes, or nil when that can't be told.
     private func paths(workingDirectory: URL) -> (included: [URL], excluded: [URL])? {
-        var included: [URL] = []
-        var excluded: [URL] = []
+        let (included, excluded) = mergedEntries(workingDirectory: workingDirectory)
+        guard !(included + excluded).contains(where: \.hasVariable) else { return nil }
+        return (included.map(\.url), excluded.map(\.url))
+    }
+
+    /// `FileGraph.merged` and `Configuration.merged(withChild:)`.
+    private func mergedEntries(workingDirectory: URL) -> (included: [Entry], excluded: [Entry]) {
+        var included: [Entry] = []
+        var excluded: [Entry] = []
         for (index, config) in configs.enumerated() {
             let file = config.file.map {
                 SwiftLintPaths.url($0.path, relativeTo: workingDirectory, directoryHint: .notDirectory)
             } ?? SwiftLintPaths.url(ConfigTreeDiscovery.configFileName, relativeTo: workingDirectory)
             let folder = SwiftLintPaths.folder(ofConfigAt: file, workingDirectory: workingDirectory)
-            guard let ownIncluded = urls(config.included, relativeTo: folder),
-                  let ownExcluded = urls(config.excluded, relativeTo: folder) else { return nil }
-            guard index > 0 else {
-                // Only the first is spelled again as the working directory is, `/private` included.
-                included = ownIncluded.map { SwiftLintPaths.rebase($0, onto: workingDirectory) }
-                excluded = ownExcluded.map { SwiftLintPaths.rebase($0, onto: workingDirectory) }
-                continue
+            func entries(_ written: [String]) -> [Entry] {
+                written.enumerated().map { position, entry in
+                    let expanded = entry.replacingOccurrences(of: "${PWD}", with: workspace.path)
+                    let url = SwiftLintPaths.url(expanded, relativeTo: folder)
+                    return Entry(
+                        config: index,
+                        index: position,
+                        // Only the first is spelled again as the working directory is, `/private` included.
+                        url: index == 0 ? SwiftLintPaths.rebase(url, onto: workingDirectory) : url,
+                        hasVariable: expanded.contains("${")
+                    )
+                }
             }
-            included = included.filter { !ownExcluded.contains($0) } + ownIncluded
-            excluded = excluded.filter { !ownIncluded.contains($0) } + ownExcluded
+            let ownIncluded = entries(config.included)
+            let ownExcluded = entries(config.excluded)
+            included = Self.dropping(ownExcluded, from: included) + ownIncluded
+            excluded = Self.dropping(ownIncluded, from: excluded) + ownExcluded
         }
         return (included, excluded)
     }
 
-    private func urls(_ entries: [String], relativeTo folder: URL) -> [URL]? {
-        var urls: [URL] = []
-        for entry in entries {
-            let expanded = entry.replacingOccurrences(of: "${PWD}", with: workspace.path)
-            guard !expanded.contains("${") else { return nil }
-            urls.append(SwiftLintPaths.url(expanded, relativeTo: folder))
-        }
-        return urls
+    private static func dropping(_ dropped: [Entry], from entries: [Entry]) -> [Entry] {
+        let urls = Set(dropped.map(\.url))
+        return entries.filter { !urls.contains($0.url) }
     }
 
     // MARK: - Walking

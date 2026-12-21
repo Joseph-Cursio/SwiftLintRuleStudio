@@ -99,6 +99,21 @@ struct SwiftLintFileWalkTests {
         #expect(try doubt(outcome(excluded: ["${PWD}/kit"])) == nil)
     }
 
+    @Test("an entry naming an environment variable cancels another config's that names the same")
+    func variablesCancel() throws {
+        let base = PrivateLoop.makeBase(underPrivate: false)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        let parent = SwiftLintFileWalk.Config(
+            file: base.appending(path: "base.yml"), included: [], excluded: ["${GENERATED}", "${OTHER}"]
+        )
+        let root = SwiftLintFileWalk.Config(file: nil, included: ["Sources", "${GENERATED}"], excluded: [])
+
+        let merged = SwiftLintFileWalk(workspace: base, configs: [parent, root], isComplete: true).mergedEntries()
+        #expect(merged.excluded.map(\.index) == [1])
+        #expect(merged.included.map(\.index) == [0, 1])
+    }
+
     @Test("too much outside the workspace leaves it undecided")
     func tooMuchOutside() throws {
         #expect(try doubt(outcome(excluded: ["kit"], limit: 2)) == .size)
