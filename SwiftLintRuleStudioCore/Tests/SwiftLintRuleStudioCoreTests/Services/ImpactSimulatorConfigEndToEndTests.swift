@@ -190,6 +190,40 @@ struct ImpactSimulatorConfigEndToEndTests {
         #expect(result.affectedFiles == ["2024/B.swift"], "SwiftLint lints the whole workspace")
     }
 
+    @Test("an excluded list with a date or an empty item in it is ignored, as SwiftLint ignores it (#198)",
+          arguments: ["2020-01-01", "~", "", "True"])
+    func excludedListSwiftLintIgnores(item: String) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let workspace = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        try write("excluded:\n  - Vendor\n  - \(item)\n", to: workspace.appendingPathComponent(".swiftlint.yml"))
+        try write("let a = 1\n", to: workspace.appendingPathComponent("Sources/A.swift"))
+        try write("let v = 1\n", to: workspace.appendingPathComponent("Vendor/V.swift"))
+
+        let result = try await simulate("identifier_name", in: workspace)
+
+        #expect(result.affectedFiles.sorted() == ["Sources/A.swift", "Vendor/V.swift"])
+    }
+
+    @Test("a setting written True reaches SwiftLint as a switch, not as text")
+    func capitalizedSwitch() async throws {
+        guard isSwiftLintAvailable() else { return }
+        let workspace = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        try write(
+            "line_length:\n  warning: 30\n  ignores_comments: True\n",
+            to: workspace.appendingPathComponent(".swiftlint.yml")
+        )
+        try write(
+            "let name = 1234567890 + 1234567890\n// A comment that is longer than thirty\n",
+            to: workspace.appendingPathComponent("Sources/A.swift")
+        )
+
+        let result = try await simulate("line_length", in: workspace)
+
+        #expect(result.violationCount == 1, "SwiftLint drops all the rule's settings when one has the wrong type")
+    }
+
     @Test("a config holding a list of mappings is written readably, and the rule measured")
     func listOfMappingsConfig() async throws {
         guard isSwiftLintAvailable() else { return }

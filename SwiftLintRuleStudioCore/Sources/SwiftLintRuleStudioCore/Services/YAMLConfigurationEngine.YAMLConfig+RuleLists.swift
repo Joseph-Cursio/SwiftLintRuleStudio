@@ -173,7 +173,10 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             analyzerRules = remaining.isEmpty ? nil : remaining
         }
 
-        var blocks = ["opt_in_rules", "disabled_rules"].compactMap { comments[$0] }
+        // A list SwiftLint can't read isn't part of the conflict, so it stays, and its comment with it.
+        var blocks = [("opt_in_rules", optInRules), ("disabled_rules", disabledRules)].compactMap { key, list in
+            list == nil ? nil : comments[key]
+        }
         if !blocks.isEmpty {
             if let own = comments["only_rules"] {
                 blocks.insert(own, at: 0)

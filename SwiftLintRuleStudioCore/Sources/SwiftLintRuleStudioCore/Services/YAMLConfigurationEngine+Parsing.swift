@@ -26,7 +26,8 @@ extension YAMLConfigurationEngine {
                 return YAMLConfig()
             }
 
-            let dict = try nodeToDictionary(node)
+            let switches = capitalizedSwitchKeys(in: node)
+            let dict = try nodeToDictionary(node).filter { !switches.contains($0.key) }
             let parsed = try parseDictionaryToConfig(dict)
 
             var config = YAMLConfig()
@@ -43,10 +44,12 @@ extension YAMLConfigurationEngine {
             // (custom_rules, scalar rule shorthands like `line_length: 120`, …).
             // `enabled_rules` is modeled only when it is the list SwiftLint reads; beside
             // `opt_in_rules` SwiftLint ignores it, so it rides through untouched.
-            let readsEnabledRules = dict["opt_in_rules"] == nil && dict["enabled_rules"] != nil
+            let readsEnabledRules = dict["opt_in_rules"] == nil && config.optInRules != nil
+            config.unreadNodes = Self.unreadNodes(from: node, parsed: parsed)
             let modeledKeys = Self.modeledReservedKeys
                 .union(config.rules.keys)
                 .union(readsEnabledRules ? ["enabled_rules"] : [])
+                .union(config.unreadNodes.keys)
             config.passthroughNodes = Self.passthroughNodes(from: node, modeledKeys: modeledKeys)
             config.scalarShorthandRules = Self.scalarShorthandRuleKeys(in: dict)
 
@@ -105,49 +108,35 @@ extension YAMLConfigurationEngine {
         return array
     }
 
-    /// A scalar's value, typed the way the YAML says.
+    /// A scalar's value, typed as SwiftLint types it: text, a `Bool`, an `Int`, a `Double`, or a
+    /// ``YAMLNullOrDate``.
     ///
-    /// An explicit core tag decides: `!!str 5` is the string "5", `!!int "5"` the number 5. Yams
-    /// reports such a tag in full (`tag:yaml.org,2002:int`), and gives a quoted scalar the `str`
-    /// tag. A local tag (`!hint`) is no core type, so it decides nothing.
-    ///
-    /// Without a core tag, only a **plain** scalar is resolved implicitly, by YAML's core rules:
-    /// `true`/`false`, then an integer, then a float. Unquoted numerics must round-trip as numbers,
-    /// or re-serialization emits them quoted, which SwiftLint rejects as invalid configuration. A
-    /// quoted or block scalar is a string: the quotes are how a config says so.
-    ///
-    /// Before, the value overrode the YAML twice: a quoted `"true"` was read as a `Bool`, because
-    /// the bool check fell back to the value whatever the tag, and `!!str 5` as the number 5,
-    /// because the plain-scalar fallback ignored the explicit tag.
-    private static func parseScalarValue(_ scalar: Node.Scalar) -> Any {
+    /// Yams tells the type: an explicit tag decides (`!!str 5` is text, and so is anything with a tag
+    /// of its own, like `!hint 5`), quotes make text, and what else a plain scalar is depends on how
+    /// it reads. What SwiftLint can't make a value of is text too: `yes` is a switch to YAML, but
+    /// only `true` and `false`, in any case, are to SwiftLint. The type has to survive a save as
+    /// well: a number written back in quotes SwiftLint rejects as invalid configuration.
+    static func parseScalarValue(_ scalar: Node.Scalar) -> Any {
         let value = scalar.string
-        switch String(describing: scalar.tag) {
-        case Tag.Name.str.rawValue:
-            return value
+        switch Resolver.default.resolveTag(of: .scalar(scalar)) {
+        case .bool:
+            return ["true": true, "false": false][value.lowercased()] ?? value
 
-        case Tag.Name.bool.rawValue:
-            return value.lowercased() == "true"
-
-        case Tag.Name.int.rawValue:
+        case .int:
             return Int(value) ?? value
 
-        case Tag.Name.float.rawValue:
+        case .float:
             return Double(value) ?? value
 
+        case .null:
+            return NSNull.construct(from: scalar) == nil ? value : YAMLNullOrDate.null
+
+        case .timestamp:
+            return Date.construct(from: scalar) == nil ? value : YAMLNullOrDate.date(value)
+
         default:
-            break
+            return value
         }
-        guard scalar.style == .plain else { return value }
-        if value == "true" || value == "false" {
-            return value == "true"
-        }
-        if let intValue = Int(value) {
-            return intValue
-        }
-        if let doubleValue = Double(value) {
-            return doubleValue
-        }
-        return value
     }
 
     /// Parse a dictionary into a SwiftLintConfiguration struct
@@ -160,8 +149,8 @@ extension YAMLConfigurationEngine {
     }
 
     private static func parseReservedFields(from dict: [String: Any], into config: inout SwiftLintConfiguration) {
-        config.included = stringList(dict["included"])
-        config.excluded = stringList(dict["excluded"])
+        config.included = pathList(dict["included"])
+        config.excluded = pathList(dict["excluded"])
         config.reporter = dict["reporter"] as? String
         config.disabledRules = stringList(dict["disabled_rules"])
         // SwiftLint reads the deprecated `enabled_rules` when `opt_in_rules` is absent
@@ -184,17 +173,46 @@ extension YAMLConfigurationEngine {
     /// went from one rule to every default rule. `excluded: Pods` went the same way, and the
     /// next lint took in everything under Pods.
     ///
-    /// A key with no value — every entry commented out, or `~` — is a YAML null, which
-    /// arrives here as one of these spellings rather than as a null. SwiftLint reads it as no
-    /// list; reading it as the one-rule list `[""]` would put a file into only mode with
-    /// nothing allowed.
+    /// SwiftLint reads no list in a key with no value (every entry commented out, or `~`), nor in
+    /// one with anything but text in it: a number, `true`, a date or an empty item.
     private static func stringList(_ value: Any?) -> [String]? {
-        if let list = value as? [String] { return list }
-        if let single = value as? String, !Self.yamlNullSpellings.contains(single) { return [single] }
-        return nil
+        (value as? [String]) ?? (value as? String).map { [$0] }
     }
 
-    private static let yamlNullSpellings: Set<String> = ["", "~", "null", "Null", "NULL"]
+    /// A list of paths, read like any other. A lone `""` SwiftLint takes as the config's own folder,
+    /// but no save may write an empty path, so it counts as unread and stays as written.
+    private static func pathList(_ value: Any?) -> [String]? {
+        (value as? String)?.isEmpty == true ? nil : stringList(value)
+    }
+
+    /// The nodes of the lists, and the reporter, that the file has a value for but `parsed` has
+    /// none of. See ``YAMLConfig/unreadNodes``.
+    private static func unreadNodes(from node: Node, parsed: SwiftLintConfiguration) -> [String: Node] {
+        let nodes = passthroughNodes(from: node, modeledKeys: [])
+        var isRead = [
+            "included": parsed.included != nil,
+            "excluded": parsed.excluded != nil,
+            "reporter": parsed.reporter != nil,
+            "disabled_rules": parsed.disabledRules != nil,
+            "opt_in_rules": parsed.optInRules != nil,
+            "analyzer_rules": parsed.analyzerRules != nil,
+            "only_rules": parsed.onlyRules != nil,
+        ]
+        if nodes["opt_in_rules"] == nil {
+            isRead["enabled_rules"] = parsed.optInRules != nil
+        }
+        return nodes.filter { isRead[$0.key] == false }
+    }
+
+    /// The top-level keys that hold a bare `True` or `FALSE`. SwiftLint takes no bare switch for a
+    /// rule, so these ride through untouched. In lower case the app has always read one.
+    private static func capitalizedSwitchKeys(in node: Node) -> Set<String> {
+        let switches = passthroughNodes(from: node, modeledKeys: []).filter { _, value in
+            guard let scalar = value.scalar, parseScalarValue(scalar) is Bool else { return false }
+            return scalar.string != scalar.string.lowercased()
+        }
+        return Set(switches.keys)
+    }
 
     // Tolerant read of the legacy `rules:` block (older versions of this app
     // emitted it; SwiftLint rejects it). Parsing it here lets those files
