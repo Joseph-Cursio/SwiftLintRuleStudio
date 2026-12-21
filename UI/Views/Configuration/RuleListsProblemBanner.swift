@@ -57,8 +57,8 @@ struct RuleListsProblemBanner: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("RuleListsProblemBanner")
         .sheet(item: Bindable(viewModel).diff) { diff in
-            // Opens on the full diff: the summary lists only per-rule settings, and this
-            // repair rewrites the lists alone, so it would read "No changes".
+            // Opens on the full diff, which shows how the repair rewrites the lists. What that
+            // changes in what SwiftLint runs is in the summary.
             ConfigDiffPreviewView(
                 diff: diff,
                 ruleName: ".swiftlint.yml",

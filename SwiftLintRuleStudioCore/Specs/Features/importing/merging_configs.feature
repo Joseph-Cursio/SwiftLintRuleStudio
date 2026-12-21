@@ -726,10 +726,11 @@ Feature: Importing a .swiftlint.yml from a URL
       And the import preview warns:
         | warning                                                                                                                                                            |
         | Merge can't be used until your .swiftlint.yml is repaired: it lists rules under only_rules and also under opt_in_rules or disabled_rules, which SwiftLint rejects. |
+      # todo ran already, as SwiftLint ignores the file and runs its standard rules.
       And the import preview counts these changes for Replace:
-        | change               |
-        | 1 rule(s) turned on  |
-        | 1 rule(s) turned off |
+        | change                     |
+        | 1 rule(s) turned off       |
+        | 1 other setting(s) changed |
 
     Scenario Outline: An import that can't be applied has no count for <mode>
       Given the .swiftlint.yml:

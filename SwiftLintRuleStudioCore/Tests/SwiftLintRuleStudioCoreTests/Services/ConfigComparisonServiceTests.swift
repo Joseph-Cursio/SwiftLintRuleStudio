@@ -69,6 +69,38 @@ struct ConfigComparisonServiceTests {
         #expect(result.inBothDifferent.map(\.ruleId) == ["line_length"])
     }
 
+    @Test("A file SwiftLint ignores is compared as the default rules, and named (issue #175)", arguments: [true, false])
+    func testIgnoredFile(ignoredFirst: Bool) throws {
+        let ignored = "included: [Sources]\nline_length: 160\nonly_rules: [todo]\nopt_in_rules: [empty_count]\n"
+        let read = "included: [Sources]\nopt_in_rules: [empty_count]\n"
+        let result = try ignoredFirst ? compare(ignored, read) : compare(read, ignored)
+        let (label, other) = ignoredFirst ? ("Server", "Client") : ("Client", "Server")
+
+        #expect((ignoredFirst ? result.onlyInSecond : result.onlyInFirst) == ["empty_count"])
+        #expect((ignoredFirst ? result.onlyInFirst : result.onlyInSecond).isEmpty)
+        #expect(result.inBothDifferent.isEmpty, "the ignored file's line_length has no effect")
+        #expect(result.pathDifferences == ["\(other) lints only Sources; \(label) lints every path"])
+        #expect(result.otherDifferences == [
+            "SwiftLint ignores the file of \(label), since only_rules clashes with another list, "
+                + "and runs its default rules",
+        ])
+    }
+
+    /// Branch Diff calls two files without a difference identical, and hides their text.
+    @Test("Two different files SwiftLint ignores are said to be ignored, and two equal ones have no difference")
+    func testBothIgnored() throws {
+        let first = "only_rules: [force_cast]\nopt_in_rules: [empty_count]\n"
+        let second = "excluded: [Pods]\nonly_rules: [todo]\ndisabled_rules: [line_length]\n"
+
+        let different = try compare(first, second)
+        #expect(different.otherDifferences == [
+            "SwiftLint ignores both files, since only_rules clashes with another list in each, "
+                + "and runs its default rules",
+        ])
+        #expect(different.totalDifferences == 1)
+        #expect(try compare(first, first).totalDifferences == 0)
+    }
+
     @Test("A rule disabled in one config runs only with the other")
     func testDisabledRules() throws {
         let result = try compare("disabled_rules:\n  - todo\n", "excluded:\n  - Pods\n")

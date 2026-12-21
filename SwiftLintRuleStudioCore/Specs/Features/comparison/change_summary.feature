@@ -430,13 +430,12 @@ Feature: What the app says changes between two versions of a .swiftlint.yml, or 
         """
       Then the change summary shows no change in what SwiftLint checks
 
-  Rule: A file SwiftLint ignores is compared by the lists it has
+  Rule: A file SwiftLint ignores is compared as SwiftLint's default rules
 
-    # Should the summary say what really changes? SwiftLint ignores the file until it is repaired, and runs its standard
-    # rules, so the repair also turns off identifier_name, line_length and todo. And the Rule Browser shows empty_count as
-    # on before the repair too, since it reads the file as already repaired.
-    @undecided
-    Scenario: A repair is said to turn on the opt-in rules it keeps
+    SwiftLint ignores a file that has only_rules beside opt_in_rules or disabled_rules, with every setting in it, and
+    runs its standard rules (issue 83).
+
+    Scenario: A repair turns off the standard rules that only_rules doesn't list
       Given the .swiftlint.yml:
         """yaml
         only_rules:
@@ -446,8 +445,81 @@ Feature: What the app says changes between two versions of a .swiftlint.yml, or 
         """
       When the app repairs the file
       Then the change summary shows:
-        | section         | rule        | line |
-        | Rules turned on | empty_count |      |
+        | section          | rule            | line                                                                                                                                                         |
+        | Rules turned on  | empty_count     |                                                                                                                                                              |
+        | Rules turned off | identifier_name |                                                                                                                                                              |
+        | Rules turned off | line_length     |                                                                                                                                                              |
+        | Rules turned off | todo            |                                                                                                                                                              |
+        | Other changes    |                 | SwiftLint ignored the file before, since only_rules clashed with another list, and ran its default rules. Now it runs only the 2 rules that only_rules lists |
+
+    Scenario: A repair brings in the file's settings, paths and options
+      Given the .swiftlint.yml:
+        """yaml
+        included:
+          - Sources
+        reporter: json
+        force_cast: warning
+        only_rules:
+          - force_cast
+          - identifier_name
+          - line_length
+          - todo
+        disabled_rules:
+          - todo
+        """
+      When the app repairs the file
+      Then the change summary shows:
+        | section          | rule       | line                                                                                                                                                         |
+        | Rules turned off | todo       |                                                                                                                                                              |
+        | Settings changed | force_cast | severity: default → warning                                                                                                                                  |
+        | Paths            |            | Only these paths are linted now: Sources                                                                                                                     |
+        | Other changes    |            | SwiftLint ignored the file before, since only_rules clashed with another list, and ran its default rules. Now it runs only the 3 rules that only_rules lists |
+        | Other changes    |            | reporter: default → json                                                                                                                                     |
+
+    Scenario: A file SwiftLint starts to ignore runs the standard rules
+      Given the .swiftlint.yml:
+        """yaml
+        excluded:
+          - Pods
+        only_rules:
+          - force_cast
+          - empty_count
+        """
+      When the .swiftlint.yml becomes:
+        """yaml
+        excluded:
+          - Pods
+        only_rules:
+          - force_cast
+          - empty_count
+        disabled_rules:
+          - todo
+        """
+      Then the change summary shows:
+        | section          | rule            | line                                                                                                   |
+        | Rules turned on  | identifier_name |                                                                                                        |
+        | Rules turned on  | line_length     |                                                                                                        |
+        | Rules turned on  | todo            |                                                                                                        |
+        | Rules turned off | empty_count     |                                                                                                        |
+        | Paths            |                 | No longer excluded: Pods                                                                               |
+        | Other changes    |                 | SwiftLint ignores the file now, since only_rules clashes with another list, and runs its default rules |
+
+    Scenario: Nothing changes while SwiftLint ignores the file
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      When the .swiftlint.yml becomes:
+        """yaml
+        only_rules:
+          - todo
+        disabled_rules:
+          - line_length
+        """
+      Then the change summary shows no change in what SwiftLint checks
 
   Rule: Compare Configs finds the same differences, and says which project has what
 
@@ -496,6 +568,32 @@ Feature: What the app says changes between two versions of a .swiftlint.yml, or 
         | Runs only with Left | identifier_name |                                                    |
         | Runs only with Left | line_length     |                                                    |
         | Other Settings      |                 | only_rules added: only the 1 rule it lists run now |
+
+    Scenario: A file SwiftLint ignores is compared as the default rules
+      Given the .swiftlint.yml of Server:
+        """yaml
+        included:
+          - Sources
+        line_length: 160
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      And the .swiftlint.yml of Client:
+        """yaml
+        included:
+          - Sources
+        line_length: 120
+        opt_in_rules:
+          - empty_count
+        """
+      Then Compare Configs shows:
+        | section              | rule        | line                                                                                                         |
+        | Runs only with Right | empty_count |                                                                                                              |
+        | Set Differently      | line_length | warning: only Client sets it (120)                                                                           |
+        | Paths                |             | Client lints only Sources; Server lints every path                                                           |
+        | Other Settings       |             | SwiftLint ignores the file of Server, since only_rules clashes with another list, and runs its default rules |
 
     Scenario: Paths and other options
       Given the .swiftlint.yml of Server:

@@ -117,10 +117,18 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
     ) throws -> ConfigComparisonResult {
         let cfg1 = try YAMLConfigurationEngine.loadConfig(at: config1)
         let cfg2 = try YAMLConfigurationEngine.loadConfig(at: config2)
-        let summary = ConfigChangeSummary(from: cfg1, to: cfg2, knownRules: knownRules)
+        let summary = ConfigChangeSummary(
+            from: cfg1,
+            to: cfg2,
+            knownRules: knownRules,
+            labels: (before: label1, after: label2)
+        )
 
-        let settings1 = cfg1.ruleSettings
-        let settings2 = cfg2.ruleSettings
+        // SwiftLint takes nothing from a file it ignores.
+        let read1 = cfg1.asSwiftLintReadsIt
+        let read2 = cfg2.asSwiftLintReadsIt
+        let settings1 = read1.ruleSettings
+        let settings2 = read2.ruleSettings
         let inBothDifferent = summary.settingsChanged.map { change in
             buildRuleDiff(
                 ruleId: change.ruleId,
@@ -148,8 +156,8 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
                 before: content1,
                 after: content2
             ),
-            pathDifferences: Self.listDifferences(cfg1.excluded, cfg2.excluded, noun: "Excluded", label1, label2)
-                + Self.includedDifferences(cfg1.included, cfg2.included, label1, label2),
+            pathDifferences: Self.listDifferences(read1.excluded, read2.excluded, noun: "Excluded", label1, label2)
+                + Self.includedDifferences(read1.included, read2.included, label1, label2),
             otherDifferences: summary.otherChanges
         )
     }

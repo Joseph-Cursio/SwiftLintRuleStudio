@@ -11,7 +11,7 @@ extension YAMLConfigurationEngine.YAMLConfig {
 
     // MARK: - Custom rules
 
-    private static let customRulesKey = "custom_rules"
+    static let customRulesKey = "custom_rules"
 
     /// The names of the file's own rules, in its order, with those a YAML merge key (`<<: *shared`) brings in.
     var customRuleIds: [String] {

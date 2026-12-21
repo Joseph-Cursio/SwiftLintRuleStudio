@@ -137,6 +137,28 @@ struct RuleListsSwiftLintAgreementTests {
         }
     }
 
+    /// SwiftLint runs its default rules for a file it rejects, so those are what a repair changes (issue #175).
+    @Test(
+        "The change summary of a repair is the difference between SwiftLint's default rules and the repaired file's",
+        arguments: RuleListsAgreementCases.all.filter(\.rejected)
+    )
+    func repairSummaryMatchesSwiftLint(_ testCase: Case) throws {
+        let config = try YAMLConfigurationEngine.parse(testCase.yaml)
+        let repairedYAML = try YAMLConfigurationEngine.serialize(config.normalizedRuleLists())
+        let before = try #require(try Probe.load("reporter: xcode\n").accepted).enabledRuleIds
+        let after = try #require(try Probe.load(repairedYAML).accepted, "\(repairedYAML)").enabledRuleIds
+
+        let changes = ConfigChangeSummary(
+            from: config,
+            to: try YAMLConfigurationEngine.parse(repairedYAML),
+            knownRules: Self.registry
+        )
+
+        // SwiftLint counts `custom_rules` as running even when no custom rule is defined, so the summary leaves it out.
+        #expect(changes.turnedOn == after.subtracting(before).sorted())
+        #expect(changes.turnedOff == before.subtracting(after).subtracting(["custom_rules"]).sorted())
+    }
+
     // MARK: - Helpers
 
     private func enabledIds(under config: Config) -> Set<String> {
