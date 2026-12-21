@@ -17,7 +17,8 @@ import Foundation
 /// - the outermost of the folders further out that links point into, in the container's
 ///   outside folder;
 /// - the folders of outside files that file links point at or `included` entries name, holding
-///   just those files, placed the same way.
+///   just those files, placed the same way. One may hold the workspace, or be the folder the
+///   container stands for: its files then go around the lint root.
 nonisolated struct MirrorRegions {
     struct Region {
         let real: String
@@ -47,7 +48,14 @@ nonisolated struct MirrorRegions {
     let externals: [Region]
     let fileRegions: [FileRegion]
 
-    init(scope: MirrorScope, linkedFolders: Set<String>, linkedFiles: Set<String>) {
+    /// With `linkedFilesApart`, files that links point at in folders holding the workspace go in the
+    /// outside folder too, each folder's beside the config nearest it.
+    init(
+        scope: MirrorScope,
+        linkedFolders: Set<String>,
+        linkedFiles: Set<String>,
+        linkedFilesApart: Bool = false
+    ) {
         workspace = Region(real: scope.workspaceRoot, mirror: scope.lintRoot)
 
         // Outermost only: two links into one folder then reach one copy of it, as SwiftLint
@@ -75,12 +83,15 @@ nonisolated struct MirrorRegions {
         })
         var nextOutside = further.count
         let namedRegions = named.keys.sorted().map { folder in
-            let place = folder == scope.anchor ? "" : Self.placeInContainer(of: folder, in: scope) ?? ""
+            let place = Self.placeOfFiles(in: folder, in: scope) ?? ""
             return FileRegion(region: Region(real: folder, mirror: place), files: named[folder] ?? [], isBeside: true)
         }
         fileRegions = namedRegions + byFolder.keys.sorted().map { folder in
             let files = byFolder[folder] ?? []
-            if let path = Self.besidePath(of: folder, in: scope) {
+            let place = linkedFilesApart
+                ? Self.besidePath(of: folder, in: scope)
+                : Self.placeOfFiles(in: folder, in: scope)
+            if let path = place {
                 return FileRegion(region: Region(real: folder, mirror: path), files: files, isBeside: true)
             }
             defer { nextOutside += 1 }
@@ -117,6 +128,12 @@ nonisolated struct MirrorRegions {
     static func besidePath(of folder: String, in scope: MirrorScope) -> String? {
         guard !isInside(scope.workspaceRoot, folder) else { return nil }
         return placeInContainer(of: folder, in: scope)
+    }
+
+    /// `folder`'s place in the container for some of its files alone: the container itself for the
+    /// folder it stands for, or one in that, holding the workspace or not — or nil.
+    static func placeOfFiles(in folder: String, in scope: MirrorScope) -> String? {
+        folder == scope.anchor ? "" : placeInContainer(of: folder, in: scope)
     }
 
     /// The files in each folder, sorted.

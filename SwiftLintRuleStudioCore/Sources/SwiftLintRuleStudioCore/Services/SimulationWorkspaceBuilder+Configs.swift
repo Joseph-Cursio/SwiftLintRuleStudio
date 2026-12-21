@@ -15,6 +15,9 @@ extension SimulationWorkspaceBuilder {
         let customRuleIds: Set<String>
     }
 
+    /// The name a mirrored config gives a file that isn't there.
+    nonisolated static let missingConfigName = ".swiftlint-rule-studio-missing.yml"
+
     /// Loads the root and every nested `.swiftlint.yml`, paired with its path in the
     /// mirror — including configs reached through a symlinked folder, which SwiftLint
     /// applies there. Guarantees a root config exists (seeded from
@@ -50,6 +53,7 @@ extension SimulationWorkspaceBuilder {
             }
             let isRootConfiguration = isRoot || plan.referencedConfigPaths.contains(file.path)
             if isRootConfiguration {
+                Self.keepMissingReferencesMissing(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
                 try Self.mirrorExclusions(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
             }
             entries.append(.init(
@@ -66,6 +70,7 @@ extension SimulationWorkspaceBuilder {
                 Self.prepare(&seed, readFrom: source)
                 customRuleIds.formUnion(RawConfigKeys.read(source)?.customRuleIds ?? [])
             }
+            Self.keepMissingReferencesMissing(in: &seed, pulledIn: nil, plan: plan)
             try Self.mirrorExclusions(in: &seed, pulledIn: nil, plan: plan)
             entries.insert(
                 .init(
@@ -110,6 +115,27 @@ extension SimulationWorkspaceBuilder {
             // SwiftLint reads it relative to the config's own folder.
             let original = source.deletingLastPathComponent().appendingPathComponent(baseline).standardizedFileURL
             config.passthroughNodes["baseline"] = Node(original.path)
+        }
+    }
+
+    /// Names another file in the same folder, one no mirror holds, where a root configuration's
+    /// `parent_config` or `child_config` names a file that isn't there. In the mirror there could be
+    /// one: the config at the container may be a copy of one from further up. SwiftLint ignores a
+    /// missing file, but not that one is named: under `/private` it then matches `excluded` against
+    /// other paths. `pulledIn` is as for ``mirrorExclusions(in:pulledIn:plan:)``.
+    private static func keepMissingReferencesMissing(
+        in config: inout YAMLConfigurationEngine.YAMLConfig,
+        pulledIn: WorkspaceMirrorPlan.File?,
+        plan: WorkspaceMirrorPlan
+    ) {
+        let folder = pulledIn?.source.deletingLastPathComponent() ?? URL(fileURLWithPath: plan.workspaceRoot)
+        for key in ["parent_config", "child_config"] {
+            // What an environment variable names can't be told, so one with that stays.
+            guard let reference = config.passthroughNodes[key]?.string, !reference.contains("${") else { continue }
+            let file = folder.appendingPathComponent(reference).standardizedFileURL
+            guard !FileManager.default.fileExists(atPath: file.path) else { continue }
+            let folders = reference.split(separator: "/").dropLast().map(String.init)
+            config.passthroughNodes[key] = Node((folders + [Self.missingConfigName]).joined(separator: "/"))
         }
     }
 

@@ -52,8 +52,15 @@ nonisolated struct MirrorLinkDiscovery {
     private let outsideEntryLimit: Int
 
     private(set) var linkedFolders: Set<String> = []
-    /// Files outside the workspace that file links point at.
+    /// Files outside the workspace that file links SwiftLint may lint point at.
     private(set) var linkedFiles: Set<String> = []
+    /// The ``linkedFiles`` right in a folder holding the workspace, up to the folder at `anchor`.
+    func linkedFilesAboveWorkspace(upTo anchor: String) -> Set<String> {
+        linkedFiles.filter { file in
+            let folder = URL(fileURLWithPath: file).deletingLastPathComponent().path
+            return MirrorRegions.isInside(workspaceRoot, folder) && MirrorRegions.isInside(folder, anchor)
+        }
+    }
     /// Links, by path, that point at a folder holding one being walked: following one leads
     /// back round for ever, and SwiftLint walking one with `excluded` set recurses until it
     /// crashes. A link may do so only on a route SwiftLint never walks, or one an exclusion
@@ -184,7 +191,7 @@ nonisolated struct MirrorLinkDiscovery {
                 try follow(entry, to: target, at: entryPath)
 
             case .fileLink(let target):
-                if !MirrorRegions.isInside(target.path, workspaceRoot) {
+                if entry.mayBeLinted(asLinkTo: target), !MirrorRegions.isInside(target.path, workspaceRoot) {
                     linkedFiles.insert(target.path)
                 }
 

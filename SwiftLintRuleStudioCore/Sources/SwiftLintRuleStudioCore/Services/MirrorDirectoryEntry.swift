@@ -20,6 +20,12 @@ nonisolated struct MirrorDirectoryEntry {
     let name: String
     let kind: Kind
 
+    /// Whether this, a link to the file `target`, may be one SwiftLint lints: a Swift file by its
+    /// name or its target's, and no config.
+    func mayBeLinted(asLinkTo target: URL) -> Bool {
+        name != ConfigTreeDiscovery.configFileName && (name.hasSuffix(".swift") || target.pathExtension == "swift")
+    }
+
     /// The entries of `folder` worth mirroring, skipping dangling links, which SwiftLint skips
     /// too. An unreadable folder has none: SwiftLint can't read it either.
     ///
