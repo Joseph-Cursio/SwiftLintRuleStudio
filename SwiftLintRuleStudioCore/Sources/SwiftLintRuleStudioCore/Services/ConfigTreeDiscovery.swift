@@ -220,7 +220,7 @@ public struct ConfigTreeDiscovery {
     /// whose references can't be read; at a local reference in a remote config,
     /// which SwiftLint refuses; and where the chain comes back on itself. A nested
     /// config's own references are not followed: SwiftLint ignores them. A local
-    /// reference can start with `${PWD}`, as any path in a config can.
+    /// reference can hold environment variables or start with `~/` (``LinkedConfigPath``).
     private static func rootGraph(among pendings: [PendingConfig], workspaceRoot: URL) -> RootGraph {
         guard let root = pendings.first(where: \.isRoot) else { return RootGraph() }
         let byPath = Dictionary(pendings.map { ($0.configPath.standardizedFileURL.path, $0) }) { first, _ in first }
@@ -245,14 +245,7 @@ public struct ConfigTreeDiscovery {
                     current = GraphNode(config: remote.config, folder: current.folder, isRemote: true)
                     continue
                 }
-                let (path, folder) = WorkingDirectoryVariable.expand(
-                    written,
-                    in: current.folder,
-                    workspaceRoot: workspaceRoot
-                )
-                let file = (path.hasPrefix("/")
-                    ? URL(fileURLWithPath: path)
-                    : folder.appendingPathComponent(path)).standardizedFileURL
+                let file = LinkedConfigPath.file(written, in: current.folder, workspaceRoot: workspaceRoot)
                 guard !current.isRemote, visited.insert(file.path).inserted else { break }
                 if let discovered = byPath[file.path] {
                     graph.positions[file.path] = position
