@@ -70,6 +70,21 @@ public struct ConfigComparisonResult: Sendable {
     }
 }
 
+/// One of the two configurations to compare.
+public struct ComparedConfig: Sendable {
+    public let file: URL
+    /// What the differences call it.
+    public let label: String
+    /// Where the configs it pulls in are found from: the file's own path, unless it is a copy of another.
+    public let path: URL
+
+    public init(file: URL, label: String, path: URL? = nil) {
+        self.file = file
+        self.label = label
+        self.path = path ?? file
+    }
+}
+
 /// Protocol for config comparison service
 public protocol ConfigComparisonServiceProtocol: Sendable {
     func compare(
@@ -85,6 +100,13 @@ public protocol ConfigComparisonServiceProtocol: Sendable {
         label1: String,
         config2: URL,
         label2: String,
+        knownRules: [Rule]
+    ) throws -> ConfigComparisonResult
+
+    /// The same, for a file that may be a copy of the one the project uses.
+    func compare(
+        _ first: ComparedConfig,
+        with second: ComparedConfig,
         knownRules: [Rule]
     ) throws -> ConfigComparisonResult
 }
@@ -115,8 +137,28 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         label2: String,
         knownRules: [Rule]
     ) throws -> ConfigComparisonResult {
-        let cfg1 = try YAMLConfigurationEngine.loadConfig(at: config1)
-        let cfg2 = try YAMLConfigurationEngine.loadConfig(at: config2)
+        try compare(
+            ComparedConfig(file: config1, label: label1),
+            with: ComparedConfig(file: config2, label: label2),
+            knownRules: knownRules
+        )
+    }
+
+    /// Each config is read with those it pulls in, which can turn its rules on and off.
+    public func compare(
+        _ first: ComparedConfig,
+        with second: ComparedConfig,
+        knownRules: [Rule]
+    ) throws -> ConfigComparisonResult {
+        let (label1, label2) = (first.label, second.label)
+        let cfg1 = try ConfigTreeDiscovery.knowingLinkedRules(
+            YAMLConfigurationEngine.loadConfig(at: first.file),
+            at: first.path
+        )
+        let cfg2 = try ConfigTreeDiscovery.knowingLinkedRules(
+            YAMLConfigurationEngine.loadConfig(at: second.file),
+            at: second.path
+        )
         let summary = ConfigChangeSummary(
             from: cfg1,
             to: cfg2,
@@ -141,8 +183,8 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         let differing = Set(summary.turnedOn + summary.turnedOff + summary.settingsChanged.map(\.ruleId))
         let named = cfg1.namedRuleIds.union(cfg2.namedRuleIds)
 
-        let content1 = (try? String(contentsOf: config1, encoding: .utf8)) ?? ""
-        let content2 = (try? String(contentsOf: config2, encoding: .utf8)) ?? ""
+        let content1 = (try? String(contentsOf: first.file, encoding: .utf8)) ?? ""
+        let content2 = (try? String(contentsOf: second.file, encoding: .utf8)) ?? ""
 
         return ConfigComparisonResult(
             onlyInFirst: summary.turnedOff,
@@ -253,5 +295,20 @@ public extension ConfigComparisonServiceProtocol {
         knownRules _: [Rule]
     ) throws -> ConfigComparisonResult {
         try compare(config1: config1, label1: label1, config2: config2, label2: label2)
+    }
+
+    /// Without the paths, the configs each one pulls in are looked for beside its file.
+    func compare(
+        _ first: ComparedConfig,
+        with second: ComparedConfig,
+        knownRules: [Rule]
+    ) throws -> ConfigComparisonResult {
+        try compare(
+            config1: first.file,
+            label1: first.label,
+            config2: second.file,
+            label2: second.label,
+            knownRules: knownRules
+        )
     }
 }

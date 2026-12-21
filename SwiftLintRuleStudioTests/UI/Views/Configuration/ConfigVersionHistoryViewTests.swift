@@ -19,7 +19,7 @@ private struct StubConfigVersionHistoryService: ConfigVersionHistoryServiceProto
     func restoreBackup(_: ConfigBackup, to _: URL) throws {
         // The stub ignores this call.
     }
-    func diffBetween(_: ConfigBackup, _: ConfigBackup) throws -> YAMLConfigurationEngine.ConfigDiff {
+    func diffBetween(_: ConfigBackup, _: ConfigBackup, of _: URL) throws -> YAMLConfigurationEngine.ConfigDiff {
         YAMLConfigurationEngine.ConfigDiff(
             addedRules: [], removedRules: [], modifiedRules: [],
             before: "", after: ""

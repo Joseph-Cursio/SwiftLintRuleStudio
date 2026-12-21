@@ -55,7 +55,11 @@ final class SpyVersionHistoryService: ConfigVersionHistoryServiceProtocol {
         }
     }
 
-    func diffBetween(_ first: ConfigBackup, _ second: ConfigBackup) throws -> YAMLConfigurationEngine.ConfigDiff {
+    func diffBetween(
+        _ first: ConfigBackup,
+        _ second: ConfigBackup,
+        of _: URL
+    ) throws -> YAMLConfigurationEngine.ConfigDiff {
         diffCalls.append((first.id, second.id))
         if shouldThrowOnDiff {
             throw NSError(domain: "SpyError", code: 2, userInfo: [NSLocalizedDescriptionKey: "Diff failed"])

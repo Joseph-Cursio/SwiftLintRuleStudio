@@ -220,7 +220,7 @@ struct ConfigVersionHistoryServiceTests {
         let backups = service.listBackups(for: configPath)
         try #require(backups.count == 2, "Expected 2 backups for diff comparison")
 
-        let diff = try service.diffBetween(backups[1], backups[0])
+        let diff = try service.diffBetween(backups[1], backups[0], of: configPath)
         #expect(diff.hasChanges)
         #expect(diff.addedRules.contains("line_length"))
     }
@@ -242,6 +242,6 @@ struct ConfigVersionHistoryServiceTests {
         let backups = service.listBackups(for: configPath)
         try #require(backups.count == 2)
 
-        #expect(try service.diffBetween(backups[1], backups[0]).addedRules == ["line_length"])
+        #expect(try service.diffBetween(backups[1], backups[0], of: configPath).addedRules == ["line_length"])
     }
 }

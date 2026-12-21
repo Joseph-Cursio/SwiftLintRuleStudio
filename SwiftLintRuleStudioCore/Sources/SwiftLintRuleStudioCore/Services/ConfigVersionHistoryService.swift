@@ -41,10 +41,11 @@ public protocol ConfigVersionHistoryServiceProtocol {
     func loadBackup(_ backup: ConfigBackup) throws -> String
     /// Restore a backup to the specified configuration path
     func restoreBackup(_ backup: ConfigBackup, to configPath: URL) throws
-    /// Compute the diff between two configuration backups
+    /// Compute the diff between two versions of the configuration at `configPath`
     func diffBetween(
         _ first: ConfigBackup,
-        _ second: ConfigBackup
+        _ second: ConfigBackup,
+        of configPath: URL
     ) throws -> YAMLConfigurationEngine.ConfigDiff
     /// Remove old backups, keeping only the specified count
     func pruneOldBackups(for configPath: URL, keepCount: Int) throws
@@ -120,9 +121,12 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
         try files.write(backupContent, configPath)
     }
 
+    /// Each version is read with the configs it pulls in, found from `configPath` and as they are now: the
+    /// history keeps no versions of those.
     public func diffBetween(
         _ first: ConfigBackup,
-        _ second: ConfigBackup
+        _ second: ConfigBackup,
+        of configPath: URL
     ) throws -> YAMLConfigurationEngine.ConfigDiff {
         let firstContent = try String(contentsOf: first.path, encoding: .utf8)
         let secondContent = try String(contentsOf: second.path, encoding: .utf8)
@@ -130,8 +134,14 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
         // Both backups are already strings. This used to create a temporary directory, write
         // each string into the same file in turn, and construct an engine per write to read it
         // back — two filesystem round trips to reach a pure parse.
-        let firstConfig = try YAMLConfigurationEngine.parse(firstContent)
-        let secondConfig = try YAMLConfigurationEngine.parse(secondContent)
+        let firstConfig = try ConfigTreeDiscovery.knowingLinkedRules(
+            YAMLConfigurationEngine.parse(firstContent),
+            at: configPath
+        )
+        let secondConfig = try ConfigTreeDiscovery.knowingLinkedRules(
+            YAMLConfigurationEngine.parse(secondContent),
+            at: configPath
+        )
 
         let firstRules = Set(firstConfig.rules.keys)
         let secondRules = Set(secondConfig.rules.keys)
@@ -142,7 +152,7 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
             firstConfig.rules[ruleId] != secondConfig.rules[ruleId]
         }
 
-        return YAMLConfigurationEngine.ConfigDiff(
+        var diff = YAMLConfigurationEngine.ConfigDiff(
             addedRules: added,
             removedRules: removed,
             modifiedRules: Array(modified).sorted(),
@@ -150,6 +160,8 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
             after: secondContent,
             changes: ConfigChangeSummary(from: firstConfig, to: secondConfig)
         )
+        diff.links = (firstConfig, secondConfig)
+        return diff
     }
 
     public func pruneOldBackups(for configPath: URL, keepCount: Int) throws {
