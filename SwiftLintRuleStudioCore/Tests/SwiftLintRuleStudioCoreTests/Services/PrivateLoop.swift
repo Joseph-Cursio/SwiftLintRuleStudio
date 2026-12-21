@@ -6,6 +6,7 @@
 //  0.65.1 makes of it.
 //
 
+import Foundation
 import Testing
 
 /// The layouts ``SimulationWorkspacePrivateLoopTests`` checks.
@@ -39,6 +40,13 @@ nonisolated enum PrivateLoop {
         /// Planned as for a workspace outside /private when false.
         var underPrivate = true
         let outcome: Outcome
+    }
+
+    /// A base folder that doesn't exist yet: in the temp folder, which is under /private, or in the
+    /// user's caches, which aren't.
+    static func makeBase(underPrivate: Bool) -> URL {
+        (underPrivate ? URL.temporaryDirectory : URL.cachesDirectory)
+            .appending(path: "SwiftLintRuleStudio-PrivateLoop-\(UUID().uuidString)", directoryHint: .isDirectory)
     }
 
     static func link(_ path: String, to destination: String) -> Link {

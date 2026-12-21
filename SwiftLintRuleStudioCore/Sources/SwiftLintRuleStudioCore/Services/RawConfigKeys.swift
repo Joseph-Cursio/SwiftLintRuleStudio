@@ -23,18 +23,31 @@ nonisolated struct RawConfigKeys: Sendable {
     /// The names `custom_rules` defines: SwiftLint reports each one's violations under its own
     /// name, not `custom_rules`.
     let customRuleIds: [String]
+    /// Whether SwiftLint surely reads the keys that decide the files the same. Not when one holds
+    /// anything but text: Yams reads `0x10` as a number, and SwiftLint as a name.
+    let isExact: Bool
 
-    /// The keys of the config at `url`, or nil when it can't be read as a YAML mapping.
+    /// The keys of the config at `url`, or nil when it can't be read or isn't YAML. SwiftLint takes
+    /// one that holds no mapping, only comments say, as an empty one.
     static func read(_ url: URL) -> Self? {
         guard let text = try? String(contentsOf: url, encoding: .utf8),
-              let dictionary = (try? Yams.load(yaml: text)) as? [String: Any] else { return nil }
+              case .success(let loaded) = Result(catching: { try Yams.load(yaml: text) }) else { return nil }
+        let dictionary = loaded as? [String: Any] ?? [:]
         return Self(
             excluded: strings(dictionary["excluded"]),
             included: strings(dictionary["included"]),
             parentConfig: dictionary["parent_config"] as? String,
             childConfig: dictionary["child_config"] as? String,
-            customRuleIds: ((dictionary["custom_rules"] as? [String: Any])?.keys).map { Array($0).sorted() } ?? []
+            customRuleIds: ((dictionary["custom_rules"] as? [String: Any])?.keys).map { Array($0).sorted() } ?? [],
+            isExact: ["excluded", "included"].allSatisfy { isText(dictionary[$0], orList: true) }
+                && ["parent_config", "child_config"].allSatisfy { isText(dictionary[$0], orList: false) }
         )
+    }
+
+    /// Whether `value` is missing, text, or, when `orList`, a list of nothing else.
+    private static func isText(_ value: Any?, orList: Bool) -> Bool {
+        guard let value, !(value is NSNull), !(value is String) else { return true }
+        return orList && (value as? [Any])?.allSatisfy { $0 is String } == true
     }
 
     /// A key's value as SwiftLint takes it: a list of strings, or one string as a list of one.
