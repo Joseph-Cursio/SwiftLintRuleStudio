@@ -40,12 +40,8 @@ extension SimulationWorkspaceBuilder {
         let parent = try mirrorsFolder(for: scope, fileManager: fileManager)
         MirrorWriter.sweepAbandonedContainers(in: parent, fileManager: fileManager)
         let made = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try fileManager.createDirectory(
-            at: made.appendingPathComponent(scope.lintRoot, isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        try fileManager.createDirectory(at: made, withIntermediateDirectories: true)
         let container = realFolder(at: made)
-        let root = container.appendingPathComponent(scope.lintRoot, isDirectory: true)
         let lock: MirrorLock
         do {
             lock = try MirrorLock.acquire(in: container)
@@ -64,6 +60,8 @@ extension SimulationWorkspaceBuilder {
                 )
             }
             try checkCaseSensitivity(of: plan, matches: container)
+            let root = container.appendingPathComponent(plan.lintRoot, isDirectory: true)
+            try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
             try MirrorWriter.write(plan, into: container, fileManager: fileManager)
             return Mirrored(
                 container: container,

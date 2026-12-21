@@ -258,19 +258,6 @@ struct SimulationWorkspaceIncludedBesideTests {
         #expect(mirrored.holds("kit/K0/ws/Sources/A.swift"))
     }
 
-    @Test("a second copy of the workspace, behind a link, that `excluded` doesn't reach is refused")
-    func unexcludedCopy() throws {
-        let error = #expect(throws: MirrorUnsupportedSetupError.self) {
-            remove(try makeMirror(
-                config: "included:\n  - ../../kit\nexcluded:\n  - Gen\n",
-                workspace: "top/ws",
-                texts: ["top/ws/Gen/G.swift": "let one = 1\n", "kit/K.swift": "let one = 1\n"],
-                links: ["kit/up": "../top"]
-            ))
-        }
-        #expect(error?.reason.contains("differently in a copy of it") == true, "\(error?.reason ?? "")")
-    }
-
     @Test("a pattern that matches a link to a folder holding the workspace and finds nothing there is no matter")
     func harmlessPattern() throws {
         let mirrored = try makeMirror(

@@ -181,8 +181,9 @@ nonisolated struct MirrorScopeBuilder {
 
     // MARK: - Placing
 
-    /// Picks the anchor — as far up as the furthest path climbs — and places every path there.
-    func place() throws -> Placed {
+    /// Picks the anchor — as far up as the furthest path climbs, and above `holder`, when there is
+    /// one — and places every path there.
+    func place(below holder: String? = nil) throws -> Placed {
         var climb = 1
         let climbs = includedTargets.map { ($0, climbThroughLinks(to: $0)) } + referencedTargets.map { ($0.target, 0) }
         for (target, throughLinks) in climbs {
@@ -195,6 +196,9 @@ nonisolated struct MirrorScopeBuilder {
                 )
             }
             climb = max(climb, levels)
+        }
+        if let holder {
+            climb = max(climb, rootComponents.count - URL(fileURLWithPath: holder).pathComponents.count + 1)
         }
         if isHolderShort(ofConfigAbove: climb) { climb += 1 }
         climb = min(climb, rootComponents.count - 1)

@@ -12,7 +12,8 @@ import Foundation
 /// - the workspace, at the lint root;
 /// - the outermost of the other folders in it that `included` entries name or links point into,
 ///   at their own places, so a path climbing out of the workspace (`../Shared`) means the same
-///   in the mirror, and so do the configs between them and the container;
+///   in the mirror, and so do the configs between them and the container. One a link leads to may
+///   hold the workspace: its copy then goes around the lint root;
 /// - the outermost of the folders further out that links point into, in the container's
 ///   outside folder;
 /// - the folders of outside files that file links point at or `included` entries name, holding
@@ -39,7 +40,8 @@ nonisolated struct MirrorRegions {
     }
 
     let workspace: Region
-    /// Folders in the folder holding the workspace, at their own places in the container.
+    /// Folders in the folder the container stands for, at their own places in it. One may hold the
+    /// workspace, which is in it once, at its own place too.
     let beside: [Region]
     /// Folders further out, in the container's outside folder.
     let externals: [Region]
@@ -52,12 +54,12 @@ nonisolated struct MirrorRegions {
         // reaches one real folder and counts its files once.
         let outside = linkedFolders.filter { !Self.isInside($0, scope.workspaceRoot) }
         let folders = Self.outermost(scope.hosted.folders + outside)
-        let further = folders.filter { Self.besidePath(of: $0, in: scope) == nil }
+        let further = folders.filter { Self.placeInContainer(of: $0, in: scope) == nil }
         // SwiftLint looks for what an entry names where the entry spells it, so a folder or file is there
         // even when a link leads to a folder further out that holds it too.
         let inPlace = Self.outermost(folders.filter { !further.contains($0) } + scope.hosted.folders)
         beside = inPlace.compactMap { folder in
-            Self.besidePath(of: folder, in: scope).map { Region(real: folder, mirror: $0) }
+            Self.placeInContainer(of: folder, in: scope).map { Region(real: folder, mirror: $0) }
         }
         externals = further.enumerated().map { index, folder in
             Region(real: folder, mirror: "\(MirrorScope.outsideFolderName)/\(index)/tree")

@@ -4,7 +4,8 @@ import SwiftLintRuleStudioCore
 import Testing
 
 /// Layouts with a symlink loop that SwiftLint gets out of for a reason the configuration alone
-/// doesn't show, so that Core retraces SwiftLint's walk to tell.
+/// doesn't show, so that Core retraces SwiftLint's walk to tell; and some with a symlink to a folder
+/// holding the workspace, which SwiftLint comes back to the workspace through.
 struct RetracedLoop: Sendable, CustomTestStringConvertible {
     let testDescription: String
     var workspace = "ws"
@@ -72,6 +73,23 @@ struct RetracedLoop: Sendable, CustomTestStringConvertible {
             underPrivate: false,
             linted: ["shared/S.swift", "top/ws/Sources/A.swift"]
         ),
+        Self(
+            testDescription: "folder holding the workspace, linked to from an `included` one",
+            workspace: "top/ws",
+            config: "included:\n  - ../../kit\n  - .\nexcluded:\n  - Gen\n",
+            files: ["kit/K.swift", "top/Package.swift", "top/ws/Gen/G.swift"],
+            links: ["kit/up": "../top"],
+            linted: ["kit/K.swift", "top/Package.swift", "top/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "accented folder holding the workspace, linked to from an `included` one",
+            workspace: "tóp/ws",
+            config: "included:\n  - ../../kit\n  - .\nexcluded:\n  - Gen\n",
+            files: ["kit/K.swift", "tóp/ws/Gen/G.swift"],
+            links: ["kit/up": "../tóp"],
+            underPrivate: false,
+            linted: ["kit/K.swift", "tóp/ws/Sources/A.swift"]
+        ),
     ]
 }
 
@@ -80,7 +98,8 @@ struct RetracedLoop: Sendable, CustomTestStringConvertible {
 @MainActor
 @Suite(.serialized)
 struct RetracedLoopAgreementTests {
-    @Test("a simulation lints what SwiftLint does where it gets out of a symlink loop", arguments: RetracedLoop.all)
+    @Test("a simulation lints what SwiftLint does where a symlink leads back to the workspace",
+          arguments: RetracedLoop.all)
     func simulationAgreesWithLint(_ loop: RetracedLoop) async throws {
         let base = try realPath(of: loop.underPrivate ? .temporaryDirectory : .cachesDirectory)
             .appending(path: "RetracedLoopAgreementTests-\(UUID().uuidString)", directoryHint: .isDirectory)

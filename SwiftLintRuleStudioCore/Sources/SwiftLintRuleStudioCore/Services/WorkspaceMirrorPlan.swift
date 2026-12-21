@@ -25,8 +25,10 @@ import Foundation
 /// SwiftLint reaches it only through the link; the configs in it are rewritten like any other.
 /// One in the folder holding the workspace keeps its own place beside the lint root — the
 /// container stands for that folder — with the configs between it and the container, so `../`
-/// paths and config lookups mean the same in the mirror; one further out goes in the
-/// container's outside folder, beside the nearest config above it. A link to a file outside the
+/// paths and config lookups mean the same in the mirror. One that itself holds the workspace is
+/// mirrored around the lint root, in a container that stands for a folder further up, so the
+/// workspace is there once. One further out than the container's folder goes in the container's
+/// outside folder, beside the nearest config above it. A link to a file outside the
 /// workspace points at a copy of just that file, placed the same way. ``MirrorLinkReach`` keeps
 /// the walk to the links SwiftLint can follow; ``MirrorRegions`` decides the places.
 ///
@@ -91,22 +93,24 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     private var outsideEntries = 0
     private var outsideEntryLimit = MirrorLinkDiscovery.outsideEntryLimit
 
-    /// The plan for mirroring the workspace `scope` describes.
+    /// The plan for mirroring the workspace `configured` describes, in a container that stands for a
+    /// folder further up when links lead there (see ``MirrorScope/withPlaces(for:)``).
     ///
     /// Synchronous and slow on a large tree, so call it off the main actor. It stops with
     /// `CancellationError` when the task running it is cancelled, with ``MirrorTooLargeError``
     /// when it would copy more from outside the workspace than the limit, and with
     /// ``MirrorUnsupportedSetupError`` when it can't reproduce the workspace's configs.
     static func make(
-        for scope: MirrorScope,
+        for configured: MirrorScope,
         outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit,
         fileManager: FileManager = .default
     ) throws -> Self {
         let (discovery, retraced) = try discover(
-            scope,
+            configured,
             outsideEntryLimit: outsideEntryLimit,
             fileManager: fileManager
         )
+        let scope = try configured.withPlaces(for: discovery.linkedFolders)
         let regions = MirrorRegions(
             scope: scope,
             linkedFolders: discovery.linkedFolders,
@@ -253,7 +257,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
 
     /// Places `folder`'s entries at `mirrorPath`. Entries of a folder outside the workspace
     /// are `counted` against the limit: they are what the mirror copies on the workspace's
-    /// behalf.
+    /// behalf. The workspace in such a folder is placed on its own, not again with it.
     private mutating func place(
         _ folder: URL,
         at mirrorPath: String,
@@ -273,6 +277,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             let entryMirrorPath = mirrorPath + "/" + entry.name
             switch entry.kind {
             case .folder:
+                guard entry.url.path != regions.workspace.real else { continue }
                 try place(entry.url, at: entryMirrorPath, regions: regions, discovery: discovery, counted: counted)
 
             case .file:

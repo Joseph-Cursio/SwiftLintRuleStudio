@@ -13,7 +13,8 @@ import Foundation
 ///
 /// The mirror's container stands for a folder holding the workspace — its anchor: the
 /// workspace's parent, or the ancestor as far up as a config climbs, up to
-/// ``maximumClimb`` levels. The lint root is the path from the anchor down to the workspace,
+/// ``maximumClimb`` levels, or above a folder holding the workspace that a link leads to
+/// (``withPlaces(for:)``). The lint root is the path from the anchor down to the workspace,
 /// by the folders' own names, so a path climbing out of the workspace — `included:
 /// [../Shared]`, `parent_config: ../../.swiftlint.yml` — lands in the container just as it lands
 /// beside the real workspace. Anything it can't place that way (an absolute path, one climbing
@@ -36,6 +37,8 @@ nonisolated struct MirrorScope: Sendable {
     /// workspace, by their own names, so an entry that climbs out and back in by name
     /// (`../App/Sources`) still resolves.
     let lintRoot: String
+    /// The config this was made from; see ``make(workspaceRoot:rootConfig:below:)``.
+    let rootConfig: URL?
     let reach: MirrorLinkReach
     /// Where SwiftLint starts its walks when it follows every link: each `included` entry, as
     /// ``MirrorLinkReach/towardIncluded(_:)`` holds them, that names folders and isn't itself a
@@ -69,7 +72,10 @@ nonisolated struct MirrorScope: Sendable {
     /// The scope for mirroring the workspace at `workspaceRoot`, whose root config is
     /// `rootConfig` — the workspace's own, or the seed the mirror's root will get; either is
     /// read relative to the workspace, as it will be in the mirror.
-    static func make(workspaceRoot: URL, rootConfig: URL?) throws -> Self {
+    ///
+    /// With `holder`, a folder holding the workspace, the container stands for one above it, so
+    /// that `holder` has a place there.
+    static func make(workspaceRoot: URL, rootConfig: URL?, below holder: String? = nil) throws -> Self {
         if isSymlink(workspaceRoot) {
             throw MirrorUnsupportedSetupError(
                 reason: "The workspace is open at \(workspaceRoot.path), a symlink. SwiftLint linting a symlink "
@@ -96,11 +102,12 @@ nonisolated struct MirrorScope: Sendable {
             try builder.visit(resolvedConfig, base: root)
         }
         builder.merge()
-        let placed = try builder.place()
+        let placed = try builder.place(below: holder)
         return Self(
             workspaceRoot: root.path,
             anchor: placed.anchor,
             lintRoot: placed.lintRoot,
+            rootConfig: rootConfig,
             reach: builder.excludesAnything
                 ? .everyLink
                 : .towardIncluded(placed.included.entries + placed.included.rewritten),
@@ -119,6 +126,20 @@ nonisolated struct MirrorScope: Sendable {
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
             isUnderPrivate: underPrivate
         )
+    }
+
+    /// This scope, or where links lead to folders in `linkedFolders` that hold the workspace, one
+    /// whose container stands for a folder above them all, and so has a place for each.
+    ///
+    /// A folder like that must be there just once, with the workspace in it: beside a second copy
+    /// SwiftLint would lint the workspace twice, and there it wouldn't be where `excluded` says.
+    /// The container can't stand for the folder itself, as it holds more than that folder does:
+    /// the copies of those further out.
+    func withPlaces(for linkedFolders: Set<String>) throws -> Self {
+        let holders = linkedFolders.filter { $0 != workspaceRoot && MirrorRegions.isInside(workspaceRoot, $0) }
+        guard let outermost = holders.min(by: { $0.count < $1.count }),
+              MirrorRegions.placeInContainer(of: outermost, in: self) == nil else { return self }
+        return try .make(workspaceRoot: walk.workspace, rootConfig: rootConfig, below: outermost)
     }
 
     /// Whether the workspace folder itself is a symlink. (A link further up its path SwiftLint

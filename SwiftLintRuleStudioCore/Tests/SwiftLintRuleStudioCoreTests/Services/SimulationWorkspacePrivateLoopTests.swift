@@ -169,6 +169,23 @@ struct SimulationWorkspacePrivateLoopTests {
         try await expectRefusedMirror(of: layout.workspace, saying: "a folder that holds the workspace")
     }
 
+    @Test("a mirror that holds the folder a link leads to, but not where `excluded` misses it, is refused")
+    func mirrorOfHolderReadDifferently() async throws {
+        // SwiftLint matches no pattern spelled with /private against a path; the mirror's is written
+        // without, and would keep it out of Side.
+        let base = PrivateLoop.makeBase(underPrivate: true)
+        let layout = try makeLayout(
+            config: "included:\n  - ../../kit\nexcluded:\n  - \"/private\(base.path)/top/S*\"\n",
+            workspace: "top/ws",
+            base: base
+        )
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        try write("let x = 1\n", to: layout.base.appendingPathComponent("top/Side/S.swift"))
+        try link(layout.base.appendingPathComponent("kit/up"), to: "../top")
+
+        try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
+    }
+
     /// Expects a mirror of `workspace` to be written and then refused: off the main actor, as Rule
     /// Audit makes it, and on it.
     private func expectRefusedMirror(of workspace: URL, saying reason: String) async throws {

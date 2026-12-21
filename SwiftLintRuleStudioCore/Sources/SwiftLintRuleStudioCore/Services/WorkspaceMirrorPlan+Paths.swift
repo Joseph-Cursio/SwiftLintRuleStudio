@@ -23,8 +23,8 @@ nonisolated extension WorkspaceMirrorPlan {
     /// to a folder holding the workspace is walked too, as SwiftLint reads what lies past it at
     /// another path. And where the mirror would leave a looping link out, as one SwiftLint never
     /// gets to, the walk has the last word if it goes through that link. It also tells what the
-    /// mirror must give when a link leads to a folder holding the workspace, whose copy holds the
-    /// workspace a second time, where `excluded` may not reach.
+    /// mirror must give when a link leads to a folder holding the workspace: SwiftLint then lints the
+    /// workspace from outside it too.
     static func discover(
         _ scope: MirrorScope,
         outsideEntryLimit: Int,
@@ -36,8 +36,8 @@ nonisolated extension WorkspaceMirrorPlan {
             let links = try findLinks(scope, outsideEntryLimit: outsideEntryLimit, fileManager: fileManager)
             if scope.reach != .everyLink { return (links, nil) }
             if scope.hosted.linksToHolders.isEmpty {
-                let copiesWorkspace = links.linkedFolders.contains { MirrorRegions.isInside(scope.workspaceRoot, $0) }
-                if links.cyclicLinks.isEmpty, !copiesWorkspace { return (links, nil) }
+                let leadsToHolder = links.linkedFolders.contains { MirrorRegions.isInside(scope.workspaceRoot, $0) }
+                if links.cyclicLinks.isEmpty, !leadsToHolder { return (links, nil) }
                 settled = links
             }
         } catch let error as MirrorUnsupportedSetupError where scope.reach == .everyLink {
