@@ -242,6 +242,10 @@ Three count badges are always visible above the violation list:
 | **Errors** | Count of `.error` severity violations in the filtered set |
 | **Warnings** | Count of `.warning` severity violations in the filtered set |
 
+### Warning Threshold Banner
+
+When the workspace has as many warnings as the configuration's `warning_threshold`, or more, `swiftlint lint` reports an extra error and fails. A red banner below the badges then shows SwiftLint's message. The error belongs to no file or rule, so it isn't in the list, the badges or an export. The banner reflects the last analysis, whatever the filters.
+
 ### Search
 
 The search field matches violations against:

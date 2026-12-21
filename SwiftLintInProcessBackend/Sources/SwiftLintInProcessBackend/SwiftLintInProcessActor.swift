@@ -124,8 +124,8 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
     ///   `.rootConfigOnly` mode, kept for reasoning about one config by itself. Nothing in the
     ///   app lints this way yet.
     ///
-    /// Either way the root config's `strict`, `lenient` and `baseline` apply to every file, and
-    /// a nested config's don't, as in `swiftlint lint` (see ``ReportFilter``).
+    /// Either way the root config's `strict`, `lenient`, `baseline` and `warning_threshold` apply
+    /// to every file, and a nested config's don't, as in `swiftlint lint` (see ``ReportFilter``).
     ///
     /// `onlyRule` runs that rule alone, as `--only-rule` does. `progress` hears once the files
     /// are found, then again as each one is linted.
@@ -207,7 +207,10 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
             workspacePath: workspacePath,
             progress: progress
         )
-        let violations = try violationsByFile.flatMap { try report($0) }
+        var violations = try violationsByFile.flatMap { try report($0) }
+        if let thresholdViolation = report.thresholdViolation(for: violations) {
+            violations.append(thresholdViolation)
+        }
         return Data(jsonReport(for: violations).utf8)
     }
 

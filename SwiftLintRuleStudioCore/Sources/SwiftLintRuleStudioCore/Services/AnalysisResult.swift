@@ -19,6 +19,10 @@ public struct AnalysisResult {
     public let completedAt: Date
     /// SHA-256 hash of the config file used, if any
     public let configHash: String?
+    /// SwiftLint's message when the workspace has as many warnings as its `warning_threshold`,
+    /// or more, which fails the lint; nil otherwise. It belongs to no file or rule, so it isn't
+    /// one of `violations`. Only an analysis of the whole workspace sets it.
+    public let warningThresholdError: String?
 
     /// Creates a new analysis result
     public init(
@@ -27,7 +31,8 @@ public struct AnalysisResult {
         duration: TimeInterval,
         startedAt: Date,
         completedAt: Date,
-        configHash: String? = nil
+        configHash: String? = nil,
+        warningThresholdError: String? = nil
     ) {
         self.violations = violations
         self.filesAnalyzed = filesAnalyzed
@@ -35,5 +40,6 @@ public struct AnalysisResult {
         self.startedAt = startedAt
         self.completedAt = completedAt
         self.configHash = configHash
+        self.warningThresholdError = warningThresholdError
     }
 }

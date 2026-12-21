@@ -6,6 +6,7 @@ import Foundation
 @MainActor
 final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     var mockViolations: [Violation] = []
+    var mockWarningThresholdError: String?
     var analyzeCallCount = 0
     var shouldFail = false
     var isAnalyzing = false
@@ -38,7 +39,8 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
             filesAnalyzed: Set(mockViolations.map(\.filePath)).count,
             duration: 0.1,
             startedAt: Date.now,
-            completedAt: Date.now
+            completedAt: Date.now,
+            warningThresholdError: mockWarningThresholdError
         )
     }
 
