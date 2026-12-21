@@ -78,7 +78,10 @@ public struct ConfigTreeDiscovery {
         let pendings = urls.map { url in
             Self.parse(url: url, rootComponents: rootComponents)
         }
-        let rootGraph = Self.rootGraph(among: pendings, workspaceRoot: workspaceRoot)
+        let root = pendings.first(where: \.isRoot)
+        let rootGraph = root.map { root in
+            Self.rootGraph(of: root.config, at: root.configPath, among: pendings, workspaceRoot: workspaceRoot)
+        } ?? RootGraph()
 
         let configs = pendings.map { pending -> DiscoveredConfig in
             DiscoveredConfig(
@@ -204,7 +207,14 @@ public struct ConfigTreeDiscovery {
         let isRemote: Bool
     }
 
-    /// Follows the root config's `parent_config` and `child_config` references.
+    /// The configs `config`, the root config read from `configPath`, pulls in, without a walk of the workspace.
+    static func linkedConfigs(of config: YAMLConfig, at configPath: URL) -> [DiscoveredConfig] {
+        let workspaceRoot = configPath.deletingLastPathComponent()
+        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot).referenced
+    }
+
+    /// Follows the `parent_config` and `child_config` references of `config`, the root config, read
+    /// from `configPath`.
     ///
     /// SwiftLint follows `parent_config` up from the root and `child_config` down
     /// from it, each reference read relative to the folder of the config that
@@ -220,15 +230,19 @@ public struct ConfigTreeDiscovery {
     /// whose references can't be read; at a local reference in a remote config,
     /// which SwiftLint refuses; and where the chain comes back on itself. A nested
     /// config's own references are not followed: SwiftLint ignores them. A local
-    /// reference can start with `${PWD}`, as any path in a config can.
-    private static func rootGraph(among pendings: [PendingConfig], workspaceRoot: URL) -> RootGraph {
-        guard let root = pendings.first(where: \.isRoot) else { return RootGraph() }
+    /// reference can hold environment variables or start with `~/` (``LinkedConfigPath``).
+    private static func rootGraph(
+        of config: YAMLConfig?,
+        at configPath: URL,
+        among pendings: [PendingConfig],
+        workspaceRoot: URL
+    ) -> RootGraph {
         let byPath = Dictionary(pendings.map { ($0.configPath.standardizedFileURL.path, $0) }) { first, _ in first }
 
         var graph = RootGraph()
-        var visited: Set<String> = [root.configPath.standardizedFileURL.path]
+        var visited: Set<String> = [configPath.standardizedFileURL.path]
         for (key, step) in [("parent_config", -1), ("child_config", 1)] {
-            var current = GraphNode(config: root.config, folder: root.directoryPath, isRemote: false)
+            var current = GraphNode(config: config, folder: configPath.deletingLastPathComponent(), isRemote: false)
             var position = 0
             while let written = current.config?.passthroughNodes[key]?.string {
                 position += step
@@ -245,14 +259,7 @@ public struct ConfigTreeDiscovery {
                     current = GraphNode(config: remote.config, folder: current.folder, isRemote: true)
                     continue
                 }
-                let (path, folder) = WorkingDirectoryVariable.expand(
-                    written,
-                    in: current.folder,
-                    workspaceRoot: workspaceRoot
-                )
-                let file = (path.hasPrefix("/")
-                    ? URL(fileURLWithPath: path)
-                    : folder.appendingPathComponent(path)).standardizedFileURL
+                let file = LinkedConfigPath.file(written, in: current.folder, workspaceRoot: workspaceRoot)
                 guard !current.isRemote, visited.insert(file.path).inserted else { break }
                 if let discovered = byPath[file.path] {
                     graph.positions[file.path] = position

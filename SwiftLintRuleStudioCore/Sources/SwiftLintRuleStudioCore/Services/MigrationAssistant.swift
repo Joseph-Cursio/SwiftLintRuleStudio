@@ -216,7 +216,7 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
         from config: YAMLConfigurationEngine.YAMLConfig
     ) -> Bool {
         // A custom rule keeps its place in the list, whatever rule SwiftLint once had by its name.
-        let removed = Set(ruleIds).subtracting(config.customRuleIds)
+        let removed = Set(ruleIds).subtracting(config.customRuleIdsInReach)
         return config.usesOnlyRules && (config.onlyRules ?? []).allSatisfy(removed.contains)
     }
 
@@ -232,7 +232,7 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             // A key the engine does not model (`inert_defer: error`) is held as a passthrough node.
             config.passthroughNodes.removeValue(forKey: ruleId)
             // In a list, the name of a custom rule is that rule.
-            guard !config.customRuleIds.contains(ruleId) else { return }
+            guard !config.customRuleIdsInReach.contains(ruleId) else { return }
             removeFromList(&config.disabledRules, item: ruleId)
             removeFromList(&config.optInRules, item: ruleId)
             removeFromList(&config.analyzerRules, item: ruleId)

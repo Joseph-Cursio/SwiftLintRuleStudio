@@ -304,6 +304,31 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
         | tag    | step                                                                      |
         | Manual | New rules available: legacy_swiftui_aspect_ratio. Consider enabling them. |
 
+    # SwiftLint puts the file and its parent together, so disabled_rules turns the parent's rule off.
+    Scenario: So does one from a config the file pulls in
+      Given SwiftLint 0.65.1 is installed
+      And the file ../Shared/base.yml:
+        """yaml
+        custom_rules:
+          valid_docs:
+            regex: "TODO"
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules:
+          - valid_docs
+          - inert_defer
+        """
+      When the user applies the migration from SwiftLint 0.65.0
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules:
+          - valid_docs
+        """
+      And Version Check finds no issues
+
     Scenario: It leaves only_rules if another rule is left there
       Given SwiftLint 0.58.0 is installed
       And the .swiftlint.yml:

@@ -81,7 +81,7 @@ class MigrationAssistantViewModel {
                 // Superseded by a newer detection — leave the newer run's state alone.
                 guard !Task.isCancelled else { return }
 
-                let config = try YAMLConfigurationEngine.loadConfig(at: configPath)
+                let config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
 
                 currentVersion = version
                 migrationPlan = assistant.detectMigrations(
@@ -103,7 +103,7 @@ class MigrationAssistantViewModel {
               let plan = migrationPlan else { return }
 
         do {
-            let current = try YAMLConfigurationEngine.loadConfig(at: configPath)
+            let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
             // Saving a file SwiftLint rejects is refused, so say so before the preview
             // rather than after it has been approved.
             guard !current.hasOnlyRulesConflict else {
@@ -127,7 +127,7 @@ class MigrationAssistantViewModel {
         error = nil
 
         do {
-            var config = try YAMLConfigurationEngine.loadConfig(at: configPath)
+            var config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
 
             assistant.applyMigration(plan, to: &config)
             try YAMLConfigurationEngine.save(config, to: configPath)
