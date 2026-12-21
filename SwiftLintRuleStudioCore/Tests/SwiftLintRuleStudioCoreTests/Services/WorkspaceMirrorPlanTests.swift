@@ -179,6 +179,28 @@ struct WorkspaceMirrorPlanTests {
         #expect(plan.climbsPastContainer)
     }
 
+    @Test("outside /private, a config on the way up from a linked file stops its lookup, unless it's the parent config",
+          arguments: ["mid/.swiftlint.yml", ".swiftlint.yml"])
+    func configOnTheWayUpStopsLookups(parent: String) throws {
+        // Two folders up either way, so the container stands for `base`, above `mid`.
+        let base = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try requireNoConfigAbove(base)
+        let workspace = base.appendingPathComponent("mid/ws", isDirectory: true)
+        let config = "parent_config: ../../\(parent)\nexcluded:\n  - Nope\n"
+        try write(config, to: workspace.appendingPathComponent(".swiftlint.yml"))
+        try write("let a = 1\n", to: workspace.appendingPathComponent("Sources/A.swift"))
+        try write("let p = 1\n", to: base.appendingPathComponent("mid/P.swift"))
+        try write("disabled_rules:\n  - todo\n", to: base.appendingPathComponent(parent))
+        try write("disabled_rules:\n  - todo\n", to: base.appendingPathComponent("mid/.swiftlint.yml"))
+        try link(workspace.appendingPathComponent("Sources/L.swift"), to: "../../P.swift")
+
+        let plan = try WorkspaceMirrorPlan.make(for: scope(of: workspace).underPrivate(false))
+
+        #expect(plan.anchor == resolved(base))
+        #expect(plan.climbsPastContainer == (parent == "mid/.swiftlint.yml"))
+    }
+
     @Test("under /private, lookups from the workspace's own files climb out of the container; elsewhere they don't")
     func underPrivateClimbs() throws {
         let layout = try makeLayout()

@@ -111,25 +111,58 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             fileManager: fileManager
         )
         let scope = try configured.withPlaces(for: discovery.linkedFolders)
-        let regions = MirrorRegions(
-            scope: scope,
-            linkedFolders: discovery.linkedFolders,
-            linkedFiles: discovery.linkedFiles.union(scope.hosted.files)
-        )
-        var plan = Self()
-        plan.retracedFiles = retraced
-        plan.anchor = scope.anchor
-        plan.lintRoot = scope.lintRoot
-        plan.outsideEntryLimit = outsideEntryLimit
-        plan.configs = scope.referencedConfigs
-        plan.referencedConfigPaths = Set(scope.referencedConfigs.map(\.path))
-        try plan.placeConfigsAbove(regions, scope: scope, fileManager: fileManager)
+        func layOut(retraced: [String]?, linkedFilesApart: Bool) throws -> Self {
+            let regions = MirrorRegions(
+                scope: scope,
+                linkedFolders: discovery.linkedFolders,
+                linkedFiles: discovery.linkedFiles.union(scope.hosted.files),
+                linkedFilesApart: linkedFilesApart
+            )
+            var plan = Self()
+            plan.retracedFiles = retraced
+            plan.outsideEntryLimit = outsideEntryLimit
+            try plan.fill(scope, regions: regions, discovery: discovery)
+            return plan
+        }
+        let filesAbove = discovery.linkedFilesAboveWorkspace(upTo: scope.anchor)
+        do {
+            return try layOut(retraced: retraced, linkedFilesApart: false)
+        } catch let refusal as MirrorUnsupportedSetupError where !filesAbove.isEmpty {
+            // At its own place such a file needs the configs above it at theirs, where other copies
+            // may find them. Apart from them it doesn't, but `excluded` may miss it there, or take
+            // it: the mirror is checked against what SwiftLint lints in the workspace.
+            switch try scope.walk.run(outsideEntryLimit: outsideEntryLimit) {
+            case .finds(let found):
+                return try layOut(retraced: found.files, linkedFilesApart: true)
+
+            case .undecided where !filesAbove.contains(where: scope.exclusions.excludes):
+                // Nothing to check it against, but no entry that can be read names such a file.
+                return try layOut(retraced: retraced, linkedFilesApart: true)
+
+            case .undecided, .neverEnds:
+                throw refusal
+            }
+        }
+    }
+
+    /// Places everything in the empty plan.
+    private mutating func fill(
+        _ scope: MirrorScope,
+        regions: MirrorRegions,
+        discovery: MirrorLinkDiscovery
+    ) throws {
+        let fileManager = discovery.fileManager
+        anchor = scope.anchor
+        lintRoot = scope.lintRoot
+        configs = scope.referencedConfigs
+        referencedConfigPaths = Set(scope.referencedConfigs.map(\.path))
+        try placeConfigsAbove(regions, scope: scope, fileManager: fileManager)
         for fileRegion in regions.fileRegions {
             let original = URL(fileURLWithPath: fileRegion.region.real)
-            plan.externalFolders.append(ExternalFolder(original: original, path: fileRegion.region.mirror))
-            plan.placeFiles(of: fileRegion, skipping: scope.configGraph, fileManager: fileManager)
+            externalFolders.append(ExternalFolder(original: original, path: fileRegion.region.mirror))
+            placeFiles(of: fileRegion, skipping: scope.configGraph, fileManager: fileManager)
         }
-        try plan.place(
+        try place(
             URL(fileURLWithPath: regions.workspace.real),
             at: regions.workspace.mirror,
             regions: regions,
@@ -137,14 +170,13 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             counted: false
         )
         for region in regions.beside + regions.externals {
-            try plan.place(URL(fileURLWithPath: region.real), at: region.mirror, regions: regions, discovery: discovery)
+            try place(URL(fileURLWithPath: region.real), at: region.mirror, regions: regions, discovery: discovery)
         }
-        try plan.placeHostedLinks(scope, regions: regions)
-        try plan.retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
-        try plan.checkConfigsAboveDontLeak(regions, scope: scope)
+        try placeHostedLinks(scope, regions: regions)
+        try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
+        try checkConfigsAboveDontLeak(regions, scope: scope)
         var seen: Set<String> = []
-        plan.configs = plan.configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
-        return plan
+        configs = configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
     }
 
     /// Mirrors the configs SwiftLint finds above the folders the mirror copies from outside the
@@ -217,17 +249,6 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
     }
 
-    /// Whether SwiftLint looks for configs from a place beside the lint root.
-    private static func reachesBeside(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
-        !regions.beside.isEmpty || regions.fileRegions.contains(where: \.isBeside)
-            || !scope.hosted.configFolders.isEmpty
-    }
-
-    /// The folder in the outside folder holding the copy at `mirror` (`…/<n>/tree`).
-    private static func outsideFolder(of mirror: String) -> String {
-        mirror.hasSuffix("/tree") ? String(mirror.dropLast("/tree".count)) : mirror
-    }
-
     /// A config at the container stands for the one at or above the workspace's folder, but
     /// the outside copies sit inside the container too, so SwiftLint looking up from one with
     /// no config above it of its own would find that one — which the real folder never sees.
@@ -239,11 +260,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         let stopsLookups = containerConfig.map { !scope.referencedConfigs.contains($0) } ?? false
         let outsideRoots = regions.externals.map(\.mirror)
             + regions.fileRegions.filter { !$0.isBeside }.map(\.region.mirror)
-        let unguarded = outsideRoots.filter { root in
-            !configs.contains { $0.path == Self.outsideFolder(of: root) + "/" + ConfigTreeDiscovery.configFileName }
-                && !configs.contains { $0.path == root + "/" + ConfigTreeDiscovery.configFileName }
-        }
-        let reachesContainer = Self.reachesBeside(regions, scope: scope)
+        let unguarded = outsideRoots.filter { !stopsLookup(from: $0) }
+        let reachesContainer = Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
         if stopsLookups, !unguarded.isEmpty {
             throw MirrorUnsupportedSetupError(
                 reason: "The workspace's configuration reaches beside the workspace, and its links lead to "

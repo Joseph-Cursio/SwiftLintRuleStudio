@@ -184,6 +184,35 @@ nonisolated extension WorkspaceMirrorPlan {
         return discovery
     }
 
+    /// Whether SwiftLint looks for configs from a place beside the lint root.
+    static func reachesBeside(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
+        !placesBeside(regions, scope: scope).isEmpty
+    }
+
+    /// The folders beside or around the lint root SwiftLint looks for configs from, relative to the
+    /// container; "" for the container itself.
+    static func placesBeside(_ regions: MirrorRegions, scope: MirrorScope) -> [String] {
+        regions.beside.map(\.mirror) + regions.fileRegions.filter(\.isBeside).map(\.region.mirror)
+            + scope.hosted.configFolders.map { MirrorRegions.placeInContainer(of: $0, in: scope) ?? "" }
+    }
+
+    /// Whether SwiftLint, looking for a config from `folder` up, meets one below the container. It
+    /// passes over those the configuration pulls in.
+    func stopsLookup(from folder: String) -> Bool {
+        var components = folder.split(separator: "/")
+        while !components.isEmpty {
+            let config = components.joined(separator: "/") + "/" + ConfigTreeDiscovery.configFileName
+            if !referencedConfigPaths.contains(config), configs.contains(where: { $0.path == config }) { return true }
+            components.removeLast()
+        }
+        return false
+    }
+
+    /// The folder in the outside folder holding the copy at `mirror` (`…/<n>/tree`).
+    static func outsideFolder(of mirror: String) -> String {
+        mirror.hasSuffix("/tree") ? String(mirror.dropLast("/tree".count)) : mirror
+    }
+
     /// What a link in the folder `from` to `target` points at, both relative to the mirror's
     /// container: `target` relative to the folder, or `.` for the folder itself.
     static func linkDestination(from folder: String, to target: String) -> String {

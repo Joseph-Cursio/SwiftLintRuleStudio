@@ -75,6 +75,53 @@ nonisolated struct LinkedHolder: Sendable, CustomTestStringConvertible {
     /// Workspaces with a link to a file in a folder holding them.
     static let linkedFiles: [Self] = [
         Self(
+            testDescription: "excluded",
+            config: "included:\n  - Sources\nexcluded:\n  - ../P.swift\n",
+            files: ["top/P.swift"],
+            links: ["top/ws/Sources/L.swift": "../../P.swift"],
+            linted: ["top/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "excluded, in a folder further up than the one right above",
+            workspace: "top/mid/ws",
+            config: "included:\n  - Sources\n  - ../../Side\nexcluded:\n  - ../P.swift\n  - ../../P.swift\n",
+            files: ["top/P.swift", "top/mid/P.swift", "top/mid/Q.swift", "top/Side/S.swift"],
+            links: [
+                "top/mid/ws/Sources/L.swift": "../../P.swift",
+                "top/mid/ws/Sources/M.swift": "../../../P.swift",
+                "top/mid/ws/Sources/N.swift": "../../Q.swift",
+            ],
+            linted: ["top/Side/S.swift", "top/mid/Q.swift", "top/mid/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "excluded, beside one `included` names",
+            config: "included:\n  - Sources\n  - ../Q.swift\nexcluded:\n  - ../P.swift\n",
+            files: ["top/P.swift", "top/Q.swift"],
+            links: ["top/ws/Sources/L.swift": "../../P.swift"],
+            linted: ["top/Q.swift", "top/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "a pattern for files in the folders beside it",
+            config: "included:\n  - Sources\nexcluded:\n  - ../*/P.swift\n",
+            files: ["top/P.swift"],
+            links: ["top/ws/Sources/L.swift": "../../P.swift"],
+            linted: ["top/P.swift", "top/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "a pattern for what is hidden beside it",
+            config: "included:\n  - Sources\nexcluded:\n  - ../.*\n",
+            files: ["top/P.swift"],
+            links: ["top/ws/Sources/L.swift": "../../P.swift"],
+            linted: ["top/P.swift", "top/ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "another link to a file further out",
+            config: "included:\n  - Sources\nexcluded:\n  - Nope\n",
+            files: ["top/P.swift", "zoo/F.swift"],
+            links: ["top/ws/Sources/L.swift": "../../P.swift", "top/ws/Sources/M.swift": "../../../zoo/F.swift"],
+            linted: ["top/P.swift", "top/ws/Sources/A.swift", "zoo/F.swift"]
+        ),
+        Self(
             testDescription: "one `included` names, and a link to a file further out",
             config: "included:\n  - Sources\n  - ../P.swift\nexcluded:\n  - Nope\n",
             files: ["top/P.swift", "zoo/F.swift"],
@@ -222,6 +269,78 @@ struct SimulationWorkspaceLinkedHolderTests {
                 #expect(try relative(linted(at: workspace), to: base) == holder.linted.sorted())
             }
             try expectSameFiles(in: mirror, as: workspace, base: base)
+        }
+    }
+
+    /// `top/.swiftlint.yml` applies to P.swift but not to F.swift, which has none above it. At its own
+    /// place P.swift needs it at the top of the mirror, where F.swift's copy would find it.
+    private static let twoLinkedFiles = LinkedHolder.linkedFiles[5]
+    private static let configAbove = ["top/.swiftlint.yml": "line_length: 100\n"]
+
+    @Test("a linked file whose own place would put a config above another's copy goes apart from it")
+    func linkedFileApart() throws {
+        try withMirror(of: Self.twoLinkedFiles, configs: Self.configAbove) { base, workspace, mirror in
+            #expect(!mirror.configs.map(\.relativePath).contains("../.swiftlint.yml"))
+            #expect(mirror.configs.count == 2)
+            try expectSameFiles(in: mirror, as: workspace, base: base)
+        }
+    }
+
+    @Test("it goes apart too where SwiftLint's walk can't be told, by configs the app can't read as it does",
+          arguments: ["excluded:\n  - Gen\n  - ${UNSET}/x\n", "included:\n  - 2024\nexcluded:\n  - Gen\n"])
+    func linkedFileApartUntold(_ config: String) throws {
+        let holder = LinkedHolder(
+            testDescription: "",
+            config: config,
+            files: Self.twoLinkedFiles.files,
+            links: Self.twoLinkedFiles.links,
+            linted: []
+        )
+        try withMirror(of: holder, configs: Self.configAbove) { base, _, mirror in
+            #expect(mirror.configs.count == 2)
+            let container = mirror.root.deletingLastPathComponent()
+            let copies = swiftFiles(in: container).map { mirror.originalPath(ofLinted: $0) ?? $0 }
+            #expect(relative(copies, to: base) == holder.allFiles.filter { $0 != "kit/K.swift" }.sorted())
+        }
+    }
+
+    @Test("one further up than the mirror stands for stays apart, though excluded, where the walk can't be told")
+    func linkedFileFurtherUpUntold() throws {
+        let holder = LinkedHolder(
+            testDescription: "",
+            workspace: "top/mid/ws",
+            config: "excluded:\n  - ../../P.swift\n  - ${UNSET}/x\n",
+            files: ["top/P.swift", "top/mid/R.swift", "zoo/F.swift"],
+            links: [
+                "top/mid/ws/Sources/L.swift": "../../../P.swift",
+                "top/mid/ws/Sources/M.swift": "../../R.swift",
+                "top/mid/ws/Sources/N.swift": "../../../../zoo/F.swift",
+            ],
+            linted: []
+        )
+        try withMirror(of: holder, configs: Self.configAbove) { base, _, mirror in
+            try mirror.writeRootConfiguration()
+            // The entry names the copy, wherever that is.
+            let config = try YAMLConfigurationEngine.loadConfig(at: mirror.root.appending(path: ".swiftlint.yml"))
+            let excluded = try #require(config.excluded?.first)
+            let copy = mirror.root.appending(path: excluded).standardizedFileURL
+            #expect(FileManager.default.fileExists(atPath: copy.path))
+            #expect(relative([mirror.originalPath(ofLinted: copy.path) ?? ""], to: base) == ["top/P.swift"])
+        }
+    }
+
+    @Test("a linked file that can't have its own place is refused where `excluded` needs it there",
+          arguments: ["../P.swift", "../P.swift\n  - ${UNSET}/x"])
+    func linkedFileRefused(excluded: String) throws {
+        let holder = LinkedHolder(
+            testDescription: "",
+            config: "included:\n  - Sources\nexcluded:\n  - \(excluded)\n",
+            files: Self.twoLinkedFiles.files,
+            links: Self.twoLinkedFiles.links,
+            linted: []
+        )
+        #expect(throws: MirrorUnsupportedSetupError.self) {
+            try withMirror(of: holder, configs: Self.configAbove) { _, _, _ in }
         }
     }
 }
