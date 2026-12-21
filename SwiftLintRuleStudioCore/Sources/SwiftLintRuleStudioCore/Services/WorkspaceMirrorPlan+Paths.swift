@@ -67,14 +67,48 @@ nonisolated extension WorkspaceMirrorPlan {
             }) {
                 return (settled, found.files)
             }
-            let links = try findLinks(
-                scope,
-                outsideEntryLimit: outsideEntryLimit,
-                fileManager: fileManager,
-                followed: found.followedLinks
-            )
+            let links = try findLinks(scope, found: found, limit: outsideEntryLimit, fileManager: fileManager)
             return (links, found.files)
         }
+    }
+
+    /// Finds the links as ``discover(_:outsideEntryLimit:fileManager:)`` does, once SwiftLint's walk is
+    /// known to find `found`.
+    private static func findLinks(
+        _ scope: MirrorScope,
+        found: SwiftLintFileWalk.Found,
+        limit: Int,
+        fileManager: FileManager
+    ) throws -> MirrorLinkDiscovery {
+        let links = try findLinks(
+            scope,
+            outsideEntryLimit: limit,
+            fileManager: fileManager,
+            followed: found.followedLinks
+        )
+        guard try needsLoopedHolders(links, toFind: found, scope: scope, limit: limit) else { return links }
+        return try findLinks(
+            scope,
+            outsideEntryLimit: limit,
+            fileManager: fileManager,
+            followed: found.followedLinks,
+            mirrorsLoopedHolders: true
+        )
+    }
+
+    /// Whether SwiftLint lints other files for going through the looping links in `links` that lead to
+    /// folders holding the workspace. Where it doesn't, the mirror does without them: such a folder may
+    /// hold much that SwiftLint is kept out of, and configs that can't all have a place.
+    private static func needsLoopedHolders(
+        _ links: MirrorLinkDiscovery,
+        toFind found: SwiftLintFileWalk.Found,
+        scope: MirrorScope,
+        limit: Int
+    ) throws -> Bool {
+        guard !links.loopsToHolders.isEmpty else { return false }
+        let without = try scope.walk.run(outsideEntryLimit: limit, skipping: links.loopsToHolders)
+        guard case .finds(let others) = without else { return true }
+        return Set(others.files) != Set(found.files)
     }
 
     private static func neverEnds(through link: String?, scope: MirrorScope) -> MirrorUnsupportedSetupError {
@@ -119,7 +153,8 @@ nonisolated extension WorkspaceMirrorPlan {
         outsideEntryLimit: Int,
         fileManager: FileManager,
         followed: Set<String>? = nil,
-        endless: String? = nil
+        endless: String? = nil,
+        mirrorsLoopedHolders: Bool = false
     ) throws -> MirrorLinkDiscovery {
         var discovery = MirrorLinkDiscovery(
             fileManager: fileManager,
@@ -131,6 +166,7 @@ nonisolated extension WorkspaceMirrorPlan {
             isUnderPrivate: scope.isUnderPrivate,
             linksKnownFollowed: followed,
             endlessLink: endless,
+            mirrorsLoopedHolders: mirrorsLoopedHolders,
             outsideEntryLimit: outsideEntryLimit
         )
         try discovery.explore(URL(fileURLWithPath: scope.workspaceRoot), at: "")
