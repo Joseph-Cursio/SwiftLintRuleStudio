@@ -98,12 +98,53 @@ struct RuleBrowserViewModelOnlyRulesTests {
         #expect(result.viewModel.bulkOperationError?.contains("only_rules") == true)
     }
 
+    // MARK: - A file SwiftLint rejects
+
+    @Test("Turning on the only disabled rule settles the clash, so it's saved (issue #175)")
+    func testBulkEnableSettlesTheClash() async throws {
+        let result = try await bulk(
+            ["explicit_init"],
+            enable: true,
+            over: "only_rules:\n  - force_cast\ndisabled_rules:\n  - explicit_init\n"
+        )
+
+        #expect(result.viewModel.bulkOperationError == nil)
+        #expect(result.saved?.onlyRules == ["force_cast", "explicit_init"])
+        #expect(result.saved?.disabledRules == nil)
+    }
+
+    @Test("Turning off the only rule in opt_in_rules settles the clash, so it's saved")
+    func testBulkDisableSettlesTheClash() async throws {
+        let result = try await bulk(
+            ["explicit_init"],
+            enable: false,
+            over: "only_rules:\n  - force_cast\nopt_in_rules:\n  - explicit_init\n"
+        )
+
+        #expect(result.viewModel.bulkOperationError == nil)
+        #expect(result.saved?.onlyRules == ["force_cast"])
+        #expect(result.saved?.optInRules == nil)
+    }
+
+    /// The repair adds explicit_init to only_rules, so there the list isn't emptied.
+    @Test("Turning off the last only_rules rule beside opt_in_rules asks for the repair first")
+    func testBulkDisableOfLastRuleInClashAsksForRepair() async throws {
+        let result = try await bulk(
+            ["force_cast"],
+            enable: false,
+            over: "only_rules:\n  - force_cast\nopt_in_rules:\n  - explicit_init\n"
+        )
+
+        #expect(result.saved == nil)
+        #expect(result.viewModel.bulkOperationError == YAMLConfigError.onlyRulesConflict.localizedDescription)
+    }
+
     enum BulkChange: String, CaseIterable, Sendable {
         case enable, disable, severity
     }
 
     @Test(
-        "Any bulk change to a file SwiftLint already rejects is refused before the preview",
+        "A bulk change that leaves a file SwiftLint rejects is refused before the preview",
         arguments: BulkChange.allCases
     )
     func testBulkChangeToConflictedFileIsRefused(change: BulkChange) async throws {

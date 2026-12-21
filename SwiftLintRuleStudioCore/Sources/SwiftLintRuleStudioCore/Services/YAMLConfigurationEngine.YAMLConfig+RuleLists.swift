@@ -96,7 +96,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     /// ``YAMLConfigError/wouldEmptyOnlyRules(ruleIds:)`` rather than empty `only_rules`.
     /// An empty `only_rules` is SwiftLint's default mode, so emptying the list would turn
     /// on every default rule — the opposite of turning the last ones off. Taking the rules
-    /// one at a time would hit that partway through and leave the earlier ones on.
+    /// one at a time would hit that partway through and leave the earlier ones on. In a file SwiftLint
+    /// ignores it throws ``YAMLConfigError/onlyRulesConflict`` instead: the repair can add rules to
+    /// `only_rules`, and has to come first anyway.
     ///
     /// Like ``enableRule(_:kind:)``, a rule's deprecated aliases count as the rule: each one
     /// leaves the lists with it, and a rule `disabled_rules` already names by an alias isn't
@@ -106,7 +108,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             let removing = Set(ruleIds.map(SwiftLintDeprecations.currentName(of:)))
             let only = onlyRules ?? []
             if only.map(SwiftLintDeprecations.currentName(of:)).allSatisfy(removing.contains) {
-                throw YAMLConfigError.wouldEmptyOnlyRules(ruleIds: only)
+                throw hasOnlyRulesConflict
+                    ? YAMLConfigError.onlyRulesConflict
+                    : YAMLConfigError.wouldEmptyOnlyRules(ruleIds: only)
             }
         }
         for ruleId in ruleIds {

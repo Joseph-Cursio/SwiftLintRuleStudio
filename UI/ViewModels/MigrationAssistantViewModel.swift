@@ -104,15 +104,15 @@ class MigrationAssistantViewModel {
 
         do {
             let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
-            // Saving a file SwiftLint rejects is refused, so say so before the preview
-            // rather than after it has been approved.
-            guard !current.hasOnlyRulesConflict else {
-                self.error = YAMLConfigError.onlyRulesConflict
-                return
-            }
             var config = current
 
             assistant.applyMigration(plan, to: &config)
+            // Saving a file SwiftLint rejects is refused, so say so before the preview
+            // rather than after it has been approved. The migration can settle the clash itself.
+            guard !config.hasOnlyRulesConflict else {
+                self.error = YAMLConfigError.onlyRulesConflict
+                return
+            }
             previewDiff = YAMLConfigurationEngine.diff(from: current, to: config)
         } catch {
             self.error = error

@@ -91,7 +91,7 @@ struct RuleListsProblemBanner: View {
         case .onlyRulesConflict:
             return "It lists rules under only_rules and also under opt_in_rules or disabled_rules, "
                 + "which SwiftLint doesn't allow. The swiftlint command falls back to its default "
-                + "configuration, ignoring every setting here, included and excluded too. Rule changes "
+                + "configuration, ignoring every setting here, included and excluded too. Most rule changes "
                 + "can't be saved until it's fixed. The fix moves those rules into only_rules, and the "
                 + "rules shown as on are the ones it keeps."
 

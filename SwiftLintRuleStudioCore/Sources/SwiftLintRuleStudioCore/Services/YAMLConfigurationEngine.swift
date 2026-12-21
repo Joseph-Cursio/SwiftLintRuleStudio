@@ -299,9 +299,9 @@ public class YAMLConfigurationEngine {
     /// empty, and SwiftLint would accept the rule lists.
     ///
     /// Every save runs this, so no writer can produce the issue #83 file. It refuses rather
-    /// than repairs: a conflict already on disk is fixed only through the previewed
-    /// `normalizedRuleLists()` that the app's warning banner offers, never as a side effect of
-    /// an unrelated edit.
+    /// than repairs: a conflict already on disk is fixed through the previewed
+    /// `normalizedRuleLists()` that the app's warning banner offers, or by a change that itself
+    /// empties the list that clashes, never as a side effect of an unrelated edit.
     public static func validated(_ config: YAMLConfig) throws {
         if config.hasOnlyRulesConflict {
             throw YAMLConfigError.onlyRulesConflict

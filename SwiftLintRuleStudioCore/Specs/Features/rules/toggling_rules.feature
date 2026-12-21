@@ -247,7 +247,7 @@ Feature: Turning a rule on or off
           - empty_count
         """
 
-  Rule: A file SwiftLint ignores has to be repaired first
+  Rule: A file SwiftLint ignores has to be repaired first, unless the change itself settles the clash
 
     Scenario: A change that leaves only_rules beside opt_in_rules is refused
       Given the .swiftlint.yml:
@@ -274,6 +274,58 @@ Feature: Turning a rule on or off
           - force_cast
           - empty_count
           - line_length
+        """
+
+    Scenario: Turning on the only disabled rule settles the clash
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        disabled_rules:
+          - empty_count
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - empty_count
+        """
+      And the app finds nothing to repair
+
+    Scenario: Turning off the only rule in opt_in_rules settles the clash
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      When the user turns off the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        """
+      And the app finds nothing to repair
+
+    # The repair adds empty_count to only_rules, so turning force_cast off doesn't empty the list then.
+    Scenario: The last rule in only_rules can be turned off after the repair
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+        opt_in_rules:
+          - empty_count
+        """
+      When the user turns off the standard rule force_cast
+      Then the app refuses, since SwiftLint ignores the file
+      When the app repairs the file
+      And the user turns off the standard rule force_cast
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - empty_count
         """
 
   Rule: A deprecated name is the rule's current name
