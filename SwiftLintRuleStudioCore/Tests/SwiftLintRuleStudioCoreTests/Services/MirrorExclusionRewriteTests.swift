@@ -92,25 +92,6 @@ struct MirrorExclusionRewriteTests {
         #expect(MirrorPaths.standardized(["/", "a", "", ".", "b"]) == ["/", "a", "b"])
     }
 
-    @Test("the first link on the way down counts only when it leads to a folder")
-    func firstFolderLink() throws {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MirrorExclusionRewriteTests-\(UUID().uuidString)", isDirectory: true)
-            .resolvingSymlinksInPath()
-        defer { try? FileManager.default.removeItem(at: base) }
-        try FileManager.default.createDirectory(
-            at: base.appendingPathComponent("Real"), withIntermediateDirectories: true
-        )
-        try "".write(to: base.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
-        try FileManager.default.createSymbolicLink(atPath: base.path + "/ToFolder", withDestinationPath: "Real")
-        try FileManager.default.createSymbolicLink(atPath: base.path + "/ToFile", withDestinationPath: "file.txt")
-
-        let under = base.pathComponents
-        #expect(MirrorPaths.firstFolderLink(on: ["ToFolder", "Gen"], under: under) == base.path + "/ToFolder")
-        #expect(MirrorPaths.firstFolderLink(on: ["ToFile"], under: under) == nil)
-        #expect(MirrorPaths.firstFolderLink(on: ["Real", "Gen"], under: under) == nil)
-    }
-
     @Test("an entry starting above an outside folder the mirror copies is refused")
     func aboveAnOutsideFolder() {
         #expect(throws: MirrorUnsupportedSetupError.self) {

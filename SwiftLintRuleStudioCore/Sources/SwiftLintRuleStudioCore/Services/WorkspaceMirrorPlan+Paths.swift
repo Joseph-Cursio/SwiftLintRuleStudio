@@ -14,12 +14,112 @@ nonisolated extension WorkspaceMirrorPlan {
         anchor == "/" ? "/" + lintRoot : anchor + "/" + lintRoot
     }
 
-    /// Walks the workspace, and the folders beside it `included` entries reach, for the links
-    /// that decide what the mirror holds.
+    /// Finds the links that decide what the mirror holds, and, where it took retracing
+    /// SwiftLint's walk to tell that it ends, the files that walk finds.
+    ///
+    /// What the configs say settles most workspaces. It counts only on exclusions SwiftLint surely
+    /// applies, so a loop it would refuse the walk decides (see ``SwiftLintFileWalk``): it is
+    /// refused when the walk never ends, or that can't be told. An `included` entry through a link
+    /// to a folder holding the workspace is walked too, as SwiftLint reads what lies past it at
+    /// another path. And where the mirror would leave a looping link out, as one SwiftLint never
+    /// gets to, the walk has the last word if it goes through that link. It also tells what the
+    /// mirror must give when a link leads to a folder holding the workspace, whose copy holds the
+    /// workspace a second time, where `excluded` may not reach.
     static func discover(
         _ scope: MirrorScope,
         outsideEntryLimit: Int,
         fileManager: FileManager
+    ) throws -> (links: MirrorLinkDiscovery, retracedFiles: [String]?) {
+        var refusal: MirrorUnsupportedSetupError?
+        var settled: MirrorLinkDiscovery?
+        do {
+            let links = try findLinks(scope, outsideEntryLimit: outsideEntryLimit, fileManager: fileManager)
+            if scope.reach != .everyLink { return (links, nil) }
+            if scope.hosted.linksToHolders.isEmpty {
+                let copiesWorkspace = links.linkedFolders.contains { MirrorRegions.isInside(scope.workspaceRoot, $0) }
+                if links.cyclicLinks.isEmpty, !copiesWorkspace { return (links, nil) }
+                settled = links
+            }
+        } catch let error as MirrorUnsupportedSetupError where scope.reach == .everyLink {
+            refusal = error
+        }
+        switch try scope.walk.run(outsideEntryLimit: outsideEntryLimit) {
+        case .neverEnds(let link):
+            // The first link the configs don't keep SwiftLint out of may not be the one it is caught in.
+            let endless = link.map(SwiftLintFileWalk.key)
+            if endless != nil {
+                _ = try findLinks(
+                    scope,
+                    outsideEntryLimit: outsideEntryLimit,
+                    fileManager: fileManager,
+                    endless: endless
+                )
+            }
+            throw refusal ?? neverEnds(through: link, scope: scope)
+
+        case .undecided(let doubt):
+            if let settled { return (settled, nil) }
+            throw undecided(doubt, link: refusal?.loopingLink)
+
+        case .finds(let found):
+            if let settled, !settled.cyclicLinks.contains(where: { link in
+                found.followedLinks.contains(SwiftLintFileWalk.key(link))
+            }) {
+                return (settled, found.files)
+            }
+            let links = try findLinks(
+                scope,
+                outsideEntryLimit: outsideEntryLimit,
+                fileManager: fileManager,
+                followed: found.followedLinks
+            )
+            return (links, found.files)
+        }
+    }
+
+    private static func neverEnds(through link: String?, scope: MirrorScope) -> MirrorUnsupportedSetupError {
+        let which = link.map(SwiftLintFileWalk.key).map { path in
+            let isInside = MirrorRegions.isInside(path, scope.workspaceRoot)
+            return "the symlink at \(isInside ? relative(from: scope.workspaceRoot, to: path) : path)"
+        }
+        return MirrorUnsupportedSetupError(
+            reason: "SwiftLint follows \(which ?? "a symlink") back into a folder that holds it, round and round "
+                + "until it crashes. Remove the link."
+        )
+    }
+
+    /// The refusal of a workspace SwiftLint may never get out of the symlink at `link` in, or of one
+    /// an `included` entry leaves through a link when nil.
+    private static func undecided(_ doubt: SwiftLintFileWalk.Doubt, link: String?) -> MirrorUnsupportedSetupError {
+        let subject = link.map { "The symlink at \($0) leads back into a folder that holds it" }
+            ?? "The configuration's `included` runs through a symlink to a folder that holds the workspace"
+        let cause = switch doubt {
+        case .configuration:
+            "the configuration's `included`, `excluded`, `parent_config` or `child_config` holds an environment "
+                + "variable or something other than text, or a file it pulls in isn't valid YAML, which the simulation "
+                + "can't be sure to read as SwiftLint does"
+
+        case .matching:
+            "a path here holds an accented letter, an emoji or a character like them, which SwiftLint doesn't always "
+                + "match whole against `excluded`, and which files that leaves can depend on its version"
+
+        case .size:
+            "the folders it leads to outside the workspace hold too many files to follow it through"
+        }
+        return MirrorUnsupportedSetupError(
+            reason: "\(subject), and whether SwiftLint gets out can't be told: \(cause). To simulate, "
+                + (link == nil ? "name the folder without the link." : "remove the link."),
+            loopingLink: link
+        )
+    }
+
+    /// Walks the workspace, and the folders beside it `included` entries reach, for its links.
+    private static func findLinks(
+        _ scope: MirrorScope,
+        outsideEntryLimit: Int,
+        fileManager: FileManager,
+        followed: Set<String>? = nil,
+        endless: String? = nil
     ) throws -> MirrorLinkDiscovery {
         var discovery = MirrorLinkDiscovery(
             fileManager: fileManager,
@@ -29,16 +129,18 @@ nonisolated extension WorkspaceMirrorPlan {
             walkRoots: scope.walkRoots,
             includedFiles: scope.includedFiles,
             isUnderPrivate: scope.isUnderPrivate,
+            linksKnownFollowed: followed,
+            endlessLink: endless,
             outsideEntryLimit: outsideEntryLimit
         )
         try discovery.explore(URL(fileURLWithPath: scope.workspaceRoot), at: "")
         // Each where SwiftLint sees it, relative to the workspace: `../Shared`, `../../Shared`.
-        for folder in scope.hostedFolders {
+        for folder in scope.hosted.folders {
             let url = URL(fileURLWithPath: folder)
             let place = MirrorRegions.besidePath(of: folder, in: scope) ?? url.lastPathComponent
             try discovery.explore(url, at: relative(from: scope.lintRoot, to: place))
         }
-        for link in scope.hostedLinks {
+        for link in scope.hosted.links {
             let url = URL(fileURLWithPath: link)
             let place = MirrorRegions.besidePath(of: link, in: scope) ?? url.lastPathComponent
             try discovery.follow(linkAt: url, seenAt: relative(from: scope.lintRoot, to: place))

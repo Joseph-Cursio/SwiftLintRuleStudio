@@ -14,12 +14,15 @@ nonisolated enum PrivateLoop {
     enum Outcome: Sendable {
         /// SwiftLint never gets into the loop: the mirror leaves the link out.
         case leftOut
-        /// SwiftLint crashes on it, or goes round once and lints what the mirror wouldn't: the
-        /// simulation refuses it, and the reason says `saying` when given.
+        /// SwiftLint crashes on it: the simulation refuses it, and the reason says `saying` when
+        /// given.
         case refused(saying: String?)
         /// SwiftLint follows this link, from the container, without coming back round: the
         /// mirror keeps it.
         case keeps(String)
+        /// SwiftLint gets out of the loop, though the configs alone don't settle it: it lints
+        /// just these files, by their paths from the base folder, in the workspace and the mirror.
+        case lints([String])
     }
 
     /// A link, by its path from the base folder, and where it points.
@@ -36,8 +39,10 @@ nonisolated enum PrivateLoop {
         /// `<base>` stands for the base folder's path.
         let config: String
         var files: [String] = []
+        /// Configs it pulls in: what each holds, by its path.
+        var configs: [String: String] = [:]
         let links: [Link]
-        /// Planned as for a workspace outside /private when false.
+        /// Built outside /private when false.
         var underPrivate = true
         let outcome: Outcome
     }
@@ -95,9 +100,8 @@ nonisolated enum PrivateLoop {
     ]
 
     /// What no exclusion keeps SwiftLint out of: the link itself, and the folder a link leads
-    /// into, it matches with /private dropped; the folder a walk starts from, never. It crashes,
-    /// except on the last, where it goes round once linting what the mirror, leaving the link
-    /// out, wouldn't.
+    /// into, it matches with /private dropped. It crashes, except on the last: it never matches the
+    /// folder a walk starts from, but it does what it finds there, and that folder the second time.
     static let notKeptOut: [Case] = [
         Case(
             testDescription: "link at the top",
@@ -121,7 +125,7 @@ nonisolated enum PrivateLoop {
             testDescription: "excluded folder an `included` walk starts from",
             config: "included:\n  - Sources\nexcluded:\n  - Sources\n",
             links: [link("ws/Sources/loop", to: "..")],
-            outcome: .refused(saying: ": remove the link.")
+            outcome: .lints([])
         ),
     ]
 

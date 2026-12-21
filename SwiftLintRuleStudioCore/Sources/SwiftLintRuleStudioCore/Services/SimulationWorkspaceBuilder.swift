@@ -35,6 +35,8 @@ final class SimulationWorkspace {
     private var movingFolder: URL
     private let rootInMovingFolder: String?
     private let externalFolders: [WorkspaceMirrorPlan.ExternalFolder]
+    /// The real folder the container stands for.
+    private let anchor: String?
     /// The workspace's real path, whose copy is the root.
     private let workspaceRoot: String?
     let configs: [ConfigEntry]
@@ -57,6 +59,7 @@ final class SimulationWorkspace {
         fileManager: FileManager,
         container: URL? = nil,
         externalFolders: [WorkspaceMirrorPlan.ExternalFolder] = [],
+        anchor: String? = nil,
         lock: MirrorLock? = nil,
         rootInContainer: String? = nil,
         customRuleIds: Set<String> = [],
@@ -66,6 +69,7 @@ final class SimulationWorkspace {
         self.movingFolder = container ?? root
         self.rootInMovingFolder = container == nil ? nil : rootInContainer ?? root.lastPathComponent
         self.externalFolders = externalFolders
+        self.anchor = container == nil ? nil : anchor
         self.configs = configs
         self.customRuleIds = customRuleIds
         self.workspaceRoot = workspaceRoot
@@ -79,15 +83,15 @@ final class SimulationWorkspace {
         ruleId == "custom_rules" ? customRuleIds.union([ruleId]) : [ruleId]
     }
 
-    /// Puts a path SwiftLint reports in a mirrored outside folder back at the real one —
+    /// Puts a path SwiftLint reports outside the mirror's root back at the real one —
     /// where the mirror is now, so read it after applying a rule.
     var pathMapping: MirrorPathMapping {
-        MirrorPathMapping(container: movingFolder, folders: externalFolders)
+        MirrorPathMapping(container: movingFolder, folders: externalFolders, anchor: anchor)
     }
 
-    /// The real path of a file SwiftLint linted at `path` in a mirrored folder outside the
-    /// workspace, or nil when `path` isn't in one. SwiftLint reports such a file at its real
-    /// path, and in the mirror that is the mirror's copy.
+    /// The real path of a file SwiftLint linted at `path` in the mirror, or nil when `path` isn't
+    /// in it. SwiftLint reports a file outside the workspace by its whole path, and in the mirror
+    /// that is the mirror's copy.
     func originalPath(ofLinted path: String) -> String? {
         pathMapping.originalPath(of: path)
     }
@@ -156,6 +160,20 @@ final class SimulationWorkspace {
             }
             try YAMLConfigurationEngine.save(config, to: destination, createBackup: false)
             try MirrorConfigWriteError.checkReadable(destination, writtenFor: entry.relativePath)
+        }
+    }
+
+    /// Writes the root config, and the configs it pulls in, as they are, for checking which files
+    /// SwiftLint lints in the mirror before a rule is applied. ``applyRule(_:isOptIn:isAnalyzer:parameterOverrides:)``
+    /// writes them all again, somewhere else.
+    func writeRootConfiguration() throws {
+        for entry in configs where entry.isRootConfiguration {
+            let destination = root.appendingPathComponent(entry.relativePath)
+            try fileManager.createDirectory(
+                at: destination.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try YAMLConfigurationEngine.save(entry.original, to: destination, createBackup: false)
         }
     }
 
@@ -276,7 +294,22 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             rootConfig: rootConfig,
             limit: outsideEntryLimit
         )
-        return try finish(mirrored, for: workspace, baseConfigPath: baseConfigPath)
+        let shadow = try finish(mirrored, for: workspace, baseConfigPath: baseConfigPath)
+        guard let expected = mirrored.plan.retracedFiles else { return shadow }
+        do {
+            try shadow.writeRootConfiguration()
+            try await Self.checkOffMainActor(
+                mirrorAt: shadow.root,
+                mapping: shadow.pathMapping,
+                lints: expected,
+                missingLink: mirrored.plan.missingLink,
+                outsideEntryLimit: outsideEntryLimit
+            )
+        } catch {
+            shadow.cleanupInBackground()
+            throw error
+        }
+        return shadow
     }
 
     /// ``makeWorkspace(for:baseConfigPath:)``, synchronously on the caller's thread.
@@ -288,7 +321,22 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             limit: outsideEntryLimit,
             fileManager: fileManager
         )
-        return try finish(mirrored, for: workspace, baseConfigPath: baseConfigPath)
+        let shadow = try finish(mirrored, for: workspace, baseConfigPath: baseConfigPath)
+        guard let expected = mirrored.plan.retracedFiles else { return shadow }
+        do {
+            try shadow.writeRootConfiguration()
+            try Self.check(
+                mirrorAt: shadow.root,
+                mapping: shadow.pathMapping,
+                lints: expected,
+                missingLink: mirrored.plan.missingLink,
+                outsideEntryLimit: outsideEntryLimit
+            )
+        } catch {
+            shadow.cleanup()
+            throw error
+        }
+        return shadow
     }
 
     // MARK: - Mirroring
@@ -321,6 +369,7 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             fileManager: fileManager,
             container: mirrored.container,
             externalFolders: mirrored.plan.externalFolders,
+            anchor: mirrored.plan.anchor,
             lock: mirrored.lock,
             rootInContainer: mirrored.plan.lintRoot,
             customRuleIds: loaded.customRuleIds,

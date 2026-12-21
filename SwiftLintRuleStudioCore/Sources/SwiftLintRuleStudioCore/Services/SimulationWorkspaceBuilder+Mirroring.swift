@@ -39,9 +39,13 @@ extension SimulationWorkspaceBuilder {
         let scope = try MirrorScope.make(workspaceRoot: workspaceRoot, rootConfig: rootConfig)
         let parent = try mirrorsFolder(for: scope, fileManager: fileManager)
         MirrorWriter.sweepAbandonedContainers(in: parent, fileManager: fileManager)
-        let container = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let made = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fileManager.createDirectory(
+            at: made.appendingPathComponent(scope.lintRoot, isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let container = realFolder(at: made)
         let root = container.appendingPathComponent(scope.lintRoot, isDirectory: true)
-        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         let lock: MirrorLock
         do {
             lock = try MirrorLock.acquire(in: container)
@@ -125,6 +129,15 @@ extension SimulationWorkspaceBuilder {
             }
         }
         throw MirrorUnsupportedSetupError(reason: caseMismatchReason(for: scope.workspaceRoot, caseSensitive: wanted))
+    }
+
+    /// `folder` by its real path: under `/private`, for one in the temp folder. A command-line
+    /// SwiftLint finds its working directory so; one run in the app takes the path it is given, and
+    /// matches exclusions by it.
+    nonisolated private static func realFolder(at folder: URL) -> URL {
+        guard let real = realpath(folder.path, nil) else { return folder }
+        defer { free(real) }
+        return URL(fileURLWithPath: String(cString: real), isDirectory: true)
     }
 
     /// Refuses a plan copying a folder from a volume that tells names apart by case into a

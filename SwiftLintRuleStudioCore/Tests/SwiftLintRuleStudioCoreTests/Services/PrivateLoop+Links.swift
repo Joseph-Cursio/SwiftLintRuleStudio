@@ -90,7 +90,7 @@ nonisolated extension PrivateLoop {
             testDescription: "`included` folder spelled through a link to a folder holding the workspace",
             config: "included:\n  - ../kit/Up/ws/Sources\nexcluded:\n  - Nope\n",
             links: [link("kit/Up", to: "..")],
-            outcome: .refused(saying: "which holds the workspace")
+            outcome: .lints(["ws/Sources/A.swift"])
         ),
     ]
 }

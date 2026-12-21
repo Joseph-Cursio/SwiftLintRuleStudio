@@ -45,14 +45,11 @@ nonisolated struct MirrorScope: Sendable {
     /// The `included` entries naming `.swift` files, as ``walkRoots`` holds the rest: SwiftLint
     /// lints them without walking, so it goes through a link on the way to one just once.
     let includedFiles: [[String]]
-    /// Folders outside the workspace that `included` entries name, by real path.
-    let hostedFolders: [String]
-    /// The first symlink to a folder on the way to each folder outside the workspace an
-    /// `included` entry names, when a config excludes something. SwiftLint then lists that folder
-    /// by its real path, matching exclusions there and reaching it once however many routes lead
-    /// there; so the mirror recreates the link and holds what it points at, where that really
-    /// is, rather than the folder where the entry spells it.
-    let hostedLinks: [String]
+    /// What beside the workspace the mirror must hold for the `included` entries.
+    let hosted: MirrorHosted
+    /// The walk SwiftLint makes with these configs, retraced where they don't settle whether it
+    /// ends; see ``WorkspaceMirrorPlan/discover(_:outsideEntryLimit:fileManager:)``.
+    let walk: SwiftLintFileWalk
     /// The configs the root config pulls in through `parent_config` or `child_config`, where
     /// SwiftLint will look for them; paths relative to the container.
     let referencedConfigs: [WorkspaceMirrorPlan.File]
@@ -104,13 +101,19 @@ nonisolated struct MirrorScope: Sendable {
             workspaceRoot: root.path,
             anchor: placed.anchor,
             lintRoot: placed.lintRoot,
-            reach: builder.excludesAnything ? .everyLink : .towardIncluded(placed.included),
-            walkRoots: placed.included.isEmpty ? nil : placed.included.filter { entry in
+            reach: builder.excludesAnything
+                ? .everyLink
+                : .towardIncluded(placed.included.entries + placed.included.rewritten),
+            walkRoots: placed.included.entries.isEmpty ? nil : placed.included.entries.filter { entry in
                 !(entry.last ?? "").hasSuffix(".swift") && !isLink(entry, root: root)
             },
-            includedFiles: placed.included.filter { ($0.last ?? "").hasSuffix(".swift") },
-            hostedFolders: placed.hostedFolders,
-            hostedLinks: placed.hostedLinks,
+            includedFiles: placed.included.entries.filter { ($0.last ?? "").hasSuffix(".swift") },
+            hosted: placed.included.hosted,
+            walk: SwiftLintFileWalk(
+                workspace: workspaceRoot,
+                configs: builder.writtenConfigs,
+                isComplete: builder.readsAllConfigs
+            ),
             referencedConfigs: placed.referencedConfigs,
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),

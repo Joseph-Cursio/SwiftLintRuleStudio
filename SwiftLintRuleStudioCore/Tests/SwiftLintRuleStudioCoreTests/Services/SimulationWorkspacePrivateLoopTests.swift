@@ -41,9 +41,7 @@ struct SimulationWorkspacePrivateLoopTests {
     private func makeLayout(
         config: String,
         workspace: String = "ws",
-        base: URL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShadowSymlinkTests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        base: URL = PrivateLoop.makeBase(underPrivate: true)
     ) throws -> Layout {
         let layout = Layout(base: base, workspace: base.appendingPathComponent(workspace, isDirectory: true))
         try write(config, to: layout.workspace.appendingPathComponent(".swiftlint.yml"))
@@ -52,15 +50,14 @@ struct SimulationWorkspacePrivateLoopTests {
         return layout
     }
 
-    /// The mirror plan for `layout`'s workspace: under /private, as a test's temp folder is,
-    /// unless `underPrivate` is false.
-    private func plan(_ layout: Layout, underPrivate: Bool = true) throws -> WorkspaceMirrorPlan {
+    /// The mirror plan for `layout`'s workspace, which must be under /private or not as said.
+    private func plan(_ layout: Layout, underPrivate: Bool) throws -> WorkspaceMirrorPlan {
         let scope = try MirrorScope.make(
             workspaceRoot: layout.workspace,
             rootConfig: layout.workspace.appendingPathComponent(".swiftlint.yml")
         )
-        try #require(scope.isUnderPrivate, "the temporary directory isn't under /private")
-        return try WorkspaceMirrorPlan.make(for: underPrivate ? scope : scope.underPrivate(false))
+        try #require(scope.isUnderPrivate == underPrivate, "\(layout.base.path)")
+        return try WorkspaceMirrorPlan.make(for: scope)
     }
 
     // MARK: - Tests
@@ -136,15 +133,67 @@ struct SimulationWorkspacePrivateLoopTests {
         try check(loopCase)
     }
 
+    @Test(
+        "a loop only SwiftLint's own walk settles is simulated when that ends, and refused when it doesn't",
+        arguments: PrivateLoop.retraced + PrivateLoop.retracedConfigs
+    )
+    func retracedLoop(_ loopCase: PrivateLoop.Case) throws {
+        try check(loopCase)
+    }
+
+    @Test("a mirror SwiftLint would lint other files in than the workspace is refused")
+    func mirrorReadDifferently() async throws {
+        // SwiftLint reads Vendor's path two units short, as `…/Vend`, for the emoji above the
+        // workspace and the one in it. In a mirror only the second counts: it reads `…/Vendo`,
+        // which `excluded` names. That lib is Lib only its walk settles.
+        let layout = try makeLayout(
+            config: "excluded:\n  - lib\n  - G😀/Vendo\n",
+            workspace: "w😀/ws",
+            base: PrivateLoop.makeBase(underPrivate: false)
+        )
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        try write("let x = 1\n", to: layout.workspace.appendingPathComponent("G😀/Vendor/V.swift"))
+        try link(layout.workspace.appendingPathComponent("Lib/loop"), to: "..")
+
+        try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
+    }
+
+    @Test("a mirror without the folder above the workspace a link goes on to is refused")
+    func mirrorMissingFolderAbove() async throws {
+        // In /tmp SwiftLint goes through the link once, and lints what is beside the workspace.
+        let layout = try makeLayout(config: "included:\n  - Sources\nexcluded:\n  - ../ws\n  - ../kit\n")
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        try write("let x = 1\n", to: layout.base.appendingPathComponent("Other/O.swift"))
+        try link(layout.workspace.appendingPathComponent("Sources/up"), to: "../..")
+
+        try await expectRefusedMirror(of: layout.workspace, saying: "a folder that holds the workspace")
+    }
+
+    /// Expects a mirror of `workspace` to be written and then refused: off the main actor, as Rule
+    /// Audit makes it, and on it.
+    private func expectRefusedMirror(of workspace: URL, saying reason: String) async throws {
+        let builder = SimulationWorkspaceBuilder()
+        let makeSynchronously: () throws -> SimulationWorkspace = {
+            try builder.makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
+        }
+        let error = await #expect(throws: MirrorUnsupportedSetupError.self) {
+            try await builder.makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
+        }
+        let synchronous = #expect(throws: MirrorUnsupportedSetupError.self) { try makeSynchronously() }
+        #expect(error?.reason.contains(reason) == true, "\(error?.reason ?? "")")
+        #expect(synchronous?.reason == error?.reason)
+    }
+
     private func check(_ loopCase: PrivateLoop.Case) throws {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ShadowSymlinkTests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let base = PrivateLoop.makeBase(underPrivate: loopCase.underPrivate)
         let config = loopCase.config.replacingOccurrences(of: "<base>", with: base.path)
         let layout = try makeLayout(config: config, workspace: loopCase.workspace, base: base)
         defer { try? FileManager.default.removeItem(at: layout.base) }
         for file in loopCase.files {
             try write("let x = 1\n", to: layout.base.appendingPathComponent(file))
+        }
+        for (path, text) in loopCase.configs {
+            try write(text, to: layout.base.appendingPathComponent(path))
         }
         for link in loopCase.links {
             try self.link(layout.base.appendingPathComponent(link.path), to: link.destination)
@@ -169,6 +218,15 @@ struct SimulationWorkspacePrivateLoopTests {
             #expect(plan.links.contains { $0.path == path }, "\(plan.links.map(\.path))")
             // A link with nowhere to point dangles: SwiftLint finds nothing through it.
             #expect(!plan.links.map(\.destination).contains(""), "\(plan.links)")
+
+        case .lints(let files):
+            let plan = try plan(layout, underPrivate: loopCase.underPrivate)
+            let expected = files.map { SwiftLintFileWalk.key(base.resolvingSymlinksInPath().path + "/" + $0) }
+            #expect(plan.retracedFiles?.map(SwiftLintFileWalk.key).sorted() == expected.sorted())
+            // Building the mirror checks that SwiftLint finds the same files in it.
+            try SimulationWorkspaceBuilder()
+                .makeWorkspace(for: Workspace(path: layout.workspace), baseConfigPath: nil)
+                .cleanup()
         }
     }
 }
