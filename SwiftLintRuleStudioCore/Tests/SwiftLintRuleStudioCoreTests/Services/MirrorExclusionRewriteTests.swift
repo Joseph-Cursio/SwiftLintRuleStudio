@@ -118,9 +118,12 @@ struct MirrorExclusionRewriteTests {
 
     // MARK: - The scope
 
-    private func makeWorkspace(_ config: String, in folder: String = "ws") throws -> (base: URL, workspace: URL) {
-        let base = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MirrorExclusionRewriteTests-\(UUID().uuidString)", isDirectory: true)
+    private func makeWorkspace(
+        _ config: String,
+        in folder: String = "ws",
+        underPrivate: Bool = true
+    ) throws -> (base: URL, workspace: URL) {
+        let base = PrivateLoop.makeBase(underPrivate: underPrivate)
         let workspace = base.appendingPathComponent(folder, isDirectory: true)
         try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
         try config.write(to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8)
@@ -131,10 +134,12 @@ struct MirrorExclusionRewriteTests {
         try MirrorScope.make(workspaceRoot: workspace, rootConfig: workspace.appendingPathComponent(".swiftlint.yml"))
     }
 
-    @Test("a parent's exclusion of a folder its child includes keeps nothing out, as SwiftLint merges them")
-    func mergedAway() throws {
+    @Test("a parent's exclusion of a folder its child includes keeps nothing out, except in /tmp and /var",
+          arguments: [false, true])
+    func mergedAway(underPrivate: Bool) throws {
         let (base, workspace) = try makeWorkspace(
-            "parent_config: ../parent.yml\nincluded:\n  - Sources\n  - Packages/Kit\nexcluded:\n  - Nope\n"
+            "parent_config: ../parent.yml\nincluded:\n  - Sources\n  - Packages/Kit\nexcluded:\n  - Nope\n",
+            underPrivate: underPrivate
         )
         defer { try? FileManager.default.removeItem(at: base) }
         try "excluded:\n  - ws/Packages/Kit\n".write(
@@ -142,28 +147,31 @@ struct MirrorExclusionRewriteTests {
         )
 
         let merged = try scope(of: workspace)
-        #expect(!merged.exclusions.excludes(merged.workspaceRoot + "/Packages/Kit/loop"))
+        #expect(merged.exclusions.excludes(merged.workspaceRoot + "/Packages/Kit/loop") == underPrivate)
         #expect(merged.exclusions.excludes(merged.workspaceRoot + "/Nope"))
         #expect(merged.reach == .everyLink)
 
-        // With nothing else excluded, SwiftLint lists files as it does with no exclusions.
+        // With nothing else excluded, SwiftLint then lists files as it does with no exclusions.
         try "parent_config: ../parent.yml\nincluded:\n  - Sources\n  - Packages/Kit\n".write(
             to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
         )
-        #expect(try scope(of: workspace).reach == .towardIncluded([["Sources"], ["Packages", "Kit"]]))
+        let reach = MirrorLinkReach.towardIncluded([["Sources"], ["Packages", "Kit"]])
+        #expect(try scope(of: workspace).reach == (underPrivate ? .everyLink : reach))
     }
 
-    @Test("a child config's exclusion of a folder its parent includes drops that entry")
-    func childExcludesParentsEntry() throws {
+    @Test("a child config's exclusion of a folder its parent includes drops that entry, except in /tmp and /var",
+          arguments: [false, true])
+    func childExcludesParentsEntry(underPrivate: Bool) throws {
         let (base, workspace) = try makeWorkspace(
-            "child_config: child.yml\nincluded:\n  - Sources\n  - Generated\n"
+            "child_config: child.yml\nincluded:\n  - Sources\n  - Generated\n",
+            underPrivate: underPrivate
         )
         defer { try? FileManager.default.removeItem(at: base) }
         try "excluded:\n  - Generated\n".write(
             to: workspace.appendingPathComponent("child.yml"), atomically: true, encoding: .utf8
         )
 
-        #expect(try scope(of: workspace).walkRoots == [["Sources"]])
+        #expect(try scope(of: workspace).walkRoots == [["Sources"]] + (underPrivate ? [["Generated"]] : []))
     }
 
     @Test("`${PWD}/…` names a folder in the workspace: included, it's walked; excluded, it alone is kept out")

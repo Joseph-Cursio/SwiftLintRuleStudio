@@ -103,7 +103,12 @@ nonisolated struct MirrorScope: Sendable {
             builder.configGraph.insert(resolvedConfig.standardizedFileURL.path)
             try builder.visit(resolvedConfig, base: root)
         }
-        builder.merge()
+        let fileWalk = SwiftLintFileWalk(
+            workspace: workspaceRoot,
+            configs: builder.writtenConfigs,
+            isComplete: builder.readsAllConfigs
+        )
+        builder.merge(as: fileWalk)
         let placed = try builder.place(below: holder)
         return Self(
             workspaceRoot: root.path,
@@ -118,11 +123,7 @@ nonisolated struct MirrorScope: Sendable {
             },
             includedFiles: placed.included.entries.filter { ($0.last ?? "").hasSuffix(".swift") },
             hosted: placed.included.hosted,
-            walk: SwiftLintFileWalk(
-                workspace: workspaceRoot,
-                configs: builder.writtenConfigs,
-                isComplete: builder.readsAllConfigs
-            ),
+            walk: fileWalk,
             referencedConfigs: placed.referencedConfigs,
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
