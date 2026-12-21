@@ -18,10 +18,8 @@ import Testing
 /// Each test puts one of Core's answers next to SwiftLint's own, through
 /// ``SwiftLintConfigurationProbe``.
 ///
-/// Default-mode cases steer clear of resolver divergences that predate #83 and have nothing
-/// to do with `only_rules`: `all`, an analyzer rule under `opt_in_rules`, and `enabled: false`
-/// mappings. A rule in both `opt_in_rules` and `disabled_rules` was one, until the resolver
-/// learned that `disabled_rules` wins; a case now pins it.
+/// Default-mode cases steer clear of a resolver divergence that predates #83 and has nothing
+/// to do with `only_rules`: `enabled: false` mappings (issue #128).
 ///
 /// Core is built with `.defaultIsolation(MainActor.self)`, so the suite runs on the main actor.
 @MainActor

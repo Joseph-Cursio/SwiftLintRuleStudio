@@ -175,11 +175,10 @@ struct RuleRegistryEnabledStateTests {
         #expect(registry.getRule(id: "explicit_self")?.isEnabled == true)
     }
 
-    @Test("analyzer rule listed only in opt_in_rules stays disabled")
-    func testAnalyzerRuleNotEnabledByOptInRulesList() {
-        // SwiftLint honors analyzer rules only via `analyzer_rules:`, and it
-        // also reports them as opt-in — so the analyzer branch has to be
-        // checked before the opt-in branch or a stray entry would enable them.
+    @Test("analyzer rule listed only in opt_in_rules is enabled")
+    func testAnalyzerRuleEnabledByOptInRulesList() {
+        // SwiftLint reads the two lists as one. It warns that the rule belongs in
+        // `analyzer_rules:`, and `swiftlint analyze` runs it.
         let registry = makeRegistry(rules: [
             makeRule(id: "explicit_self", isOptIn: true, isAnalyzer: true)
         ])
@@ -188,7 +187,7 @@ struct RuleRegistryEnabledStateTests {
 
         registry.syncEnabledStates(with: config)
 
-        #expect(registry.getRule(id: "explicit_self")?.isEnabled == false)
+        #expect(registry.getRule(id: "explicit_self")?.isEnabled == true)
     }
 
     @Test("analyzer rule explicitly disabled via rules dict wins over analyzer_rules")

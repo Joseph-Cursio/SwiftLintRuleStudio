@@ -249,5 +249,5 @@ enum RuleListsAgreementCases {
             rejected: false,
             expected: .exactly(["force_cast"])
         ),
-    ] + everyRuleDisabledCases + aliasCases
+    ] + everyRuleDisabledCases + aliasCases + turnedOnCases
 }

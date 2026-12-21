@@ -37,14 +37,16 @@ struct ImpactSimulatorConfigEndToEndTests {
         try content.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private func simulate(_ ruleId: String, in workspace: URL, isOptIn: Bool = false) async throws -> RuleImpactResult {
+    private func makeCLI() throws -> SwiftLintCLIActor {
         let cacheDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("ConfigEndToEndTests", isDirectory: true)
             .appendingPathComponent("cache-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
-        let simulator = ImpactSimulator(
-            swiftLintCLI: SwiftLintCLIActor(cacheManager: CacheManager(cacheDirectory: cacheDir))
-        )
+        return SwiftLintCLIActor(cacheManager: CacheManager(cacheDirectory: cacheDir))
+    }
+
+    private func simulate(_ ruleId: String, in workspace: URL, isOptIn: Bool = false) async throws -> RuleImpactResult {
+        let simulator = try ImpactSimulator(swiftLintCLI: makeCLI())
         return try await simulator.simulateRule(
             ruleId: ruleId,
             workspace: Workspace(path: workspace),
@@ -93,6 +95,35 @@ struct ImpactSimulatorConfigEndToEndTests {
 
         let result = try await simulate("identifier_name", in: workspace)
 
+        #expect(result.violationCount == 2)
+    }
+
+    @Test("a rule a parent config keeps off is counted, and turning it on in the workspace's file gives that count",
+          arguments: ["disabled_rules:\n  - identifier_name\n", "only_rules:\n  - line_length\n"])
+    func parentKeepsRuleOff(parent: String) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let workspace = base.appendingPathComponent("ws")
+        let configFile = workspace.appendingPathComponent(".swiftlint.yml")
+        try write(parent, to: base.appendingPathComponent("team.yml"))
+        try write("parent_config: ../team.yml\n", to: configFile)
+        try write("let x = 1\n", to: workspace.appendingPathComponent("Sources/A.swift"))
+        try write("let y = 1\n", to: workspace.appendingPathComponent("Sources/B.swift"))
+        func lint() async throws -> Int {
+            let data = try await makeCLI().executeLintCommand(configPath: nil, workspacePath: workspace)
+            let report = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
+            return try #require(report).count { $0["rule_id"] as? String == "identifier_name" }
+        }
+        #expect(try await lint() == 0)
+
+        let result = try await simulate("identifier_name", in: workspace)
+        #expect(result.affectedFiles.count == 2)
+
+        var config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configFile)
+        config.turnOnRule("identifier_name", kind: .standard)
+        try YAMLConfigurationEngine.save(config, to: configFile, createBackup: false)
+        #expect(try await lint() == result.violationCount)
         #expect(result.violationCount == 2)
     }
 

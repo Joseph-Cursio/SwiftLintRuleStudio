@@ -7,7 +7,8 @@ Feature: Whether a rule runs under a .swiftlint.yml
   in the scenarios tagged @undecided, and for a file it rejects. An analyzer rule that runs does so only under
   "swiftlint analyze", never "swiftlint lint".
 
-  One file is read on its own here. How nested configs combine is for a feature of its own.
+  Apart from the files a .swiftlint.yml pulls in, one file is read on its own here. How nested configs combine is for a
+  feature of its own.
 
   Rule: Without only_rules, a rule's kind decides whether it starts on or off
 
@@ -52,6 +53,29 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | line_length   | standard | yes  |
         | empty_count   | opt-in   | no   |
         | unused_import | analyzer | no   |
+
+    Scenario: "all" turns on every rule of the list's kind
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules: [all]
+        """
+      Then these rules run or not:
+        | rule          | kind     | runs |
+        | force_cast    | standard | yes  |
+        | empty_count   | opt-in   | yes  |
+        | explicit_init | opt-in   | yes  |
+        | unused_import | analyzer | no   |
+
+    Scenario: A rule in the list of the other kind runs too
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules: [unused_import]
+        analyzer_rules: [empty_count]
+        """
+      Then these rules run or not:
+        | rule          | kind     | runs |
+        | unused_import | analyzer | yes  |
+        | empty_count   | opt-in   | yes  |
 
   Rule: disabled_rules turns a rule off, whatever else lists it
 
@@ -222,35 +246,66 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | empty_count   | opt-in | no   |
         | explicit_init | opt-in | yes  |
 
+  Rule: The files a .swiftlint.yml pulls in count too
+
+    SwiftLint reads a parent_config before the file and a child_config after it, and the later one wins.
+
+    Scenario: A parent_config turns rules on and off
+      Given the file team.yml:
+        """yaml
+        disabled_rules: [identifier_name, todo]
+        opt_in_rules: [empty_count]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules: [todo]
+        """
+      Then these rules run or not:
+        | rule            | kind     | runs |
+        | identifier_name | standard | no   |
+        | todo            | standard | yes  |
+        | empty_count     | opt-in   | yes  |
+        | force_cast      | standard | yes  |
+
+    Scenario: The file's lists add to a parent_config's only_rules, and take from it
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast, line_length]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules: [empty_count]
+        disabled_rules: [line_length]
+        """
+      Then these rules run or not:
+        | rule        | kind     | runs |
+        | force_cast  | standard | yes  |
+        | line_length | standard | no   |
+        | empty_count | opt-in   | yes  |
+        | todo        | standard | no   |
+
+    Scenario: A child_config overrides the file
+      Given the file strict.yml:
+        """yaml
+        disabled_rules: [empty_count]
+        opt_in_rules: [todo]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        opt_in_rules: [empty_count]
+        disabled_rules: [todo]
+        """
+      Then these rules run or not:
+        | rule        | kind     | runs |
+        | empty_count | opt-in   | no   |
+        | todo        | standard | yes  |
+
   Rule: In these configs the app and SwiftLint disagree
 
     Each is a case in issue 128, which says what decides it on both sides.
-
-    # Case 1. SwiftLint runs every opt-in rule and every analyzer rule.
-    @undecided
-    Scenario: "all" turns on no rule
-      Given the .swiftlint.yml:
-        """yaml
-        opt_in_rules: [all]
-        analyzer_rules: [all]
-        """
-      Then these rules run or not:
-        | rule          | kind     | runs |
-        | empty_count   | opt-in   | no   |
-        | unused_import | analyzer | no   |
-
-    # Cases 2 and 3. SwiftLint runs both rules: it reads opt_in_rules and analyzer_rules as one list.
-    @undecided
-    Scenario: A rule in the list of the other kind is off
-      Given the .swiftlint.yml:
-        """yaml
-        opt_in_rules: [unused_import]
-        analyzer_rules: [empty_count]
-        """
-      Then these rules run or not:
-        | rule          | kind     | runs |
-        | unused_import | analyzer | no   |
-        | empty_count   | opt-in   | no   |
 
     # Case 4. SwiftLint has no such setting. It warns that the setting is invalid, and runs every one of these rules.
     @undecided

@@ -97,5 +97,15 @@ extension RuleStudioStepsTests {
             failingStep: "the app refuses, since only_rules would be empty",
             message: "The app refused for another reason: SwiftLint can't use"
         ),
+        FailingCase(
+            testDescription: "a refusal about a clash, said to be about a child_config",
+            steps: clash + """
+                    When the user turns on the standard rule line_length
+                    Then the app refuses, since strict.yml decides
+
+                """,
+            failingStep: "the app refuses, since strict.yml decides",
+            message: "The app refused for another reason: SwiftLint can't use"
+        ),
     ]
 }

@@ -54,30 +54,33 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     ///   which SwiftLint unions with `only_rules`. A rule already in either list is left
     ///   where it is rather than listed twice.
     /// - Otherwise an opt-in rule goes into `opt_in_rules` and an analyzer rule into
-    ///   `analyzer_rules`. A standard rule needs no list.
+    ///   `analyzer_rules`, unless `all` there or an entry in the other list has it on. A standard
+    ///   rule needs no list.
     /// - Either way it leaves `disabled_rules`.
+    ///
+    /// Outside only mode the file also overrides its `parent_config`. A standard rule that one turns off, or
+    /// leaves out of its `only_rules`, goes into `opt_in_rules`, which SwiftLint takes for a rule of any kind
+    /// there. An opt-in or analyzer rule the parent turns on needs no entry.
     ///
     /// A rule is matched under its deprecated aliases too: `disabled_rules: [if_let_shadowing]`
     /// loses that entry when `shorthand_optional_binding` is turned on, and a list already
     /// naming the rule by an alias counts as listing it.
     mutating func enableRule(_ ruleId: String, kind: RuleListKind) {
         Self.remove(ruleId, from: &disabledRules)
-        switch kind {
-        case .analyzer:
-            if usesOnlyRules, Self.list(onlyRules, names: ruleId) { return }
+        // Listing a rule twice prints "listed multiple times".
+        guard !runsBeforeChildren(ruleId, kind: kind) else { return }
+        if kind == .analyzer {
             Self.append(ruleId, to: &analyzerRules)
-
-        case .optIn, .standard:
-            if usesOnlyRules {
-                // SwiftLint runs analyzer_rules alongside only_rules, so an id already there
-                // is on; listing it in both prints "listed multiple times".
-                if !Self.list(analyzerRules, names: ruleId) {
-                    Self.append(ruleId, to: &onlyRules)
-                }
-            } else if kind == .optIn {
-                Self.append(ruleId, to: &optInRules)
-            }
+        } else if usesOnlyRules {
+            Self.append(ruleId, to: &onlyRules)
+        } else {
+            Self.append(ruleId, to: &optInRules)
         }
+    }
+
+    /// Whether the rule runs by this file and the configs SwiftLint reads before it.
+    private func runsBeforeChildren(_ ruleId: String, kind: RuleListKind) -> Bool {
+        linkedRules.before(RuleLists(self)).run(ruleId, kind: kind)
     }
 
     /// Turns `ruleId` off in the rule lists. See ``disableRules(_:kind:)``.
@@ -90,7 +93,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     /// - In only mode each rule leaves `only_rules` and `analyzer_rules`, and nothing is
     ///   added to `disabled_rules`, which SwiftLint would reject.
     /// - Otherwise an opt-in or analyzer rule leaves its list, and a standard rule goes into
-    ///   `disabled_rules`.
+    ///   `disabled_rules`, as does a rule that `all` still turns on. A `parent_config` can change which of
+    ///   the two it takes: a rule of any kind that one turns on goes into `disabled_rules`, and one it turns
+    ///   off needs no entry.
     ///
     /// The batch is checked as a whole before anything changes: it throws
     /// ``YAMLConfigError/wouldEmptyOnlyRules(ruleIds:)`` rather than empty `only_rules`.
@@ -117,7 +122,7 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             Self.remove(ruleId, from: &onlyRules)
             Self.remove(ruleId, from: &analyzerRules)
             Self.remove(ruleId, from: &optInRules)
-            if !usesOnlyRules, kind(ruleId) == .standard {
+            if !usesOnlyRules, runsBeforeChildren(ruleId, kind: kind(ruleId)) {
                 Self.append(ruleId, to: &disabledRules)
             }
         }

@@ -46,7 +46,7 @@ enum RuleStudioSteps {
     /// What the app says about the file's rule lists, and what is in the file.
     private static func defineChecks(in registry: inout StepRegistry<RuleStudioWorld>) throws {
         try registry.define("these rules run or not:") { @MainActor world, context in
-            try checkRuns(under: world.requireConfig(), against: context.dataTable())
+            try checkRuns(under: world.requireConfigKnowingLinkedRules(), against: context.dataTable())
         }
         try registry.define("the app warns that SwiftLint ignores the file") { @MainActor world, _ in
             let problem = try ConfigRuleListsProblem(world.requireConfig())
@@ -64,6 +64,13 @@ enum RuleStudioSteps {
         }
         try registry.define("the app refuses, since SwiftLint ignores the file") { @MainActor world, _ in
             try world.expectRefusal { if case .onlyRulesConflict = $0 { true } else { false } }
+        }
+        try registry.define("the app refuses, since {word} decides") { @MainActor world, context in
+            let name = context.arguments[0].text
+            try world.expectRefusal { refusal in
+                guard case let .decidedByChildConfigs(decided, _) = refusal else { return false }
+                return Array(decided.keys) == [name]
+            }
         }
         try registry.define("the .swiftlint.yml is now:") { @MainActor world, context in
             try expectEqual(

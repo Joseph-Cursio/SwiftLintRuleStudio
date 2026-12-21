@@ -69,6 +69,10 @@ public class YAMLConfigurationEngine {
         /// it: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)`` fills it in.
         var linkedCustomRuleIds: Set<String> = []
 
+        /// What the configs this file pulls in say about which rules run. Like ``linkedCustomRuleIds``, it
+        /// isn't in the file itself.
+        var linkedRules = LinkedRuleLists()
+
         /// Create an empty YAML configuration
         public init() {
             self.rules = [:]
@@ -112,6 +116,8 @@ public class YAMLConfigurationEngine {
         /// What the change does to SwiftLint, when the diff was built from two parsed
         /// configurations.
         public let changes: ConfigChangeSummary?
+        /// What each side knows of the configs it pulls in, which its text doesn't say.
+        var links = (before: YAMLConfig(), after: YAMLConfig())
 
         public var hasChanges: Bool {
             !addedRules.isEmpty || !removedRules.isEmpty || !modifiedRules.isEmpty
@@ -156,7 +162,7 @@ public class YAMLConfigurationEngine {
 
     // MARK: - Loading
 
-    /// Load configuration from file
+    /// Load configuration from file, with what the configs it pulls in say about its rules.
     public func load() throws {
         guard FileManager.default.fileExists(atPath: configPath.path) else {
             // File doesn't exist, start with empty config
@@ -169,7 +175,7 @@ public class YAMLConfigurationEngine {
         originalContent = try String(contentsOf: configPath, encoding: .utf8)
 
         // Everything past reading the file is pure — see `parse(_:)`.
-        currentConfig = try Self.parse(originalContent)
+        currentConfig = try ConfigTreeDiscovery.knowingLinkedRules(Self.parse(originalContent), at: configPath)
     }
 
     /// Read and parse the configuration at `url`, without an engine.
@@ -229,7 +235,7 @@ public class YAMLConfigurationEngine {
         let before = (try? serialize(current)) ?? ""
         let after = (try? serialize(proposed)) ?? ""
 
-        return ConfigDiff(
+        var diff = ConfigDiff(
             addedRules: addedRules.sorted(),
             removedRules: removedRules.sorted(),
             modifiedRules: Array(modifiedRules).sorted(),
@@ -238,10 +244,12 @@ public class YAMLConfigurationEngine {
             // From what's written, not the in-memory configs: a setting the serializer drops,
             // such as `enabled: false` on a rule, changes nothing SwiftLint will see.
             changes: ConfigChangeSummary(
-                from: (try? parse(before)) ?? current,
-                to: (try? parse(after)) ?? proposed
+                from: (try? parse(before))?.knowingLinks(of: current) ?? current,
+                to: (try? parse(after))?.knowingLinks(of: proposed) ?? proposed
             )
         )
+        diff.links = (current, proposed)
+        return diff
     }
 
     /// Validate configuration before saving.

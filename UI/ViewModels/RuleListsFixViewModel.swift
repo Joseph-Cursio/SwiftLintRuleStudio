@@ -36,7 +36,7 @@ final class RuleListsFixViewModel {
     /// since the banner last looked — only announces the change, so the banner refreshes.
     func prepareFix() {
         do {
-            let current = try YAMLConfigurationEngine.loadConfig(at: configPath)
+            let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
             let fixed = current.normalizedRuleLists()
             guard fixed != current else {
                 announceChange()

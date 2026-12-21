@@ -69,7 +69,10 @@ final class RuleStudioWorld {
         guard let previous else {
             throw StepFailure("The .swiftlint.yml hasn't changed, so there is no change summary.")
         }
-        let diff = YAMLConfigurationEngine.diff(from: previous, to: current)
+        let diff = YAMLConfigurationEngine.diff(
+            from: ConfigTreeDiscovery.knowingLinkedRules(previous, at: files.config),
+            to: ConfigTreeDiscovery.knowingLinkedRules(current, at: files.config)
+        )
         guard let changes = try diff.knowing(requireKnownRules()).changes else {
             throw StepFailure("The app has no change summary for this change.")
         }
@@ -141,8 +144,9 @@ final class RuleStudioWorld {
         }
     }
 
-    /// The file with the custom rules of the configs it pulls in, as Version Check, the Migration Assistant and the
-    /// Dashboard read it. A step can write those files after this one, so they are read when they are needed.
+    /// The file with the custom rules and rule lists of the configs it pulls in, as the Rule Browser, Rule Detail, Rule
+    /// Audit, Version Check, the Migration Assistant and the Dashboard read it. A step can write those files after this
+    /// one, so they are read when they are needed.
     func requireConfigKnowingLinkedRules() throws -> YAMLConfigurationEngine.YAMLConfig {
         try ConfigTreeDiscovery.knowingLinkedRules(requireConfig(), at: files.config)
     }
@@ -178,25 +182,27 @@ final class RuleStudioWorld {
     /// `When the user turns on the … rule …`. A rule that is on already fails the step, since the app would offer to
     /// turn it off.
     func turnOn(_ rule: SwiftLintRuleStudioCore.Rule) throws {
-        var changed = try requireConfig()
+        var changed = try requireConfigKnowingLinkedRules()
         guard !RuleEnablementResolver.isRuleEnabled(rule, config: changed) else {
             throw StepFailure("The app shows \(rule.id) as on already, so it can't be turned on.")
         }
         try change {
             changed.turnOnRule(rule.id, kind: RuleListKind(rule))
+            try changed.checkLinkedConfigs(allow: [rule], enabled: true)
             try save(changed)
         }
     }
 
     /// `When the user turns off …`, for one rule or several together. A rule that is off already fails the step.
     func turnOff(_ rules: [SwiftLintRuleStudioCore.Rule]) throws {
-        var changed = try requireConfig()
+        var changed = try requireConfigKnowingLinkedRules()
         for rule in rules where !RuleEnablementResolver.isRuleEnabled(rule, config: changed) {
             throw StepFailure("The app shows \(rule.id) as off already, so it can't be turned off.")
         }
         let kinds = Dictionary(rules.map { ($0.id, RuleListKind($0)) }) { first, _ in first }
         try change {
             try changed.turnOffRules(rules.map(\.id)) { kinds[$0] ?? .standard }
+            try changed.checkLinkedConfigs(allow: rules, enabled: false)
             try save(changed)
         }
     }

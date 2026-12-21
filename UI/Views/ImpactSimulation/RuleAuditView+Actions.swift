@@ -28,26 +28,47 @@ extension RuleAuditView {
         workspace?.configPath
     }
 
+    /// What came of enabling rules.
+    struct EnableOutcome {
+        let enabled: Set<String>
+        /// Why the others stay off, or nil when there are none.
+        let refusal: (any Error)?
+    }
+
     /// Turns `ruleIds` on in the configuration at `configPath`, routing each by
     /// its classification in `rules`, backing the file up first, and announcing
     /// the change so the rest of the app re-reads the configuration.
+    ///
+    /// A rule that a `child_config` turns off can't be turned on in this file, so
+    /// it is left out, and the outcome says why.
+    @discardableResult
     static func enableRules(
         _ ruleIds: Set<String>,
         configPath: URL,
         rules: [Rule]
-    ) throws {
-        var config = try YAMLConfigurationEngine.loadConfig(at: configPath)
-        let classification = ruleClassification(from: rules)
+    ) throws -> EnableOutcome {
+        var config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+        let selected = rules.filter { ruleIds.contains($0.id) }
+        let enabled = ruleIds.subtracting(config.overruledByLinkedConfigs(selected, enabled: true).map(\.id))
+        var refusal: (any Error)?
+        do {
+            try config.checkLinkedConfigs(allow: selected, enabled: true)
+        } catch {
+            refusal = error
+        }
 
-        applyEnableRules(
-            config: &config,
-            ruleIds: ruleIds.sorted(),
-            optInRuleIds: classification.optInRuleIds,
-            analyzerRuleIds: classification.analyzerRuleIds
-        )
-
-        try YAMLConfigurationEngine.save(config, to: configPath)
-        postRuleChangeNotification(ruleIds: Array(ruleIds))
+        if refusal == nil || !enabled.isEmpty {
+            let classification = ruleClassification(from: rules)
+            applyEnableRules(
+                config: &config,
+                ruleIds: enabled.sorted(),
+                optInRuleIds: classification.optInRuleIds,
+                analyzerRuleIds: classification.analyzerRuleIds
+            )
+            try YAMLConfigurationEngine.save(config, to: configPath)
+            postRuleChangeNotification(ruleIds: Array(enabled))
+        }
+        return EnableOutcome(enabled: enabled, refusal: refusal)
     }
 
     /// Splits `rules` into the opt-in and analyzer id sets that both the enable
@@ -146,10 +167,17 @@ extension RuleAuditContent {
 
         Task {
             do {
-                try RuleAuditView.enableRules(ruleIds, configPath: configPath, rules: knownRules)
+                let outcome = try RuleAuditView.enableRules(ruleIds, configPath: configPath, rules: knownRules)
 
                 // Update entries to reflect newly enabled rules
-                model.auditEntries = RuleAuditView.markEntriesEnabled(in: model.auditEntries, ruleIds: ruleIds)
+                model.auditEntries = RuleAuditView.markEntriesEnabled(
+                    in: model.auditEntries,
+                    ruleIds: outcome.enabled
+                )
+                if let refusal = outcome.refusal {
+                    model.errorMessage = refusal.localizedDescription
+                    model.showError = true
+                }
 
                 model.selectedRules.removeAll()
                 model.isEnabling = false

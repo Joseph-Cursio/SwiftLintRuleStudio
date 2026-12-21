@@ -104,6 +104,122 @@ Feature: Turning a rule on or off
         | empty_count   | opt-in | yes  |
         | explicit_init | opt-in | yes  |
 
+    Scenario: An opt-in rule that "all" turns on goes into disabled_rules
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules: [all]
+        """
+      When the user turns off the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        opt_in_rules: [all]
+        disabled_rules:
+          - empty_count
+        """
+      And these rules run or not:
+        | rule          | kind   | runs |
+        | empty_count   | opt-in | no   |
+        | explicit_init | opt-in | yes  |
+
+  Rule: A change overrides the parent_config, and leaves that file alone
+
+    Scenario: A standard rule the parent turns off goes into opt_in_rules, which SwiftLint takes it from
+      Given the file team.yml:
+        """yaml
+        disabled_rules: [identifier_name]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns on the standard rule identifier_name
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules:
+          - identifier_name
+        """
+      And these rules run or not:
+        | rule            | kind     | runs |
+        | identifier_name | standard | yes  |
+      When the user turns off the standard rule identifier_name
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        """
+
+    Scenario: A standard rule the parent's only_rules leaves out does too
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns on the standard rule todo
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules:
+          - todo
+        """
+
+    Scenario Outline: An <kind> rule the parent turns on goes into disabled_rules
+      Given the file team.yml:
+        """yaml
+        <list>: [<rule>]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns off the <kind> rule <rule>
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - <rule>
+        """
+      When the user turns on the <kind> rule <rule>
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        """
+
+      Examples:
+        | kind     | list           | rule          |
+        | opt-in   | opt_in_rules   | empty_count   |
+        | analyzer | analyzer_rules | unused_import |
+
+  Rule: What a child_config decides can't be changed in the .swiftlint.yml
+
+    SwiftLint reads a child_config last, so the app refuses the change and names that file.
+
+    Scenario: A rule the child_config turns off can't be turned on
+      Given the file strict.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        """
+      When the user turns on the standard rule todo
+      Then the app refuses, since strict.yml decides
+
+    Scenario: A rule the child_config turns on can't be turned off
+      Given the file strict.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        """
+      When the user turns off the opt-in rule empty_count
+      Then the app refuses, since strict.yml decides
+
   Rule: With only_rules, a rule joins or leaves that list, and never opt_in_rules or disabled_rules
 
     SwiftLint ignores a file that has only_rules beside either of those lists (issue 83).

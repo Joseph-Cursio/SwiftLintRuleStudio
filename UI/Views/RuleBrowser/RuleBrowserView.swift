@@ -154,7 +154,7 @@ struct RuleBrowserView: View {
         guard let workspace = dependencies.workspaceManager.currentWorkspace else { return }
         let configPath = workspace.configPath
             ?? workspace.path.appendingPathComponent(".swiftlint.yml")
-        guard let config = try? YAMLConfigurationEngine.loadConfig(at: configPath) else { return }
+        guard let config = try? ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath) else { return }
         ruleRegistry.syncEnabledStates(with: config)
     }
 }

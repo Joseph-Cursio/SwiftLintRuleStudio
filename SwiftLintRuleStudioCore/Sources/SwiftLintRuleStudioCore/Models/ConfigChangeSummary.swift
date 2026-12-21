@@ -350,9 +350,9 @@ public extension YAMLConfigurationEngine.ConfigDiff {
     /// catalog is empty, or either side doesn't parse.
     func knowing(_ rules: [Rule]) -> Self {
         guard changes != nil, !rules.isEmpty,
-              let old = try? YAMLConfigurationEngine.parse(before),
-              let new = try? YAMLConfigurationEngine.parse(after) else { return self }
-        return Self(
+              let old = try? YAMLConfigurationEngine.parse(before).knowingLinks(of: links.before),
+              let new = try? YAMLConfigurationEngine.parse(after).knowingLinks(of: links.after) else { return self }
+        var knowing = Self(
             addedRules: addedRules,
             removedRules: removedRules,
             modifiedRules: modifiedRules,
@@ -360,5 +360,7 @@ public extension YAMLConfigurationEngine.ConfigDiff {
             after: after,
             changes: ConfigChangeSummary(from: old, to: new, knownRules: rules)
         )
+        knowing.links = links
+        return knowing
     }
 }
