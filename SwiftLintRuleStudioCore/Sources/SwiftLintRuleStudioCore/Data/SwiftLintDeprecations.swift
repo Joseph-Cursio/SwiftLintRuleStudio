@@ -134,7 +134,7 @@ public enum SwiftLintDeprecations {
         "redundant_self_in_closure": DeprecationEntry(
             deprecatedInVersion: "0.63.0",
             replacement: "redundant_self",
-            message: "Renamed to 'redundant_self' (broader scope). Kept as a deprecated alias."
+            message: "Renamed to 'redundant_self', which checks only closures unless only_in_closures is false."
         ),
     ]
 
@@ -342,6 +342,25 @@ public enum SwiftLintDeprecations {
         return lhs.count < rhs.count
     }
 
+    /// The name SwiftLint `version` has for `ruleId`, if it renamed the rule in that version or before.
+    /// `variable_name` became `identifier_name` in 0.17.0, so to 0.16 it is current and this is nil. The
+    /// deprecation table carries the version a rule was renamed in.
+    public static func newName(of ruleId: String, by version: String) -> String? {
+        let deprecation = deprecatedRules[ruleId]
+        guard let newId = renamedRules[ruleId] ?? deprecation?.replacement, newId != ruleId else { return nil }
+        if let renamedIn = deprecation?.deprecatedInVersion, isVersion(version, lessThan: renamedIn) { return nil }
+        return newId
+    }
+
+    /// The deprecation of `ruleId` in a `version` that still runs it but has no rule to use instead.
+    /// Nil for a renamed rule, whose fix is its new name, and for one already removed.
+    public static func deprecationWithoutReplacement(of ruleId: String, by version: String) -> DeprecationEntry? {
+        guard let deprecation = deprecatedRules[ruleId], deprecation.replacement == nil,
+              !isVersion(version, lessThan: deprecation.deprecatedInVersion),
+              !isRemoved(ruleId, by: version) else { return nil }
+        return deprecation
+    }
+
     /// Whether `rule` was removed at or before `version`.
     public static func isRemoved(_ rule: String, by version: String) -> Bool {
         guard let removedIn = removedRules[rule]?.removedInVersion else { return false }
@@ -352,11 +371,7 @@ public enum SwiftLintDeprecations {
     /// before it, or deprecated by then with no replacement (`anyobject_protocol` from 0.50.0).
     /// Such a rule is not one to suggest enabling.
     public static func isRetired(_ ruleId: String, by version: String) -> Bool {
-        if isRemoved(ruleId, by: version) { return true }
-        if let deprecation = deprecatedRules[ruleId], deprecation.replacement == nil {
-            return !isVersion(version, lessThan: deprecation.deprecatedInVersion)
-        }
-        return false
+        isRemoved(ruleId, by: version) || deprecationWithoutReplacement(of: ruleId, by: version) != nil
     }
 
     /// `ruleIds` together with the current name of each alias among them: a configuration naming

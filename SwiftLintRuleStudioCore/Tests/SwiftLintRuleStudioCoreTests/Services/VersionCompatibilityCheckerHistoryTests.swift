@@ -93,7 +93,9 @@ struct VersionCompatibilityCheckerHistoryTests {
     func testAliasesAreRenamed(oldId: String, newId: String) {
         let config = makeConfig(optInRules: [oldId])
         let report = checker.checkCompatibility(config: config, swiftLintVersion: "0.65.0")
-        #expect(report.renamedRules == [RenamedRuleInfo(id: oldId, oldRuleId: oldId, newRuleId: newId)])
+        #expect(report.renamedRules.map(\.oldRuleId) == [oldId])
+        #expect(report.renamedRules.map(\.newRuleId) == [newId])
+        #expect(report.totalIssueCount == 1)
     }
 
     /// `redundant_self_in_closure: error` is a severity shorthand the engine keeps as a

@@ -69,20 +69,22 @@ struct VersionCompatibilityHelpersTests {
 
     private static func makeDeprecated(
         _ ruleId: String,
-        replacement: String?,
         message: String = "This rule is deprecated"
     ) -> DeprecatedRuleInfo {
         DeprecatedRuleInfo(
             id: ruleId,
             ruleId: ruleId,
             deprecatedInVersion: "0.49.0",
-            replacement: replacement,
             message: message
         )
     }
 
-    private static func makeRenamed(_ oldId: String, _ newId: String) -> RenamedRuleInfo {
-        RenamedRuleInfo(id: oldId, oldRuleId: oldId, newRuleId: newId)
+    private static func makeRenamed(
+        _ oldId: String,
+        _ newId: String,
+        message: String = "This rule was renamed"
+    ) -> RenamedRuleInfo {
+        RenamedRuleInfo(id: oldId, oldRuleId: oldId, newRuleId: newId, message: message)
     }
 
     private static func contains(_ view: some View, text: String) -> Bool {
@@ -96,7 +98,12 @@ struct VersionCompatibilityHelpersTests {
         let section = Self.makeView().removedRulesSection([Self.makeRemoved("ignore_me")])
 
         #expect(Self.contains(section, text: "Removed Rules"))
-        #expect(Self.contains(section, text: "These rules no longer exist and must be removed"))
+        #expect(
+            Self.contains(
+                section,
+                text: "These rules no longer exist. The Migration Assistant can help take them out."
+            )
+        )
     }
 
     @Test("Each removed rule shows its id, message and removal version")
@@ -139,52 +146,37 @@ struct VersionCompatibilityHelpersTests {
     @Test("The deprecated section says the rules still work")
     func deprecatedSectionHasHeading() {
         let section = Self.makeView().deprecatedRulesSection([
-            Self.makeDeprecated("old_rule", replacement: nil)
+            Self.makeDeprecated("old_rule")
         ])
 
         #expect(Self.contains(section, text: "Deprecated Rules"))
-        #expect(Self.contains(section, text: "These rules still work but should be migrated"))
+        #expect(
+            Self.contains(
+                section,
+                text: "These rules still work, but SwiftLint is giving them up with no replacement"
+            )
+        )
     }
 
-    @Test("A deprecated rule with a replacement points at it")
-    func deprecatedSectionShowsReplacement() {
+    @Test("Every deprecated rule shows its id and message")
+    func deprecatedSectionListsRules() {
         let section = Self.makeView().deprecatedRulesSection([
-            Self.makeDeprecated("old_rule", replacement: "new_rule")
+            Self.makeDeprecated("first_rule", message: "The compiler warns instead"),
+            Self.makeDeprecated("second_rule", message: "Nobody used it"),
         ])
 
-        #expect(Self.contains(section, text: "old_rule"))
-        #expect(Self.contains(section, text: "Use: new_rule"))
-    }
-
-    @Test("A deprecated rule with no replacement suggests nothing")
-    func deprecatedSectionOmitsMissingReplacement() {
-        // The rule is deprecated with nothing to migrate to, so the row must
-        // not render a dangling "Use:" label.
-        let section = Self.makeView().deprecatedRulesSection([
-            Self.makeDeprecated("orphan_rule", replacement: nil)
-        ])
-
-        #expect(Self.contains(section, text: "orphan_rule"))
-        #expect(!Self.contains(section, text: "Use: "))
-    }
-
-    @Test("Replacements are shown per rule, not shared")
-    func deprecatedSectionShowsPerRuleReplacements() {
-        let section = Self.makeView().deprecatedRulesSection([
-            Self.makeDeprecated("has_replacement", replacement: "the_new_one"),
-            Self.makeDeprecated("no_replacement", replacement: nil),
-        ])
-
-        #expect(Self.contains(section, text: "Use: the_new_one"))
-        #expect(Self.contains(section, text: "no_replacement"))
+        #expect(Self.contains(section, text: "first_rule"))
+        #expect(Self.contains(section, text: "The compiler warns instead"))
+        #expect(Self.contains(section, text: "second_rule"))
+        #expect(Self.contains(section, text: "Nobody used it"))
     }
 
     // MARK: - Renamed rules
 
-    @Test("The renamed section shows both the old and new names")
+    @Test("The renamed section shows both the old and new names, and what the rename means")
     func renamedSectionShowsBothNames() {
         let section = Self.makeView().renamedRulesSection(
-            [Self.makeRenamed("old_name", "new_name")],
+            [Self.makeRenamed("old_name", "new_name", message: "Now covers methods too")],
             onFix: { _ in },
             onFixAll: {}
         )
@@ -192,6 +184,7 @@ struct VersionCompatibilityHelpersTests {
         #expect(Self.contains(section, text: "Renamed Rules"))
         #expect(Self.contains(section, text: "old_name"))
         #expect(Self.contains(section, text: "new_name"))
+        #expect(Self.contains(section, text: "Now covers methods too"))
     }
 
     @Test("Each renamed rule offers its own Fix, plus one Fix All")

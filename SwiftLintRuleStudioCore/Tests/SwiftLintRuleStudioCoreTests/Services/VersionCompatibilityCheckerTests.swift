@@ -36,7 +36,6 @@ struct VersionCompatibilityCheckerTests {
         let report = checker.checkCompatibility(config: config, swiftLintVersion: "0.55.0")
         let deprecated = try #require(report.deprecatedRules.first)
         #expect(deprecated.ruleId == "unused_capture_list")
-        #expect(deprecated.replacement == nil)
         #expect(report.renamedRules.isEmpty)
     }
 
@@ -70,7 +69,6 @@ struct VersionCompatibilityCheckerTests {
         let deprecated = try #require(report.deprecatedRules.first)
         #expect(deprecated.ruleId == "anyobject_protocol")
         #expect(deprecated.deprecatedInVersion == "0.50.0")
-        #expect(deprecated.replacement == nil)
     }
 
     /// `opaque_over_existential` shipped only in 0.59.0.
@@ -119,16 +117,15 @@ struct VersionCompatibilityCheckerTests {
         #expect(renamed.newRuleId == "identifier_name")
     }
 
-    /// SwiftLint 0.65.0 still accepts `variable_name` as a deprecated alias of `identifier_name`.
-    @Test("Reports a deprecated alias as deprecated, never removed")
-    func testDeprecatedAliasIsNotRemoved() throws {
+    /// SwiftLint 0.65.0 still accepts `variable_name` as a deprecated alias of `identifier_name`. The
+    /// report once listed it as deprecated too, and counted two issues (#174).
+    @Test("Reports a deprecated alias once, as renamed, with the explanation")
+    func testDeprecatedAliasIsOneIssue() throws {
         let config = makeConfig(rules: ["variable_name": RuleConfiguration(enabled: true)])
         let report = checker.checkCompatibility(config: config, swiftLintVersion: "0.65.0")
-        #expect(report.removedRules.isEmpty)
-        let deprecated = try #require(report.deprecatedRules.first)
-        #expect(deprecated.ruleId == "variable_name")
-        #expect(deprecated.deprecatedInVersion == "0.17.0")
-        #expect(deprecated.replacement == "identifier_name")
+        #expect(report.totalIssueCount == 1)
+        let renamed = try #require(report.renamedRules.first)
+        #expect(renamed.message == SwiftLintDeprecations.deprecatedRules["variable_name"]?.message)
     }
 
     /// `if_let_shadowing` shipped only in 0.50.0-rc.1; 0.50.0 calls it
@@ -139,10 +136,7 @@ struct VersionCompatibilityCheckerTests {
     func testIfLetShadowingRename(version: String, renamed: Bool) {
         let config = makeConfig(optInRules: ["if_let_shadowing"])
         let report = checker.checkCompatibility(config: config, swiftLintVersion: version)
-        let rename = RenamedRuleInfo(
-            id: "if_let_shadowing", oldRuleId: "if_let_shadowing", newRuleId: "shorthand_optional_binding"
-        )
-        #expect(report.renamedRules.contains(rename) == renamed)
+        #expect(report.renamedRules.map(\.newRuleId) == (renamed ? ["shorthand_optional_binding"] : []))
     }
 
     /// Both rules still exist in 0.65.0, next to the rules the table once renamed them to.
@@ -174,11 +168,11 @@ struct VersionCompatibilityCheckerTests {
 
     // MARK: - Disabled Rules List
 
-    @Test("Detects deprecated rules in disabled_rules list")
+    @Test("Detects deprecated and renamed rules in disabled_rules list")
     func testDetectsDeprecatedInDisabledList() {
-        let config = makeConfig(disabledRules: ["variable_name"])
+        let config = makeConfig(disabledRules: ["variable_name", "inert_defer"])
         let report = checker.checkCompatibility(config: config, swiftLintVersion: "0.55.0")
-        #expect(report.deprecatedRules.map(\.ruleId) == ["variable_name"])
+        #expect(report.deprecatedRules.map(\.ruleId) == ["inert_defer"])
         #expect(report.renamedRules.map(\.oldRuleId) == ["variable_name"])
     }
 

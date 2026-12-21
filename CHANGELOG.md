@@ -42,6 +42,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A rule written as a severity shorthand (`redundant_self_in_closure: error`) is now reported and renamed, and the Migration Assistant offers Apply for a change that touches only such rules or a rule list, instead of saying "No changes needed".
 - The Migration Assistant no longer removes the last rule in `only_rules`. With `only_rules: [inert_defer]`, a migration to SwiftLint 0.58.0, which has no such rule, deleted the list, and SwiftLint then ran its default rules instead of none. The plan now has a manual step that asks you to add the rules you want first.
 - A custom rule with the name of a rule SwiftLint removed, such as `valid_docs`, is no longer taken for that rule by Version Check, the Migration Assistant or the health score, if it is defined in the same file. A migration past the removal used to take its name out of `only_rules` or `disabled_rules`, which turned the custom rule off or on.
+- Version Check and the Migration Assistant agree about renamed, deprecated and removed rules (#174):
+  - Version Check lists a renamed rule once, under Renamed Rules with its explanation. It used to list it under Deprecated Rules too, and count one problem as 2 issues.
+  - The Migration Assistant removes every rule the installed SwiftLint no longer has. It used to leave one that was gone before the previous version, such as `inert_defer` in a migration from 0.64.1 to 0.65.0, though Version Check said it had to go and had no way to remove it.
+  - The Migration Assistant names a rule that still works but is deprecated with no replacement, as a manual step. It used to say nothing about it.
 - Renaming a rule whose new name is already configured merges the two configurations instead of dropping the old one's settings.
 - A pre-release SwiftLint (`0.50.0-rc.1`) is treated as older than its release, so it isn't told to rename to, or enable, a rule that only exists from the release on. A leading `v` is ignored.
 - `enabled_rules` and `indentation` are no longer reported as rules.

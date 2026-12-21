@@ -28,7 +28,8 @@ private struct VersionOnlyCLI: SwiftLintCLIProtocol {
 struct VersionCompatibilityRenamingTests {
 
     private static let rename = RenamedRuleInfo(
-        id: "redundant_self_in_closure", oldRuleId: "redundant_self_in_closure", newRuleId: "redundant_self"
+        id: "redundant_self_in_closure", oldRuleId: "redundant_self_in_closure", newRuleId: "redundant_self",
+        message: "Renamed"
     )
 
     /// Writes `yaml` as a workspace's `.swiftlint.yml`, applies the rename as "Fix" does, waits

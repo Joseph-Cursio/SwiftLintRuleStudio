@@ -111,18 +111,12 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
         let allRuleIds = config.ruleIdsAsWritten
         let builtInIds = config.builtInRuleIdsAsWritten
 
-        // Check renamed rules. A rename is offered only once the target version has the new name:
-        // `variable_name` → `identifier_name` arrived in 0.17.0, so a 0.10 → 0.16 migration that
-        // renamed it would leave a rule 0.16 does not know. The deprecation table carries the version
-        // a rule was renamed in, and supplies a target for any deprecated rule the rename table lacks.
+        // What the file has to change depends on the target version alone, as in Version Check, however
+        // long ago SwiftLint made the change. A rename is offered only once the target version has the
+        // new name: `variable_name` → `identifier_name` arrived in 0.17.0, so a 0.10 → 0.16 migration
+        // that renamed it would leave a rule 0.16 does not know.
         for ruleId in builtInIds.sorted() {
-            let deprecation = SwiftLintDeprecations.deprecatedRules[ruleId]
-            guard let newId = SwiftLintDeprecations.renamedRules[ruleId] ?? deprecation?.replacement,
-                  newId != ruleId else { continue }
-            if let renamedIn = deprecation?.deprecatedInVersion,
-               SwiftLintDeprecations.isVersion(toVersion, lessThan: renamedIn) {
-                continue
-            }
+            guard let newId = SwiftLintDeprecations.newName(of: ruleId, by: toVersion) else { continue }
             steps.append(.renameRule(from: ruleId, newName: newId))
         }
 
@@ -130,9 +124,8 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             guard case .renameRule(let from, _) = step else { return nil }
             return from
         })
-        steps += removalSteps(
-            for: builtInIds.subtracting(renamed), in: config, fromVersion: fromVersion, toVersion: toVersion
-        )
+        steps += removalSteps(for: builtInIds.subtracting(renamed), in: config, toVersion: toVersion)
+        steps += deprecationSteps(for: builtInIds, in: config, toVersion: toVersion)
 
         // Check for new rules available (informational). A rule the target version has retired
         // is not available: `anyobject_protocol` arrived in 0.27.0, was deprecated in 0.50.0 and
@@ -164,7 +157,7 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
 
     // MARK: - Private
 
-    /// The steps for the rules among `ruleIds` removed after `fromVersion`, up to `toVersion`.
+    /// The steps for the rules among `ruleIds` that `toVersion` no longer has.
     ///
     /// When those are all `only_rules` lists, the list's rules get one manual step instead. An empty
     /// `only_rules` is SwiftLint's default mode, so removing them would turn on every default rule in a
@@ -172,14 +165,9 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
     private func removalSteps(
         for ruleIds: Set<String>,
         in config: YAMLConfigurationEngine.YAMLConfig,
-        fromVersion: String,
         toVersion: String
     ) -> [MigrationStep] {
-        let removed = ruleIds.sorted().filter { ruleId in
-            guard let entry = SwiftLintDeprecations.removedRules[ruleId] else { return false }
-            return SwiftLintDeprecations.isVersion(fromVersion, lessThan: entry.removedInVersion)
-                && !SwiftLintDeprecations.isVersion(toVersion, lessThan: entry.removedInVersion)
-        }
+        let removed = ruleIds.sorted().filter { SwiftLintDeprecations.isRemoved($0, by: toVersion) }
         let kept = wouldEmptyOnlyRules(removing: removed, from: config) ? Set(config.onlyRules ?? []) : []
 
         var steps = removed.filter { !kept.contains($0) }.map { ruleId in
@@ -196,6 +184,31 @@ public final class MigrationAssistant: MigrationAssistantProtocol {
             ))
         }
         return steps
+    }
+
+    /// A manual step for each of `ruleIds` that `toVersion` deprecates with no replacement: the rule still
+    /// runs, so whether to drop it already is the user's choice.
+    ///
+    /// When `only_rules` lists only such rules and removed ones, dropping them all would empty it, so the
+    /// step for a rule in the list says to add others first.
+    private func deprecationSteps(
+        for ruleIds: Set<String>,
+        in config: YAMLConfigurationEngine.YAMLConfig,
+        toVersion: String
+    ) -> [MigrationStep] {
+        let retired = ruleIds.filter { SwiftLintDeprecations.isRetired($0, by: toVersion) }
+        let lastOnlyRules = wouldEmptyOnlyRules(removing: Array(retired), from: config) ? config.onlyRules ?? [] : []
+
+        return ruleIds.sorted().compactMap { ruleId in
+            SwiftLintDeprecations.deprecationWithoutReplacement(of: ruleId, by: toVersion).map { deprecation in
+                var text = "Consider removing '\(ruleId)': \(deprecation.message)"
+                if lastOnlyRules.contains(ruleId) {
+                    text += " Add other rules to only_rules first: emptying the list would turn on SwiftLint's "
+                        + "default rules."
+                }
+                return .manualAction(description: text)
+            }
+        }
     }
 
     private func wouldEmptyOnlyRules(

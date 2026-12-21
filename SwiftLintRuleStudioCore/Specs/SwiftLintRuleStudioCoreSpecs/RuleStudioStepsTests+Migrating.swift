@@ -28,7 +28,7 @@ extension RuleStudioStepsTests {
 
                 """,
             failingStep: plan,
-            message: "+ | Auto | Rename 'variable_name' to 'identifier_name' |"
+            message: "+ | Auto | Rename 'variable_name' to 'identifier_name' "
         ),
         FailingCase(
             testDescription: "a plan under columns the step doesn't know",
@@ -45,7 +45,7 @@ extension RuleStudioStepsTests {
             testDescription: "a plan, said to be empty",
             steps: installed + oldRules + "    Then \(noPlan)\n",
             failingStep: noPlan,
-            message: "The migration plan shows Auto: Rename 'variable_name' to 'identifier_name'."
+            message: "The migration plan shows Auto: Rename 'variable_name' to 'identifier_name';"
         ),
         FailingCase(
             testDescription: "a plan before the app knows its SwiftLint",
@@ -72,13 +72,12 @@ extension RuleStudioStepsTests {
             testDescription: "a report with an issue missing",
             steps: installed + oldRules + """
                     Then Version Check reports:
-                      | section          | rule          | label                |
-                      | Deprecated Rules | variable_name | Use: identifier_name |
-                      | Renamed Rules    | variable_name | → identifier_name    |
+                      | section       | rule          | label             |
+                      | Renamed Rules | variable_name | → identifier_name |
 
                 """,
             failingStep: "Version Check reports:",
-            message: "+ | Removed Rules    | inert_defer   | Removed in 0.58.0    |"
+            message: "+ | Removed Rules | inert_defer   | Removed in 0.58.0 |"
         ),
         FailingCase(
             testDescription: "issues, said to be none",

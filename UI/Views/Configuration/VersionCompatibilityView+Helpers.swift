@@ -5,7 +5,7 @@ extension VersionCompatibilityView {
     func removedRulesSection(_ rules: [RemovedRuleInfo]) -> some View {
         issueSection(
             title: "Removed Rules",
-            subtitle: "These rules no longer exist and must be removed",
+            subtitle: "These rules no longer exist. The Migration Assistant can help take them out.",
             color: .red,
             icon: "xmark.circle.fill"
         ) {
@@ -31,7 +31,7 @@ extension VersionCompatibilityView {
     func deprecatedRulesSection(_ rules: [DeprecatedRuleInfo]) -> some View {
         issueSection(
             title: "Deprecated Rules",
-            subtitle: "These rules still work but should be migrated",
+            subtitle: "These rules still work, but SwiftLint is giving them up with no replacement",
             color: .orange,
             icon: "exclamationmark.triangle.fill"
         ) {
@@ -46,11 +46,6 @@ extension VersionCompatibilityView {
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if let replacement = rule.replacement {
-                        Text("Use: \(replacement)")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                    }
                 }
             }
         }
@@ -82,6 +77,9 @@ extension VersionCompatibilityView {
                                 .font(.system(.body, design: .monospaced))
                                 .fontWeight(.semibold)
                         }
+                        Text(rule.message)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("Fix") {

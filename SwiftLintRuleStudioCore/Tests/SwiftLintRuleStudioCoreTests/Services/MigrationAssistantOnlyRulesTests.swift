@@ -46,6 +46,28 @@ struct MigrationAssistantOnlyRulesTests {
         #expect(config.onlyRules == [other == "variable_name" ? "identifier_name" : other])
     }
 
+    /// The advice for a deprecated rule must not lead to the empty list the removal steps avoid.
+    @Test("Advice to drop the last rules in only_rules says to add others first", arguments: [
+        (["inert_defer"], "0.54.0", true), (["inert_defer", "force_cast"], "0.54.0", false),
+        (["anyobject_protocol", "inert_defer"], "0.57.0", true),
+    ])
+    func testDeprecatedLastOnlyRules(onlyRules: [String], toVersion: String, warns: Bool) throws {
+        let config = makeConfig(onlyRules: onlyRules)
+        let plan = assistant.detectMigrations(config: config, fromVersion: "0.53.0", toVersion: toVersion)
+        let advice = try #require(plan.manualSteps.first { $0.description.contains("removing 'inert_defer'") })
+        #expect(advice.description.contains("Add other rules to only_rules first") == warns)
+    }
+
+    /// Dropping a deprecated rule from another list empties nothing.
+    @Test("Advice about a rule in another list has no only_rules warning")
+    func testDeprecatedElsewhere() throws {
+        var config = makeConfig(onlyRules: ["inert_defer"])
+        config.analyzerRules = ["unused_capture_list"]
+        let plan = assistant.detectMigrations(config: config, fromVersion: "0.53.0", toVersion: "0.54.0")
+        let advice = try #require(plan.manualSteps.first { $0.description.contains("'unused_capture_list'") })
+        #expect(advice.description.contains("only_rules") == false)
+    }
+
     /// The app reads the file again to apply a plan, so it can differ from the one the plan was made for.
     @Test("A plan made before only_rules lost its other rules doesn't empty it")
     func testOutdatedPlanKeepsOnlyRules() {

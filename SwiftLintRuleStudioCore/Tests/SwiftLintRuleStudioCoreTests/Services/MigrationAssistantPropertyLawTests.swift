@@ -17,10 +17,12 @@
 //      rename r → t     r is configured, t is r's rename (or its deprecation's
 //                       replacement), t ≠ r, and the target version has t: not
 //                       below the version r was renamed in
-//      remove r         r is configured, r was removed in a version v with
-//                       from < v ≤ to, and r is not being renamed, unless r is in
-//                       an only_rules that names nothing but such rules
+//      remove r         r is configured, r was removed at or before `to`, however
+//                       long before `from`, and r is not being renamed, unless r
+//                       is in an only_rules that names nothing but such rules
 //      emptied-list note  names the rules of such an only_rules; absent otherwise
+//      consider r       r is configured, and deprecated by `to` with no
+//                       replacement, but not removed by then
 //      new-rules note   names each rule added after `from`, up to `to`, that
 //                       `to` has not retired (removed, or deprecated with no
 //                       replacement) and the config does not use under its own
@@ -162,11 +164,10 @@ struct MigrationAssistantPropertyLawTests {
         return target
     }
 
-    /// Whether `rule` was removed in a version after `from`, up to `to`.
-    private static func removedBetween(_ rule: String, from: String, to target: String) -> Bool {
+    /// Whether `rule` was removed at or before `target`.
+    private static func removed(_ rule: String, by target: String) -> Bool {
         guard let removedIn = SwiftLintDeprecations.removedRules[rule]?.removedInVersion else { return false }
-        return SwiftLintDeprecations.isVersion(from, lessThan: removedIn)
-            && !SwiftLintDeprecations.isVersion(target, lessThan: removedIn)
+        return !SwiftLintDeprecations.isVersion(target, lessThan: removedIn)
     }
 
     /// The rules the plan's new-rules note lists, or nil when it has no note.
@@ -179,13 +180,11 @@ struct MigrationAssistantPropertyLawTests {
         return nil
     }
 
-    /// The rules of an `only_rules` that names nothing but rules removed between the two versions, whose
+    /// The rules of an `only_rules` that names nothing but rules the target version has removed, whose
     /// removal would leave it empty. No rule is both renamed and removed.
     private static func rulesKeptInOnlyRules(for spec: MigrationSpec) -> Set<String> {
         let only = config(for: spec).onlyRules ?? []
-        let allRemoved = only.allSatisfy {
-            removedBetween($0, from: versions[spec.fromIndex], to: versions[spec.toIndex])
-        }
+        let allRemoved = only.allSatisfy { removed($0, by: versions[spec.toIndex]) }
         return allRemoved ? Set(only) : []
     }
 
@@ -228,21 +227,33 @@ struct MigrationAssistantPropertyLawTests {
         }
     }
 
-    @Test("a configured rule is removed exactly when its removal falls in the window and it is not renamed")
-    func removalsFollowTheWindow() async {
+    @Test("a configured rule is removed exactly when the target version no longer has it and it is not renamed")
+    func removalsFollowTheTarget() async {
         await propertyCheck(input: Self.specGenerator()) { spec in
             let plan = Self.plan(for: spec)
-            let fromVersion = Self.versions[spec.fromIndex]
             let toVersion = Self.versions[spec.toIndex]
             let renamed = Self.renames(in: plan)
             let expected = Self.configuredIds(Self.config(for: spec)).filter {
-                Self.removedBetween($0, from: fromVersion, to: toVersion) && renamed[$0] == nil
+                Self.removed($0, by: toVersion) && renamed[$0] == nil
             }
             let kept = Self.rulesKeptInOnlyRules(for: spec)
             #expect(Self.removals(in: plan) == expected.subtracting(kept))
             let notes = plan.manualSteps.map(\.description).filter { $0.hasPrefix("only_rules") }
             #expect(notes.count == (kept.isEmpty ? 0 : 1))
             #expect(kept.allSatisfy { notes.first?.contains($0) == true })
+        }
+    }
+
+    @Test("a configured rule the target version only deprecates gets one manual step")
+    func deprecationsAreLeftToTheUser() async {
+        await propertyCheck(input: Self.specGenerator()) { spec in
+            let target = Self.versions[spec.toIndex]
+            let expected = Self.configuredIds(Self.config(for: spec)).sorted().filter {
+                Self.retired($0, by: target) && !Self.removed($0, by: target)
+            }
+            let notes = Self.plan(for: spec).manualSteps.map(\.description).filter { $0.hasPrefix("Consider removing") }
+            #expect(notes.count == expected.count)
+            #expect(zip(notes, expected).allSatisfy { $0.contains("'\($1)'") })
         }
     }
 
@@ -329,11 +340,11 @@ struct MigrationAssistantPropertyLawTests {
     }
 
     /// A removed rule that is not also renamed, which no example test used when these laws
-    /// were written.
-    @Test("anyobject_protocol is removed exactly when the range crosses 0.57.0", arguments: [
-        ("0.50.0", "0.57.0", true), ("0.50.0", "0.56.0", false), ("0.57.0", "0.60.0", false), ("0.56.0", "0.70.0", true)
+    /// were written. From 0.57.0 on, the plan once left it, though Version Check said it had to go (#174).
+    @Test("anyobject_protocol is removed exactly when the target is 0.57.0 or later", arguments: [
+        ("0.50.0", "0.57.0", true), ("0.50.0", "0.56.0", false), ("0.57.0", "0.60.0", true), ("0.56.0", "0.70.0", true)
     ])
-    func anyObjectProtocolRemovalWindow(from: String, toVersion: String, removes: Bool) {
+    func anyObjectProtocolRemoval(from: String, toVersion: String, removes: Bool) {
         var config = YAMLConfigurationEngine.YAMLConfig()
         config.optInRules = ["anyobject_protocol"]
         let plan = Self.assistant.detectMigrations(config: config, fromVersion: from, toVersion: toVersion)

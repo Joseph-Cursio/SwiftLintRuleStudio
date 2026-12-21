@@ -7,24 +7,23 @@
 
 // MARK: - Report Types
 
+/// A rule SwiftLint still runs but is giving up, with no rule to use instead. One it renamed is a
+/// `RenamedRuleInfo`, though SwiftLint calls the old name deprecated too.
 nonisolated public struct DeprecatedRuleInfo: Sendable, Identifiable, Equatable {
     public let id: String
     public let ruleId: String
     public let deprecatedInVersion: String
-    public let replacement: String?
     public let message: String
 
     public init(
         id: String,
         ruleId: String,
         deprecatedInVersion: String,
-        replacement: String?,
         message: String
     ) {
         self.id = id
         self.ruleId = ruleId
         self.deprecatedInVersion = deprecatedInVersion
-        self.replacement = replacement
         self.message = message
     }
 }
@@ -55,18 +54,24 @@ nonisolated public struct RenamedRuleInfo: Sendable, Identifiable, Equatable {
     public let id: String
     public let oldRuleId: String
     public let newRuleId: String
+    /// What the rename means for the rule, such as an option that keeps the old behavior.
+    public let message: String
 
     public init(
         id: String,
         oldRuleId: String,
-        newRuleId: String
+        newRuleId: String,
+        message: String
     ) {
         self.id = id
         self.oldRuleId = oldRuleId
         self.newRuleId = newRuleId
+        self.message = message
     }
 }
 
+/// The rules of a configuration that the installed SwiftLint has renamed, deprecated or removed, each
+/// in one list only, so `totalIssueCount` counts each once.
 nonisolated public struct CompatibilityReport: Sendable, Equatable {
     public let swiftLintVersion: String
     public let deprecatedRules: [DeprecatedRuleInfo]
@@ -140,68 +145,43 @@ public final class VersionCompatibilityChecker: VersionCompatibilityCheckerProto
     // MARK: - Private
 
     private func findDeprecatedRules(in ruleIds: Set<String>, version: String) -> [DeprecatedRuleInfo] {
-        var results: [DeprecatedRuleInfo] = []
-        for ruleId in ruleIds.sorted() {
-            if let entry = SwiftLintDeprecations.deprecatedRules[ruleId] {
-                // Only report if current version is >= deprecated version
-                if !SwiftLintDeprecations.isVersion(version, lessThan: entry.deprecatedInVersion) {
-                    // Skip if also removed (will appear in removed list)
-                    if let removedEntry = SwiftLintDeprecations.removedRules[ruleId] {
-                        if !SwiftLintDeprecations.isVersion(version, lessThan: removedEntry.removedInVersion) {
-                            continue // Will appear in removed rules
-                        }
-                    }
-                    results.append(DeprecatedRuleInfo(
-                        id: ruleId,
-                        ruleId: ruleId,
-                        deprecatedInVersion: entry.deprecatedInVersion,
-                        replacement: entry.replacement,
-                        message: entry.message
-                    ))
-                }
+        ruleIds.sorted().compactMap { ruleId in
+            SwiftLintDeprecations.deprecationWithoutReplacement(of: ruleId, by: version).map { entry in
+                DeprecatedRuleInfo(
+                    id: ruleId,
+                    ruleId: ruleId,
+                    deprecatedInVersion: entry.deprecatedInVersion,
+                    message: entry.message
+                )
             }
         }
-        return results
     }
 
     private func findRemovedRules(in ruleIds: Set<String>, version: String) -> [RemovedRuleInfo] {
-        var results: [RemovedRuleInfo] = []
-        for ruleId in ruleIds.sorted() {
-            if let entry = SwiftLintDeprecations.removedRules[ruleId] {
-                if !SwiftLintDeprecations.isVersion(version, lessThan: entry.removedInVersion) {
-                    results.append(RemovedRuleInfo(
-                        id: ruleId,
-                        ruleId: ruleId,
-                        removedInVersion: entry.removedInVersion,
-                        replacement: entry.replacement,
-                        message: entry.message
-                    ))
-                }
-            }
+        ruleIds.sorted().compactMap { ruleId in
+            guard SwiftLintDeprecations.isRemoved(ruleId, by: version),
+                  let entry = SwiftLintDeprecations.removedRules[ruleId] else { return nil }
+            return RemovedRuleInfo(
+                id: ruleId,
+                ruleId: ruleId,
+                removedInVersion: entry.removedInVersion,
+                replacement: entry.replacement,
+                message: entry.message
+            )
         }
-        return results
     }
 
     private func findRenamedRules(in ruleIds: Set<String>, version: String) -> [RenamedRuleInfo] {
-        var results: [RenamedRuleInfo] = []
-        for ruleId in ruleIds.sorted() {
-            if let newId = SwiftLintDeprecations.renamedRules[ruleId], newId != ruleId {
-                // A rename is an issue only once the installed version has the new name:
-                // `identifier_name` replaced `variable_name` in 0.17.0, so a config for 0.16 that
-                // still says `variable_name` is current, not renamed. The deprecation table carries
-                // the version each rule was renamed in.
-                if let renamedIn = SwiftLintDeprecations.deprecatedRules[ruleId]?.deprecatedInVersion,
-                   SwiftLintDeprecations.isVersion(version, lessThan: renamedIn) {
-                    continue
-                }
-                results.append(RenamedRuleInfo(
+        ruleIds.sorted().compactMap { ruleId in
+            SwiftLintDeprecations.newName(of: ruleId, by: version).map { newId in
+                RenamedRuleInfo(
                     id: ruleId,
                     oldRuleId: ruleId,
-                    newRuleId: newId
-                ))
+                    newRuleId: newId,
+                    message: SwiftLintDeprecations.deprecatedRules[ruleId]?.message ?? ""
+                )
             }
         }
-        return results
     }
 
     private func findNewRulesAvailable(configRuleIds: Set<String>, version: String) -> [String] {
