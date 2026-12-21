@@ -17,6 +17,11 @@ public protocol ViolationStorageProtocol: Sendable {
     func resolveViolations(_ violationIds: [UUID]) async throws
     func deleteViolations(for workspaceId: UUID) async throws
     func getViolationCount(filter: ViolationFilter, workspaceId: UUID?) async throws -> Int
+    /// Remember that an analysis of the workspace finished, whatever it found.
+    func recordAnalysis(of workspaceId: UUID, at date: Date) async throws
+    /// Whether an analysis of the workspace has finished, in this launch or an earlier one, so
+    /// that no stored violations means a clean workspace rather than one never analyzed.
+    func hasAnalysis(of workspaceId: UUID) async throws -> Bool
 }
 
 // MARK: - Errors

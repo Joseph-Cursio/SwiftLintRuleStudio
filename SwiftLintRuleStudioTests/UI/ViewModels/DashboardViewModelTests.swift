@@ -5,7 +5,6 @@
 //  The Dashboard's counts and health report for a workspace.
 //
 
-import Combine
 import Foundation
 @testable import SwiftLintRuleStudio
 @testable import SwiftLintRuleStudioCore
@@ -16,6 +15,8 @@ import Testing
 /// satisfies the protocol's async requirements: it has nothing to await.
 private final class StubViolationStorage: ViolationStorageProtocol, @unchecked Sendable {
     var violations: [Violation] = []
+    /// The workspaces an analysis has finished for.
+    var analyzed: Set<UUID> = []
 
     func storeViolations(_: [Violation], for _: UUID) throws {
         // The stub ignores this call.
@@ -31,21 +32,10 @@ private final class StubViolationStorage: ViolationStorageProtocol, @unchecked S
         // The stub ignores this call.
     }
     func getViolationCount(filter _: ViolationFilter, workspaceId _: UUID?) throws -> Int { violations.count }
-}
-
-/// Reports the workspaces in `analyzed` as analyzed this launch; never runs an analysis.
-@MainActor
-private final class StubWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
-    var analyzed: Set<UUID> = []
-    let isAnalyzing = false
-    var isAnalyzingPublisher: AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
-    var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { Just(nil).eraseToAnyPublisher() }
-
-    func analyze(workspace _: Workspace, configPath _: URL?) throws -> AnalysisResult {
-        AnalysisResult(violations: [], filesAnalyzed: 0, duration: 0, startedAt: .now, completedAt: .now)
+    func recordAnalysis(of _: UUID, at _: Date) {
+        // The stub ignores this call.
     }
-
-    func hasAnalyzed(workspaceID: UUID) -> Bool { analyzed.contains(workspaceID) }
+    func hasAnalysis(of workspaceId: UUID) -> Bool { analyzed.contains(workspaceId) }
 }
 
 /// A config engine whose load always fails, as an unreadable `.swiftlint.yml` would.
@@ -117,13 +107,11 @@ struct DashboardViewModelTests {
 
     private func makeViewModel(
         storage: StubViolationStorage = StubViolationStorage(),
-        workspaceAnalyzer: StubWorkspaceAnalyzer = StubWorkspaceAnalyzer(),
         engine: ((URL) -> any YAMLConfigurationEngineProtocol)? = nil
     ) -> DashboardViewModel {
         DashboardViewModel(
             analyzer: ConfigurationHealthAnalyzer(),
             violationStorage: storage,
-            workspaceAnalyzer: workspaceAnalyzer,
             makeConfigEngine: engine ?? { YAMLConfigurationEngine(configPath: $0) }
         )
     }
@@ -160,8 +148,10 @@ struct DashboardViewModelTests {
             violation(.error, suppressed: true),
             violation(.warning, resolved: true),
         ]
+        let workspace = try makeWorkspace(config: nil)
+        storage.analyzed = [workspace.id]
         let viewModel = makeViewModel(storage: storage)
-        await viewModel.load(rules: rules, workspace: try makeWorkspace(config: nil))
+        await viewModel.load(rules: rules, workspace: workspace)
 
         let stats = try #require(viewModel.stats)
         #expect(stats.errors == 2)
@@ -178,12 +168,12 @@ struct DashboardViewModelTests {
         #expect(stats.warnings == nil)
     }
 
-    @Test("A workspace analyzed clean this launch shows zero errors and warnings")
+    @Test("A workspace analyzed clean shows zero errors and warnings")
     func testCleanAnalysis() async throws {
         let workspace = try makeWorkspace(config: nil)
-        let workspaceAnalyzer = StubWorkspaceAnalyzer()
-        workspaceAnalyzer.analyzed = [workspace.id]
-        let viewModel = makeViewModel(workspaceAnalyzer: workspaceAnalyzer)
+        let storage = StubViolationStorage()
+        storage.analyzed = [workspace.id]
+        let viewModel = makeViewModel(storage: storage)
         await viewModel.load(rules: rules, workspace: workspace)
 
         let stats = try #require(viewModel.stats)

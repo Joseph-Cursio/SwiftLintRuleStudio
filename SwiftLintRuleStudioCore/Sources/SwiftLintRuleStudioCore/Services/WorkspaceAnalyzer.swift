@@ -24,9 +24,6 @@ public protocol WorkspaceAnalyzerProtocol: AnyObject {
     var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { get }
     /// Analyze a workspace for violations.
     func analyze(workspace: Workspace, configPath: URL?) async throws -> AnalysisResult
-    /// Whether an analysis of this workspace has finished since launch, so that no stored
-    /// violations means a clean workspace rather than one never analyzed.
-    func hasAnalyzed(workspaceID: UUID) -> Bool
 }
 
 /// Service for analyzing workspaces with SwiftLint
@@ -52,8 +49,6 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
     public let swiftLintCLI: SwiftLintCLIProtocol
     public let violationStorage: ViolationStorageProtocol
     public let fileTracker: FileTracker
-    /// Workspaces with a finished `analyze(workspace:configPath:)` since launch.
-    private var analyzedWorkspaceIDs: Set<UUID> = []
     // Stores a cancel action for the in-flight analyze() call so that
     // cancelAnalysis() can reach it even though analyze() returns a value.
     private var pendingAnalysisCancellation: (@Sendable () -> Void)?
@@ -123,6 +118,8 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                 try Task.checkCancellation()
                 let configHash = try self.calculateConfigHash(configPath: configPath ?? workspace.configPath)
                 try await self.violationStorage.storeViolations(violations, for: workspace.id)
+                // A clean run stores no violations, so this is all that shows it finished.
+                try await self.violationStorage.recordAnalysis(of: workspace.id, at: startedAt)
                 try Task.checkCancellation()
 
                 let result = self.makeResult(
@@ -132,7 +129,6 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                     configHash: configHash,
                     warningThresholdError: report.warningThresholdError
                 )
-                self.analyzedWorkspaceIDs.insert(workspace.id)
                 self.finalizeAnalysisSuccess(result: result, violationsCount: violations.count)
                 return result
             } catch is CancellationError {
@@ -154,10 +150,6 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
         } onCancel: {
             task.cancel()
         }
-    }
-
-    public func hasAnalyzed(workspaceID: UUID) -> Bool {
-        analyzedWorkspaceIDs.contains(workspaceID)
     }
 
     /// Analyze specific files incrementally

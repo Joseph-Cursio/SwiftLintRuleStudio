@@ -74,6 +74,24 @@ extension ViolationStorageActor {
         return statement.columnInt(at: 0)
     }
 
+    /// Whether an analysis of the workspace has finished. Stored violations count as well as a
+    /// record of one: versions before the record was kept left nothing else.
+    public func hasAnalysis(of workspaceId: UUID) throws -> Bool {
+        guard let database else {
+            throw ViolationStorageError.databaseNotOpen
+        }
+        let statement = try database.prepare("""
+        SELECT EXISTS (SELECT 1 FROM workspace_analyses WHERE workspace_id = ?1)
+            OR EXISTS (SELECT 1 FROM violations WHERE workspace_id = ?1);
+        """)
+        statement.bind(workspaceId.uuidString, at: 1)
+
+        guard statement.step() == .row else {
+            throw ViolationStorageError.sqlError(database.lastErrorMessage)
+        }
+        return statement.columnInt(at: 0) != 0
+    }
+
     private struct FilterQuery {
         let whereClause: String
         let parameters: [Any]

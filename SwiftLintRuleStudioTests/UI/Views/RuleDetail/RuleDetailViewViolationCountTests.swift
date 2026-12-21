@@ -27,18 +27,14 @@ private final class FailingViolationStorage: ViolationStorageProtocol, @unchecke
     func resolveViolations(_: [UUID]) throws { throw ReadError() }
     func deleteViolations(for _: UUID) throws { throw ReadError() }
     func getViolationCount(filter _: ViolationFilter, workspaceId _: UUID?) throws -> Int { throw ReadError() }
+    func recordAnalysis(of _: UUID, at _: Date) throws { throw ReadError() }
+    func hasAnalysis(of _: UUID) throws -> Bool { throw ReadError() }
 }
 
 /// An analyzer the test drives: sending `true` then `false` is an analysis starting and finishing.
 @MainActor
 private final class ControllableWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     let analyzing = CurrentValueSubject<Bool, Never>(false)
-    /// The workspaces an analysis has finished for.
-    var analyzed: Set<UUID>
-
-    init(analyzed: Set<UUID> = []) {
-        self.analyzed = analyzed
-    }
 
     var isAnalyzing: Bool { analyzing.value }
     var isAnalyzingPublisher: AnyPublisher<Bool, Never> { analyzing.eraseToAnyPublisher() }
@@ -47,8 +43,6 @@ private final class ControllableWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     func analyze(workspace _: Workspace, configPath _: URL?) throws -> AnalysisResult {
         AnalysisResult(violations: [], filesAnalyzed: 0, duration: 0, startedAt: .now, completedAt: .now)
     }
-
-    func hasAnalyzed(workspaceID: UUID) -> Bool { analyzed.contains(workspaceID) }
 }
 
 @MainActor
@@ -122,10 +116,9 @@ struct RuleDetailViewViolationCountTests {
     private static func load(
         _ count: RuleViolationCount,
         storage: any ViolationStorageProtocol,
-        workspaceID: UUID? = UUID(),
-        analyzer: ControllableWorkspaceAnalyzer = ControllableWorkspaceAnalyzer()
+        workspaceID: UUID? = UUID()
     ) async {
-        await count.load(ruleID: "test_rule", workspaceID: workspaceID, storage: storage, analyzer: analyzer)
+        await count.load(ruleID: "test_rule", workspaceID: workspaceID, storage: storage)
     }
 
     // MARK: - Loading
@@ -155,32 +148,30 @@ struct RuleDetailViewViolationCountTests {
     func neverAnalyzedHasNoCount() async {
         let count = RuleViolationCount()
         // Another workspace's analysis says nothing about this one.
-        let analyzer = ControllableWorkspaceAnalyzer(analyzed: [UUID()])
-        await Self.load(count, storage: MockViolationStorageForViewModel(), analyzer: analyzer)
+        let storage = MockViolationStorageForViewModel()
+        storage.analyzedWorkspaceIDs = [UUID()]
+        await Self.load(count, storage: storage)
         #expect(count.state == .notAnalyzed)
     }
 
-    @Test("A workspace analyzed clean this launch counts 0")
+    @Test("A workspace analyzed clean counts 0")
     func analyzedCleanCountsZero() async {
         let workspaceID = UUID()
         let count = RuleViolationCount()
-        await Self.load(
-            count,
-            storage: MockViolationStorageForViewModel(),
-            workspaceID: workspaceID,
-            analyzer: ControllableWorkspaceAnalyzer(analyzed: [workspaceID])
-        )
+        let storage = MockViolationStorageForViewModel()
+        storage.analyzedWorkspaceIDs = [workspaceID]
+        await Self.load(count, storage: storage, workspaceID: workspaceID)
         #expect(count.state == .loaded(0))
     }
 
     @Test(
-        "Violations stored by an earlier launch show the workspace was analyzed, so this rule counts 0",
+        "A rule without open violations counts 0 when the analysis stored others",
         arguments: [
             ViolationInspectorViewModelTestHelpers.createTestViolation(ruleID: "other_rule"),
             ViolationInspectorViewModelTestHelpers.createTestViolation(suppressed: true),
         ]
     )
-    func earlierLaunchCountsZero(_ stored: Violation) async {
+    func otherStoredViolationsCountZero(_ stored: Violation) async {
         let storage = MockViolationStorageForViewModel()
         storage.storedViolations = [stored]
         let count = RuleViolationCount()
@@ -249,10 +240,9 @@ struct RuleDetailViewViolationCountTests {
         let workspaceManager = WorkspaceManager.createForTesting(testName: #function)
         try workspaceManager.openWorkspace(at: tempDir)
         let workspaceID = try #require(workspaceManager.currentWorkspace?.id)
+        let storage = MockViolationStorageForViewModel()
         let analyzer = ControllableWorkspaceAnalyzer()
-        let container = Self.container(
-            storage: MockViolationStorageForViewModel(), workspaceManager: workspaceManager, analyzer: analyzer
-        )
+        let container = Self.container(storage: storage, workspaceManager: workspaceManager, analyzer: analyzer)
         let count = RuleViolationCount()
 
         Self.host(count, container: container)
@@ -260,7 +250,7 @@ struct RuleDetailViewViolationCountTests {
         #expect(await Self.wait(for: .notAnalyzed, in: count))
 
         analyzer.analyzing.send(true)
-        analyzer.analyzed = [workspaceID]
+        storage.analyzedWorkspaceIDs = [workspaceID]
         analyzer.analyzing.send(false)
 
         #expect(await Self.wait(for: .loaded(0), in: count))

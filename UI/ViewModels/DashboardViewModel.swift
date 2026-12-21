@@ -32,18 +32,15 @@ final class DashboardViewModel {
 
     private let analyzer: ConfigurationHealthAnalyzerProtocol
     private let violationStorage: ViolationStorageProtocol
-    private let workspaceAnalyzer: any WorkspaceAnalyzerProtocol
     private let makeConfigEngine: (URL) -> any YAMLConfigurationEngineProtocol
 
     init(
         analyzer: ConfigurationHealthAnalyzerProtocol,
         violationStorage: ViolationStorageProtocol,
-        workspaceAnalyzer: any WorkspaceAnalyzerProtocol,
         makeConfigEngine: @escaping (URL) -> any YAMLConfigurationEngineProtocol
     ) {
         self.analyzer = analyzer
         self.violationStorage = violationStorage
-        self.workspaceAnalyzer = workspaceAnalyzer
         self.makeConfigEngine = makeConfigEngine
     }
 
@@ -95,17 +92,13 @@ final class DashboardViewModel {
     /// The workspace's open violations, or nil when it hasn't been analyzed or they
     /// couldn't be loaded.
     private func openViolations(in workspace: Workspace, problems: inout [String]) async -> [Violation]? {
-        let stored: [Violation]
         do {
-            stored = try await violationStorage.fetchViolations(filter: .all, workspaceId: workspace.id)
+            guard try await violationStorage.hasAnalysis(of: workspace.id) else { return nil }
+            return try await violationStorage.fetchViolations(filter: .all, workspaceId: workspace.id)
+                .filter { !$0.suppressed && $0.resolvedAt == nil }
         } catch {
             problems.append("Couldn't load violations: \(error.localizedDescription)")
             return nil
         }
-        // The analyzer only remembers this launch; stored violations show an earlier one.
-        guard workspaceAnalyzer.hasAnalyzed(workspaceID: workspace.id) || !stored.isEmpty else {
-            return nil
-        }
-        return stored.filter { !$0.suppressed && $0.resolvedAt == nil }
     }
 }
