@@ -27,15 +27,14 @@ final class RuleViolationCount {
     /// Read the count for `ruleID` from storage.
     ///
     /// With no workspace open nothing is stored, so the count is 0. In an open one, a 0 counts
-    /// only once it has been analyzed, as on the Dashboard: `analyzer` only remembers this
-    /// launch, and any stored violation, of whatever rule, shows an earlier one. A reload keeps showing the
-    /// last count until the new one arrives, so the section doesn't flash a spinner after every
-    /// analysis. A failed read says so rather than showing 0, which would read as a clean rule.
+    /// only once it has been analyzed, in this launch or an earlier one, as on the Dashboard. A
+    /// reload keeps showing the last count until the new one arrives, so the section doesn't flash
+    /// a spinner after every analysis. A failed read says so rather than showing 0, which would
+    /// read as a clean rule.
     func load(
         ruleID: String,
         workspaceID: UUID?,
-        storage: any ViolationStorageProtocol,
-        analyzer: any WorkspaceAnalyzerProtocol
+        storage: any ViolationStorageProtocol
     ) async {
         guard let workspaceID else {
             state = .loaded(0)
@@ -43,11 +42,10 @@ final class RuleViolationCount {
         }
         let filter = ViolationFilter(ruleIDs: [ruleID], suppression: .unsuppressedOnly)
         do {
+            // Asked first, so that a first analysis finishing between the two reads leaves "not
+            // analyzed" until the reload after it, not a 0 read before it stored its violations.
+            let isAnalyzed = try await storage.hasAnalysis(of: workspaceID)
             let count = try await storage.getViolationCount(filter: filter, workspaceId: workspaceID)
-            var isAnalyzed = count > 0 || analyzer.hasAnalyzed(workspaceID: workspaceID)
-            if !isAnalyzed {
-                isAnalyzed = try await storage.getViolationCount(filter: .all, workspaceId: workspaceID) > 0
-            }
             // A load superseded by a newer one (another workspace, a finished analysis) leaves
             // the state to the newer load.
             guard !Task.isCancelled else { return }

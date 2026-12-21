@@ -41,54 +41,40 @@ struct WorkspaceAnalyzerStateTests {
         #expect(didEnterAnalyzing)
     }
 
-    @Test("WorkspaceAnalyzer remembers which workspaces it has finished analyzing")
-    func testHasAnalyzed() async throws {
+    @Test("A finished analysis is recorded for its workspace, even when it found nothing")
+    func testFinishedAnalysisIsRecorded() async throws {
         let mockCLI = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()
         let mockStorage = WorkspaceAnalyzerTestHelpers.createMockViolationStorage()
         let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
-        let other = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
-        defer {
-            Task {
-                WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace)
-                WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(other)
-            }
-        }
+        defer { Task { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) } }
         await WorkspaceAnalyzerTestHelpers.setupMockCLI(mockCLI, output: Data("[]".utf8))
 
-        let (before, after, otherAfter) = try await WorkspaceAnalyzerTestHelpers.withWorkspaceAnalyzer(
+        let result = try await WorkspaceAnalyzerTestHelpers.withWorkspaceAnalyzer(
             swiftLintCLI: mockCLI,
             violationStorage: mockStorage
         ) { analyzer in
-            let before = analyzer.hasAnalyzed(workspaceID: workspace.id)
-            _ = try await analyzer.analyze(workspace: workspace)
-            return (
-                before,
-                analyzer.hasAnalyzed(workspaceID: workspace.id),
-                analyzer.hasAnalyzed(workspaceID: other.id)
-            )
+            try await analyzer.analyze(workspace: workspace)
         }
 
-        #expect(!before)
-        #expect(after, "a clean run counts: no violations is a result")
-        #expect(!otherAfter)
+        #expect(result.violations.isEmpty)
+        #expect(mockStorage.analysisDates == [workspace.id: result.startedAt])
     }
 
-    @Test("A failed analysis doesn't count as analyzed")
-    func testFailedAnalysisIsNotAnalyzed() async throws {
+    @Test("A failed analysis isn't recorded")
+    func testFailedAnalysisIsNotRecorded() async throws {
         let mockCLI = MockSwiftLintCLIActor(shouldFail: true)
         let mockStorage = WorkspaceAnalyzerTestHelpers.createMockViolationStorage()
         let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
         defer { Task { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) } }
 
-        let analyzed = try await WorkspaceAnalyzerTestHelpers.withWorkspaceAnalyzer(
+        try await WorkspaceAnalyzerTestHelpers.withWorkspaceAnalyzer(
             swiftLintCLI: mockCLI,
             violationStorage: mockStorage
         ) { analyzer in
             _ = try? await analyzer.analyze(workspace: workspace)
-            return analyzer.hasAnalyzed(workspaceID: workspace.id)
         }
 
-        #expect(!analyzed)
+        #expect(mockStorage.analysisDates.isEmpty)
     }
 
     @Test("WorkspaceAnalyzer can cancel analysis")

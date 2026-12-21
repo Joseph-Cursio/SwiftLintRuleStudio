@@ -88,6 +88,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Set Severity in the Rule Browser skips rules that are off (#150). It used to write settings for them, and SwiftLint then warned about those settings on every run. The preview names the rules that were skipped. If every selected rule is off, an alert says so instead.
 - The Dashboard's "Enable Recommended Opt-In Rules" names the same rules each time for the same configuration: the first three that aren't on, in alphabetical order (#156). Which three it named could change each time the app started.
 - The Violation Inspector says when a workspace's warnings reach `warning_threshold` (#171). `swiftlint lint` adds an error for it and fails, but the app dropped that error, and the Explorer's own lint never made it. A banner above the violations now shows SwiftLint's message. It isn't counted as a violation: it belongs to no file or rule
+- A workspace whose last analysis found no violations still shows zero after a relaunch (#173). Rule Detail and the Dashboard said it hadn't been analyzed yet, until it was analyzed again. A workspace that an earlier version found clean needs one more analysis.
 
 ---
 

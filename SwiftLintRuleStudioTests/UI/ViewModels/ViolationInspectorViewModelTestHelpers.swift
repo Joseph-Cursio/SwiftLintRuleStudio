@@ -15,7 +15,6 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     /// Fires during `analyze`, letting a test simulate work that happens while an
     /// analysis is in flight (e.g. the user switching to another workspace).
     var onAnalyze: (@MainActor () -> Void)?
-    private(set) var analyzedWorkspaceIDs: Set<UUID> = []
     private let mockStorage: MockViolationStorageForViewModel
 
     init(mockStorage: MockViolationStorageForViewModel) {
@@ -31,7 +30,7 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
         }
 
         try mockStorage.storeViolations(mockViolations, for: workspace.id)
-        analyzedWorkspaceIDs.insert(workspace.id)
+        mockStorage.recordAnalysis(of: workspace.id, at: .now)
         onAnalyze?()
 
         return AnalysisResult(
@@ -43,16 +42,14 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
             warningThresholdError: mockWarningThresholdError
         )
     }
-
-    func hasAnalyzed(workspaceID: UUID) -> Bool {
-        analyzedWorkspaceIDs.contains(workspaceID)
-    }
 }
 
 // @unchecked Sendable: Test mock with controlled single-threaded access in tests
 class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sendable {
     var storedViolations: [Violation] = []
     var storedWorkspaceIds: [UUID] = []
+    /// The workspaces an analysis has finished for.
+    var analyzedWorkspaceIDs: Set<UUID> = []
     /// Fires at the start of `fetchViolations`, letting a test mutate state (e.g.
     /// the view model's selection) during a repaint-from-storage.
     var onFetch: (() -> Void)?
@@ -90,6 +87,15 @@ class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sen
         }
 
         return filtered
+    }
+
+    func recordAnalysis(of workspaceId: UUID, at _: Date) {
+        analyzedWorkspaceIDs.insert(workspaceId)
+    }
+
+    /// Like the real storage, takes any stored violation as a sign of an analysis.
+    func hasAnalysis(of workspaceId: UUID) -> Bool {
+        analyzedWorkspaceIDs.contains(workspaceId) || !storedViolations.isEmpty
     }
 
     func suppressViolations(_ violationIds: [UUID], reason: String) throws {

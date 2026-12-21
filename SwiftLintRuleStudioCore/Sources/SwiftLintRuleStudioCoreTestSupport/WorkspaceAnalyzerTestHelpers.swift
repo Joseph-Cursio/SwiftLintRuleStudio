@@ -13,6 +13,8 @@ import SwiftLintCLISeam
 // @unchecked Sendable: Test mock with controlled single-threaded access in tests
 public final class MockViolationStorage: ViolationStorageProtocol, @unchecked Sendable {
     public var storedViolations: [Violation] = []
+    /// When each workspace's last recorded analysis ran.
+    public var analysisDates: [UUID: Date] = [:]
 
     public func storeViolations(_ violations: [Violation], for _: UUID) async throws {
         await Task.yield()
@@ -39,6 +41,16 @@ public final class MockViolationStorage: ViolationStorageProtocol, @unchecked Se
 
     public func deleteViolations(for _: UUID) async throws {
         await Task.yield()
+    }
+
+    public func recordAnalysis(of workspaceId: UUID, at date: Date) async throws {
+        await Task.yield()
+        analysisDates[workspaceId] = date
+    }
+
+    public func hasAnalysis(of workspaceId: UUID) async throws -> Bool {
+        await Task.yield()
+        return analysisDates[workspaceId] != nil
     }
 }
 

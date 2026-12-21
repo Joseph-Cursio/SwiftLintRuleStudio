@@ -293,14 +293,35 @@ extension ViolationStorageActor {
         try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 2)
     }
 
-    /// Delete all violations for a workspace
+    /// Delete all violations for a workspace, and the record of its analysis: with the results
+    /// gone, having none no longer means that the workspace is clean.
     public func deleteViolations(for workspaceId: UUID) throws {
         guard let database else {
             throw ViolationStorageError.databaseNotOpen
         }
 
-        let statement = try database.prepare("DELETE FROM violations WHERE workspace_id = ?;")
+        // The record goes first: if the second delete fails, the violations left behind still
+        // show that the workspace was analyzed.
+        for table in ["workspace_analyses", "violations"] {
+            let statement = try database.prepare("DELETE FROM \(table) WHERE workspace_id = ?;")
+            statement.bind(workspaceId.uuidString, at: 1)
+            guard statement.step() == .done else {
+                throw ViolationStorageError.sqlError(database.lastErrorMessage)
+            }
+        }
+    }
+
+    /// Remember that an analysis of the workspace finished, replacing the date of an earlier one.
+    public func recordAnalysis(of workspaceId: UUID, at date: Date) throws {
+        guard let database else {
+            throw ViolationStorageError.databaseNotOpen
+        }
+
+        let statement = try database.prepare(
+            "INSERT OR REPLACE INTO workspace_analyses (workspace_id, analyzed_at) VALUES (?, ?);"
+        )
         statement.bind(workspaceId.uuidString, at: 1)
+        statement.bind(date.timeIntervalSince1970, at: 2)
         guard statement.step() == .done else {
             throw ViolationStorageError.sqlError(database.lastErrorMessage)
         }

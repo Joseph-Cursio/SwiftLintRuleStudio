@@ -175,8 +175,7 @@ struct DashboardView: View {
               !ruleRegistry.rules.isEmpty else { return }
         let model = viewModel ?? DashboardViewModel(
             analyzer: dependencies.configurationHealthAnalyzer,
-            violationStorage: dependencies.violationStorage,
-            workspaceAnalyzer: dependencies.workspaceAnalyzer
+            violationStorage: dependencies.violationStorage
         ) { configPath in
             // The view model reads the config through the protocol; this is where the
             // production engine is chosen, the same way RuleDetailView does.

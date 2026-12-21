@@ -16,7 +16,8 @@ extension ViolationStorageActor {
         return dbDir.appendingPathComponent("violations.db")
     }
 
-    /// Create the violations database schema if it does not already exist
+    /// Create the database's tables and indexes where they don't already exist. A database from
+    /// before `workspace_analyses` gains it here, empty.
     static func createSchema(in database: SQLiteDatabase) throws {
         let createViolationsTable = """
         CREATE TABLE IF NOT EXISTS violations (
@@ -43,7 +44,16 @@ extension ViolationStorageActor {
         CREATE INDEX IF NOT EXISTS idx_violations_workspace_rule ON violations(workspace_id, rule_id);
         """
 
+        // One row per analyzed workspace: a clean analysis leaves no violations to show it ran.
+        let createAnalysesTable = """
+        CREATE TABLE IF NOT EXISTS workspace_analyses (
+            workspace_id TEXT PRIMARY KEY,
+            analyzed_at REAL NOT NULL
+        );
+        """
+
         try database.execute(createViolationsTable)
+        try database.execute(createAnalysesTable)
         try database.execute(createIndexes)
     }
 }
