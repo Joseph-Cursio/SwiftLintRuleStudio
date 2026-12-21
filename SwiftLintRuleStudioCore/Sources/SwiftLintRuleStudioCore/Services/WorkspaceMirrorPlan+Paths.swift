@@ -230,14 +230,14 @@ nonisolated extension WorkspaceMirrorPlan {
     }
 
     /// The `.swiftlint.yml` in `folder` or the nearest folder above it, up to `/`, passing over
-    /// those in `skipping` (by resolved path), as SwiftLint passes over the configs that make up
-    /// the configuration.
+    /// those at the paths in `skipping`, as SwiftLint passes over the configs that make up the
+    /// configuration — but not over one a link leads to one of them from.
     static func nearestConfig(from folder: URL, fileManager: FileManager, skipping: Set<String> = []) -> URL? {
         var current = folder
         while true {
             let candidate = current.appendingPathComponent(ConfigTreeDiscovery.configFileName)
             if fileManager.fileExists(atPath: candidate.path),
-               !skipping.contains(candidate.resolvingSymlinksInPath().path) {
+               !skipping.contains(candidate.path) {
                 return candidate
             }
             guard current.path != "/" else { return nil }

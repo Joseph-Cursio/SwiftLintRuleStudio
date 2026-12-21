@@ -56,8 +56,10 @@ nonisolated struct MirrorScope: Sendable {
     /// The configs the root config pulls in through `parent_config` or `child_config`, where
     /// SwiftLint will look for them; paths relative to the container.
     let referencedConfigs: [WorkspaceMirrorPlan.File]
-    /// The root config and the configs it pulls in, by resolved path. SwiftLint looking for a
-    /// file's nested config passes over these, as they already make up the configuration.
+    /// The root config and the configs it pulls in, by the paths SwiftLint reads them at: a link
+    /// among them, or on the way to one, isn't resolved. SwiftLint looking for a file's nested
+    /// config passes over these paths, as they already make up the configuration, but not over
+    /// another that leads to one of the files.
     let configGraph: Set<String>
     /// What the root config and the configs it pulls in exclude. SwiftLint applies it in the
     /// mirror too: the mirror writes each entry to name its place there (see
@@ -98,7 +100,7 @@ nonisolated struct MirrorScope: Sendable {
         if let resolvedConfig = rootConfig.map({
             $0.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent($0.lastPathComponent)
         }) {
-            builder.configGraph.insert(resolvedConfig.resolvingSymlinksInPath().path)
+            builder.configGraph.insert(resolvedConfig.standardizedFileURL.path)
             try builder.visit(resolvedConfig, base: root)
         }
         builder.merge()
