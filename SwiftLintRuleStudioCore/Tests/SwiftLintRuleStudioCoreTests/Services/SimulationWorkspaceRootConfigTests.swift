@@ -9,6 +9,7 @@
 import Foundation
 @testable import SwiftLintRuleStudioCore
 import Testing
+import Yams
 
 struct SimulationWorkspaceRootConfigTests {
 
@@ -116,5 +117,39 @@ struct SimulationWorkspaceRootConfigTests {
         #expect(child.isRootConfiguration)
         // SwiftLint reads a pulled-in config's paths from its own folder, so the copy's is too.
         #expect(child.original.excluded == ["../Sources/Gen"])
+    }
+
+    @Test("a parent or child config that isn't there is named as one no mirror has",
+          arguments: ["parent_config", "child_config"])
+    func missingReferenceStaysMissing(key: String) throws {
+        // In the mirror `../.swiftlint.yml` may be a copy of one further up, which SwiftLint would read.
+        let layout = try makeLayout()
+        defer { layout.remove() }
+        let config = layout.workspace.appendingPathComponent(".swiftlint.yml")
+        try write("\(key): ../.swiftlint.yml\ndisabled_rules:\n  - todo\n", to: config)
+
+        let shadow = try makeShadow(layout)
+        defer { shadow.cleanup() }
+
+        let mirrored = try #require(shadow.configs.first).original
+        let missing = "../" + SimulationWorkspaceBuilder.missingConfigName
+        #expect(mirrored.passthroughNodes[key] == Node(missing))
+        #expect(mirrored.disabledRules == ["todo"])
+    }
+
+    @Test("a parent config is looked for from the workspace when the root config is a link")
+    func referenceOfLinkedRootConfigIsKept() throws {
+        let layout = try makeLayout()
+        defer { layout.remove() }
+        let config = layout.workspace.appendingPathComponent(".swiftlint.yml")
+        try write("parent_config: base.yml\n", to: layout.folder.appendingPathComponent("shared/root.yml"))
+        try write("disabled_rules:\n  - todo\n", to: layout.workspace.appendingPathComponent("base.yml"))
+        try FileManager.default.createSymbolicLink(atPath: config.path, withDestinationPath: "../shared/root.yml")
+
+        let shadow = try makeShadow(layout)
+        defer { shadow.cleanup() }
+
+        #expect(shadow.configs.map(\.relativePath) == [".swiftlint.yml", "base.yml"])
+        #expect(shadow.configs.first?.original.passthroughNodes["parent_config"] == Node("base.yml"))
     }
 }
