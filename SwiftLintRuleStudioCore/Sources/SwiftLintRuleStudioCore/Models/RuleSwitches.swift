@@ -23,9 +23,10 @@ struct RuleSwitches {
     let allAnalyzer: Bool
 
     init(_ config: YAMLConfigurationEngine.YAMLConfig) {
-        // SwiftLint still reads the deprecated `enabled_rules` when `opt_in_rules` is absent.
-        let optInList = config.optInRules
-            ?? config.passthroughNodes["enabled_rules"]?.sequence?.compactMap(\.string)
+        // SwiftLint still reads the deprecated `enabled_rules` when `opt_in_rules` is absent, but not
+        // beside one it can't read.
+        let enabledRules = config.unreadNodes["opt_in_rules"] == nil ? config.passthroughNodes["enabled_rules"] : nil
+        let optInList = config.optInRules ?? enabledRules?.sequence?.compactMap(\.string)
         let listedOptIn = Self.canonical(optInList)
         let listedAnalyzer = Self.canonical(config.analyzerRules)
         let listedOnly = Self.canonical(config.onlyRules)

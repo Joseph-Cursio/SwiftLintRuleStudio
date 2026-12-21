@@ -189,12 +189,48 @@ extension YAMLConfigurationEngine {
             }
         }
 
-        // Re-emit unmodeled top-level keys (custom_rules, etc.) exactly as parsed.
-        for (key, node) in config.passthroughNodes where result[key] == nil {
-            result[key] = node
+        // Re-emit unmodeled top-level keys (custom_rules, etc.) exactly as parsed, and lists
+        // SwiftLint ignores that nothing has replaced.
+        for (key, node) in config.passthroughNodes.merging(config.unreadNodes, uniquingKeysWith: { $1 })
+        where result[key] == nil {
+            result[key] = try keepingTypes(in: node)
         }
 
         return result
+    }
+
+    /// `node` written so that it reads back with the same types. Yams leaves tags out, so text that
+    /// only a tag makes text (`!!str 2020-01-01`) needs quotes, and a number in them must lose them.
+    private static func keepingTypes(in node: Node) throws -> Node {
+        switch node {
+        case .scalar(let scalar):
+            let value = parseScalarValue(scalar)
+            let isPlain = scalar.style == .plain || scalar.style == .any
+            let written = Node.Scalar(scalar.string, Tag(isPlain ? .implicit : .str), scalar.style)
+            return LayoutPreservingEdit.sameValue(parseScalarValue(written), value) ? node : try represented(value)
+
+        case .sequence(var sequence):
+            for index in sequence.indices {
+                sequence[index] = try keepingTypes(in: sequence[index])
+            }
+            return .sequence(sequence)
+
+        case .mapping(var mapping):
+            for index in mapping.indices {
+                mapping[index].value = try keepingTypes(in: mapping[index].value)
+            }
+            return .mapping(mapping)
+
+        case .alias:
+            return node
+        }
+    }
+
+    private static func represented(_ value: Any) throws -> Node {
+        guard let representable = value as? any NodeRepresentable else {
+            throw YAMLConfigError.serializationError("\(value) has no YAML form")
+        }
+        return try representable.represented()
     }
 
     /// The serialized Node for one rule — a scalar for `line_length: 120`-style

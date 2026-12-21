@@ -101,6 +101,11 @@ public class YAMLConfigurationEngine {
         /// that editing and re-saving a config never silently drops them.
         var passthroughNodes: [String: Node] = [:]
 
+        /// The lists, and the reporter, whose value SwiftLint can't read, so ignores: a list with a
+        /// date in it, or one with every entry commented out. The field for each is nil, and a save
+        /// writes these back as they were unless it has a value by then.
+        var unreadNodes: [String: Node] = [:]
+
         /// Rule keys whose value was a bare integer scalar (`line_length: 120`,
         /// sugar for `warning: 120`). The value *is* parsed into ``rules`` so the
         /// app understands it; this set records the shorthand so serialization

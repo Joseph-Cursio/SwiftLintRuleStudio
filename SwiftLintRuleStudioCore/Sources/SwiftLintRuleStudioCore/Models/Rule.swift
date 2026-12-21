@@ -96,6 +96,9 @@ nonisolated public struct AnyCodable: Codable, Hashable, @unchecked Sendable {
         case let bool as Bool:
             try container.encode(bool)
 
+        case let nullOrDate as YAMLNullOrDate:
+            try container.encode(nullOrDate.description)
+
         case let array as [Any]:
             try container.encode(array.map { Self($0) })
 
