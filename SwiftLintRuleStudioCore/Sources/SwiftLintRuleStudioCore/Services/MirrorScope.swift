@@ -17,8 +17,8 @@ import Foundation
 /// (``withPlaces(for:)``). The lint root is the path from the anchor down to the workspace,
 /// by the folders' own names, so a path climbing out of the workspace — `included:
 /// [../Shared]`, `parent_config: ../../.swiftlint.yml` — lands in the container just as it lands
-/// beside the real workspace. Anything it can't place that way (an absolute path, one climbing
-/// further, a remote config) is refused with ``MirrorUnsupportedSetupError``.
+/// beside the real workspace. An absolute path is written that way in the mirror. Anything it can't
+/// place (a path climbing further, a remote config) is refused with ``MirrorUnsupportedSetupError``.
 nonisolated struct MirrorScope: Sendable {
     /// Where the mirrors of folders outside the workspace that links point into are kept, in
     /// the container. Not a name a workspace's neighbour is likely to have.
@@ -94,7 +94,7 @@ nonisolated struct MirrorScope: Sendable {
                     + "it uses changes again. Open \(root.path) instead to simulate."
             )
         }
-        var builder = MirrorScopeBuilder(root: root)
+        var builder = MirrorScopeBuilder(root: root, workingDirectory: workspaceRoot)
         // Its folder resolved like the root's, so what it pulls in compares with the root; the
         // file itself not, as a config that is a link still reads paths from where it is.
         if let resolvedConfig = rootConfig.map({

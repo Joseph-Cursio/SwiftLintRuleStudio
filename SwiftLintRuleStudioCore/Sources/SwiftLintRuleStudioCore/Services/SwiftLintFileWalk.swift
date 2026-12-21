@@ -22,7 +22,8 @@ import Foundation
 /// ``SwiftLintFilenameMatcher/Counting``), so the walk is made both ways, and counts only when
 /// both find the same files.
 nonisolated struct SwiftLintFileWalk: Sendable {
-    /// One config's `included` and `excluded`, as written.
+    /// One config's `included` and `excluded`, as written but for the environment variables the app has,
+    /// filled in (see ``ConfigPathVariables``).
     struct Config: Sendable {
         /// The config's file; nil for the root config, read as `.swiftlint.yml` in the workspace.
         let file: URL?
@@ -127,7 +128,7 @@ nonisolated struct SwiftLintFileWalk: Sendable {
         let config: Int
         /// Which of that config's `included` or `excluded` entries it is.
         let index: Int
-        /// Where SwiftLint takes it to lead, any environment variable but `PWD` left as written.
+        /// Where SwiftLint takes it to lead, an environment variable the app hasn't left as written.
         let url: URL
         /// Whether it names such a variable. `PWD` the app sets to the workspace.
         let hasVariable: Bool

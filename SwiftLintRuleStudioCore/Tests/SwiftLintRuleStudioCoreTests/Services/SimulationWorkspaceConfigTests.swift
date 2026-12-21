@@ -96,6 +96,18 @@ struct SimulationWorkspaceConfigTests {
         #expect(layout.containers.isEmpty)
     }
 
+    @Test("a config the root config pulls in that SwiftLint can't read fails the simulation, saying what follows")
+    func unreadableParentConfigFails() throws {
+        let layout = try makeLayout(config: "parent_config: base.yml\n")
+        defer { layout.remove() }
+        try write("line_length: [\n", to: layout.workspace.appendingPathComponent("base.yml"))
+
+        let error = #expect(throws: MirrorUnsupportedSetupError.self) {
+            _ = try makeShadow(layout)
+        }
+        #expect(error?.reason.contains("falls back to its default configuration") == true)
+    }
+
     @Test("a root config SwiftLint can't read is replaced by the defaults, as SwiftLint replaces it")
     func unreadableRootConfigFallsBack() throws {
         let layout = try makeLayout(config: "line_length: [\n")

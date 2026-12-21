@@ -244,16 +244,19 @@ public struct ConfigTreeDiscovery {
         for (key, step) in [("parent_config", -1), ("child_config", 1)] {
             var current = GraphNode(config: config, folder: configPath.deletingLastPathComponent(), isRemote: false)
             var position = 0
-            while let written = current.config?.passthroughNodes[key]?.string {
+            while let reference = current.config?.passthroughNodes[key]?.string {
+                // A variable can hold a remote config's address too.
+                let written = ConfigPathVariables.fill(reference, workspaceRoot: workspaceRoot)
                 position += step
                 if written.hasPrefix("http://") || written.hasPrefix("https://") {
                     guard let url = URL(string: written), visited.insert(written).inserted else { break }
                     let remote = remoteConfig(
                         at: url,
-                        written: written,
+                        // Not filled in: a variable may well hold a token.
+                        written: reference,
+                        cachedAt: remoteConfigCacheURL(for: written, in: workspaceRoot),
                         pulledInFrom: current.folder,
-                        position: position,
-                        workspaceRoot: workspaceRoot
+                        position: position
                     )
                     graph.referenced.append(remote)
                     current = GraphNode(config: remote.config, folder: current.folder, isRemote: true)
@@ -297,15 +300,14 @@ public struct ConfigTreeDiscovery {
     }
 
     /// A remote config the root config pulls in, as SwiftLint last fetched it into
-    /// the workspace; with no config when it hasn't yet.
+    /// the workspace; with no config when it hasn't yet. It is shown as `written`.
     private static func remoteConfig(
         at url: URL,
         written: String,
+        cachedAt cached: URL,
         pulledInFrom folder: URL,
-        position: Int,
-        workspaceRoot: URL
+        position: Int
     ) -> DiscoveredConfig {
-        let cached = remoteConfigCacheURL(for: written, in: workspaceRoot)
         let loaded = FileManager.default.fileExists(atPath: cached.path)
             ? LoadedConfig.read(cached)
             : .absent

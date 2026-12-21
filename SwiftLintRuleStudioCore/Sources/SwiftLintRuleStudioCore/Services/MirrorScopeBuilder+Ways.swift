@@ -71,4 +71,27 @@ nonisolated extension MirrorScopeBuilder {
         ) else { return false }
         return above.deletingLastPathComponent().path != folder
     }
+
+    /// `components`, an absolute path's, as ``MirrorLinkReach`` holds an entry.
+    func relativeToRoot(_ components: [String]) -> [String] {
+        let common = commonPrefixCount(components)
+        return Array(repeating: "..", count: rootComponents.count - common) + components.dropFirst(common)
+    }
+
+    func isFile(_ target: Target) -> Bool {
+        var isFolder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: target.path, isDirectory: &isFolder) && !isFolder.boolValue
+    }
+
+    /// Refuses the `included` entry `entry`, filled in, when it is a pattern spelled with the `/private`
+    /// macOS hides: in the first config SwiftLint finds nothing for one.
+    func checkPattern(_ entry: String, written: String) throws {
+        let start = WorkingDirectoryVariable.starts(entry) ? workingDirectory.path : ""
+        let path = start + entry.dropFirst(start.isEmpty ? 0 : WorkingDirectoryVariable.reference.count)
+        guard MirrorLinkReach.hasGlob(path), MirrorPaths.unprivate(path) != path else { return }
+        throw MirrorUnsupportedSetupError(
+            reason: "The configuration's `included` has the pattern \(written), whose path starts with /private. "
+                + "SwiftLint may find nothing for one like that. Write it relative to the configuration to simulate."
+        )
+    }
 }

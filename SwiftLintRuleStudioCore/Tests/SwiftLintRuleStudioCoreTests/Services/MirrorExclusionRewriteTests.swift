@@ -31,7 +31,7 @@ struct MirrorExclusionRewriteTests {
         Rewrite(testDescription: "absolute", entry: "/a/ws/Gen", written: "Gen"),
         Rewrite(testDescription: "absolute, beside the workspace", entry: "/a/kit/G", written: "../kit/G"),
         Rewrite(testDescription: "absolute glob", entry: "/a/ws/G*", written: "G*"),
-        Rewrite(testDescription: "absolute, the workspace itself", entry: "/a/ws", written: "."),
+        Rewrite(testDescription: "absolute, the workspace itself", entry: "/a/ws", written: "../ws"),
         Rewrite(testDescription: "climbing past the anchor and back", entry: "../../a/ws/Gen", written: "Gen"),
         Rewrite(
             testDescription: "from a parent config at the anchor",

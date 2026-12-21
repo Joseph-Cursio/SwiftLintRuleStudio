@@ -31,6 +31,10 @@ nonisolated enum MirrorPaths {
         guard !entry.hasPrefix("${PWD}") else { return nil }
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         let expanded = entry.hasPrefix("~/") ? home + entry.dropFirst() : entry
+        // Standardizing an absolute path with a `..` in it, Foundation follows the links there.
+        if expanded.hasPrefix("/"), expanded.split(separator: "/").contains("..") {
+            return URL(filePath: expanded, directoryHint: .notDirectory).standardizedFileURL.path
+        }
         let joined = expanded.hasPrefix("/") ? expanded : base + "/" + expanded
         let components = standardized(["/"] + joined.split(separator: "/").map(String.init))
         return "/" + components.dropFirst().joined(separator: "/")
@@ -43,6 +47,30 @@ nonisolated enum MirrorPaths {
         let rest = pattern.dropFirst("/private".count)
         let isFirmlinked = ["/tmp", "/var", "/etc"].contains { rest == $0 || rest.hasPrefix($0 + "/") }
         return pattern.hasPrefix("/private/") && isFirmlinked ? String(rest) : pattern
+    }
+
+    /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
+    /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
+    /// is written from `base`, as absolute it would name the original there; and an empty one, which
+    /// names `base`, as `.`, as the app saves no empty entry.
+    static func fromFolder(_ path: String, base: String, workspaceRoot: URL) -> String {
+        guard !path.isEmpty else { return "." }
+        let filled = WorkingDirectoryVariable.starts(path)
+            ? workspaceRoot.path + path.dropFirst(WorkingDirectoryVariable.reference.count)
+            : path
+        guard filled.hasPrefix("/") || filled.hasPrefix("~/"),
+              let absolute = absolute(filled, base: base) else { return path }
+        return written(from: unprivate(base), to: unprivate(absolute), endsInSlash: filled.hasSuffix("/"))
+    }
+
+    /// The path to write for `target` in a config in `folder`. SwiftLint compares what configs include
+    /// and exclude as URLs, which tell `Gen/` from `Gen`, so it ends in a slash only when `endsInSlash`;
+    /// `.` does.
+    private static func written(from folder: String, to target: String, endsInSlash: Bool) -> String {
+        let relative = WorkspaceMirrorPlan.relative(from: folder, to: target)
+        guard relative.isEmpty else { return relative + (endsInSlash ? "/" : "") }
+        guard !endsInSlash, let name = folder.split(separator: "/").last else { return "." }
+        return "../" + name
     }
 
     /// Where the way down a path leads through the links on it, as far as the mirror must recreate
@@ -165,8 +193,7 @@ nonisolated enum MirrorPaths {
             }
         }.first
         guard let place else { return entry }
-        let relative = WorkspaceMirrorPlan.relative(from: mirrorBase, to: place)
-        return relative.isEmpty ? "." : relative
+        return written(from: mirrorBase, to: place, endsInSlash: entry.hasSuffix("/"))
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,

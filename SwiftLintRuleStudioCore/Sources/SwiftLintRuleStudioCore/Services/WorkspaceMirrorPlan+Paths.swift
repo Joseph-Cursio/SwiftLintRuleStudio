@@ -130,8 +130,8 @@ nonisolated extension WorkspaceMirrorPlan {
         let cause = switch doubt {
         case .configuration:
             "the configuration's `included`, `excluded`, `parent_config` or `child_config` holds an environment "
-                + "variable or something other than text, or a file it pulls in isn't valid YAML, which the simulation "
-                + "can't be sure to read as SwiftLint does"
+                + "variable that isn't set, or something other than text, or a file it pulls in isn't valid YAML, "
+                + "which the simulation can't be sure to read as SwiftLint does"
 
         case .matching:
             "a path here holds an accented letter, an emoji or a character like them, which SwiftLint doesn't always "

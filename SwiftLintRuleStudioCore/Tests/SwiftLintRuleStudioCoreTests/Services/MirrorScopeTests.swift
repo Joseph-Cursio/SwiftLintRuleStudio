@@ -58,9 +58,9 @@ struct MirrorScopeTests {
         #expect(scope.reach == .towardIncluded([["..", "Shared"], ["Lib"], ["Tests"]]))
     }
 
-    @Test("an absolute or home-relative entry, or a pattern over a folder holding the workspace, is refused")
+    @Test("a folder holding the workspace, or a pattern over one, is refused, however it is written")
     func unplaceableEntriesAreRefused() throws {
-        for entry in ["/Library/Code", "~/Code", "../*", ".."] {
+        for entry in ["/", "/*", "../*", ".."] {
             let layout = try makeLayout(config: "included:\n  - \"\(entry)\"\n")
             defer { try? FileManager.default.removeItem(at: layout.base) }
 
@@ -139,16 +139,59 @@ struct MirrorScopeTests {
         #expect(scope.reach == .everyLink)
     }
 
-    @Test("an absolute or a remote parent config is refused")
-    func absoluteAndRemoteParents() throws {
-        // A remote one can turn the rule off, and the mirror can't rewrite it.
-        for parent in ["/Library/base.yml", "https://example.com/base.yml"] {
-            let layout = try makeLayout(config: "parent_config: \(parent)\n")
-            defer { try? FileManager.default.removeItem(at: layout.base) }
-            #expect(throws: MirrorUnsupportedSetupError.self, "\(parent)") {
-                try scope(of: layout)
-            }
+    @Test("an included pattern spelled with /private is refused, as SwiftLint may find nothing for one")
+    func patternUnderPrivate() throws {
+        let layout = try makeLayout(config: "included: ${PWD}/S*\n")
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        let config = layout.workspace.appendingPathComponent(".swiftlint.yml")
+        let opened = URL(fileURLWithPath: "/private" + resolved(layout.workspace), isDirectory: true)
+        #expect(throws: Never.self) { try scope(of: layout) }
+        #expect(throws: MirrorUnsupportedSetupError.self) {
+            try MirrorScope.make(workspaceRoot: opened, rootConfig: config)
         }
+
+        try write("included: \(opened.path)/S*\n", to: config)
+        #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: layout) }
+    }
+
+    @Test("a remote parent config is refused")
+    func remoteParent() throws {
+        // It can turn the rule off, and the mirror can't rewrite it.
+        let layout = try makeLayout(config: "parent_config: https://example.com/base.yml\n")
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: layout) }
+    }
+
+    @Test("a parent config named from ${PWD} is placed in the workspace, whichever config names it")
+    func parentFromWorkingDirectory() throws {
+        let layout = try makeLayout(config: "parent_config: ${PWD}/../base.yml\n")
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        try write("parent_config: ${PWD}/base2.yml\n", to: layout.base.appendingPathComponent("base.yml"))
+        try write("excluded:\n  - Gen\n", to: layout.workspace.appendingPathComponent("base2.yml"))
+
+        let scope = try scope(of: layout)
+
+        #expect(scope.referencedConfigs.map(\.path) == ["base.yml", "ws/base2.yml"])
+        #expect(scope.exclusions.excludes(resolved(layout.workspace) + "/Gen"))
+        #expect(scope.walk.isComplete)
+    }
+
+    @Test("an absolute path is placed where one written from the config's folder is", arguments: ["", "/private"])
+    func absolutePaths(prefix: String) throws {
+        let layout = try makeLayout(config: "")
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        let base = prefix + resolved(layout.base)
+        try write(
+            "parent_config: \(base)/Shared/base.yml\nincluded:\n  - \(base)/Shared/Code\n  - \(base)/ws/Sources\n",
+            to: layout.workspace.appendingPathComponent(".swiftlint.yml")
+        )
+        try write("included:\n  - \(base)/ws/Lib\n", to: layout.base.appendingPathComponent("Shared/base.yml"))
+
+        let scope = try scope(of: layout)
+
+        #expect(scope.lintRoot == "ws")
+        #expect(scope.referencedConfigs.map(\.path) == ["Shared/base.yml"])
+        #expect(scope.reach == .towardIncluded([["Lib"], ["..", "Shared", "Code"], ["Sources"]]))
     }
 
     @Test("a package opened alone, pulling in its repository's config, is mirrored with the lint root deeper")
