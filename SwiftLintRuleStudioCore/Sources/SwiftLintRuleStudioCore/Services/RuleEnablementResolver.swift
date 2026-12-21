@@ -38,8 +38,10 @@ public enum RuleEnablementResolver {
     /// A file SwiftLint rejects — `only_rules:` next to `opt_in_rules:` or
     /// `disabled_rules:` (issue #83) — is resolved as `normalizedRuleLists()` will
     /// repair it. SwiftLint runs its defaults for such a file today, but the app
-    /// warns about that separately and refuses to save until it is repaired, so the
+    /// warns about that separately and refuses a save that leaves it that way, so the
     /// toggles show what the repair preview will write rather than flip when it does.
+    /// ``ConfigChangeSummary`` is about what SwiftLint runs before and after a change, so it
+    /// compares with the defaults instead.
     ///
     /// Each list is read the way SwiftLint reads it, a deprecated alias as its rule:
     /// `disabled_rules: [if_let_shadowing]` turns `shorthand_optional_binding` off.

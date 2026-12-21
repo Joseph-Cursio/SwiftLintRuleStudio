@@ -12,9 +12,10 @@ import SwiftLintRuleStudioCore
 
 /// Previews and applies `YAMLConfig.normalizedRuleLists()` to one configuration file.
 ///
-/// This is the only path that repairs a file SwiftLint rejects (issue #83). Every other save
-/// refuses such a file, so the rewrite — which can turn on rules SwiftLint has been ignoring
-/// along with the rest of the file — is always shown before it is written.
+/// This is the only path that rewrites the lists of a file SwiftLint rejects (issue #83). Every
+/// other save refuses such a file, unless the user's own change settles the clash. So the rewrite,
+/// which can turn on rules SwiftLint has been ignoring along with the rest of the file, is always
+/// shown before it is written.
 @MainActor
 @Observable
 final class RuleListsFixViewModel {

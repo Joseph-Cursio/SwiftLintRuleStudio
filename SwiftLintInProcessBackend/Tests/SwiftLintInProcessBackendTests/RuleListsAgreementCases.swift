@@ -249,17 +249,5 @@ enum RuleListsAgreementCases {
             rejected: false,
             expected: .exactly(["force_cast"])
         ),
-        Case(
-            name: "Every only_rules entry disabled: the repair keeps only_rules rather than empty it",
-            yaml: """
-                only_rules:
-                  - todo
-                disabled_rules:
-                  - todo
-
-                """,
-            rejected: true,
-            expected: .exactly(["todo"])
-        ),
-    ] + aliasCases
+    ] + everyRuleDisabledCases + aliasCases
 }

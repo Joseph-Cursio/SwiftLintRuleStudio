@@ -57,8 +57,8 @@ struct RuleListsProblemBanner: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("RuleListsProblemBanner")
         .sheet(item: Bindable(viewModel).diff) { diff in
-            // Opens on the full diff: the summary lists only per-rule settings, and this
-            // repair rewrites the lists alone, so it would read "No changes".
+            // Opens on the full diff, which shows how the repair rewrites the lists. What that
+            // changes in what SwiftLint runs is in the summary.
             ConfigDiffPreviewView(
                 diff: diff,
                 ruleName: ".swiftlint.yml",
@@ -91,7 +91,7 @@ struct RuleListsProblemBanner: View {
         case .onlyRulesConflict:
             return "It lists rules under only_rules and also under opt_in_rules or disabled_rules, "
                 + "which SwiftLint doesn't allow. The swiftlint command falls back to its default "
-                + "configuration, ignoring every setting here, included and excluded too. Rule changes "
+                + "configuration, ignoring every setting here, included and excluded too. Most rule changes "
                 + "can't be saved until it's fixed. The fix moves those rules into only_rules, and the "
                 + "rules shown as on are the ones it keeps."
 

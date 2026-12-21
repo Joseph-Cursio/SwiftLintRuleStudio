@@ -270,7 +270,8 @@ class RuleBrowserViewModel {
     }
 
     func enableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
+        guard loadConfig(yamlEngine) else { return }
+        var config = yamlEngine.getConfig()
 
         for ruleId in selectedRuleIds.sorted() {
             // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
@@ -279,11 +280,13 @@ class RuleBrowserViewModel {
             config.turnOnRule(ruleId, kind: ruleListKind(of: ruleId))
         }
 
+        guard canSave(config) else { return }
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
     }
 
     func disableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
+        guard loadConfig(yamlEngine) else { return }
+        var config = yamlEngine.getConfig()
         let ruleIds = selectedRuleIds.sorted()
 
         // The whole selection at once: under only_rules, turning off every listed rule
@@ -296,22 +299,22 @@ class RuleBrowserViewModel {
             return
         }
 
+        guard canSave(config) else { return }
         bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
     }
 
-    /// The loaded configuration, or nil after recording why it can't be edited: SwiftLint
-    /// rejects a file with `only_rules` beside `opt_in_rules` or `disabled_rules`, and
-    /// saving one is refused. Checked before the preview rather than after the user has
-    /// approved it.
-    private func configAcceptedBySwiftLint(
-        _ yamlEngine: any YAMLConfigurationEngineProtocol
-    ) -> YAMLConfigurationEngine.YAMLConfig? {
-        let config = yamlEngine.getConfig()
-        guard !config.hasOnlyRulesConflict else {
+    /// Whether the changed configuration can be saved; false after recording why it can't.
+    /// SwiftLint rejects a file with `only_rules` beside `opt_in_rules` or `disabled_rules`, and
+    /// saving one is refused. Checked before the preview rather than after the user has approved it.
+    ///
+    /// Asked of the result, not of the file as it is, since the change itself can empty the list
+    /// that clashes. Rule Detail and Rule Audit save such a change too.
+    private func canSave(_ changed: YAMLConfigurationEngine.YAMLConfig) -> Bool {
+        guard !changed.hasOnlyRulesConflict else {
             bulkOperationError = YAMLConfigError.onlyRulesConflict.localizedDescription
-            return nil
+            return false
         }
-        return config
+        return true
     }
 
     /// Which list turns `ruleId` on. A rule missing from the registry is treated as a
@@ -321,7 +324,10 @@ class RuleBrowserViewModel {
     }
 
     func setSeverityForSelected(_ severity: Severity, yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine), var config = configAcceptedBySwiftLint(yamlEngine) else { return }
+        guard loadConfig(yamlEngine) else { return }
+        var config = yamlEngine.getConfig()
+        // A severity changes no list, so it can't settle a clash.
+        guard canSave(config) else { return }
 
         let rules = ruleRegistry.rules.filter { selectedRuleIds.contains($0.id) }.sorted { $0.id < $1.id }
         let skipped = config.setSeverity(severity, of: rules).map(\.id)

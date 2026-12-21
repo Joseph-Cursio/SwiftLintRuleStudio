@@ -80,6 +80,22 @@ struct YAMLConfigRuleListsRepairTests {
         #expect(repaired.disabledRules == nil)
     }
 
+    @Test("a disabled analyzer rule leaves analyzer_rules even when only_rules is kept (issue #175)")
+    func disabledAnalyzerRuleLeavesWhenOnlyRulesIsKept() {
+        let some = config(
+            only: ["force_cast"], disabled: ["force_cast", "unused_import"],
+            analyzer: ["unused_import", "explicit_self"]
+        ).normalizedRuleLists()
+        #expect(some.onlyRules == ["force_cast"])
+        #expect(some.analyzerRules == ["explicit_self"])
+
+        let all = config(
+            only: ["force_cast"], disabled: ["force_cast", "unused_import"], analyzer: ["unused_import"]
+        ).normalizedRuleLists()
+        #expect(all.onlyRules == ["force_cast"])
+        #expect(all.analyzerRules == nil)
+    }
+
     @Test("all is not carried into only_rules, where SwiftLint reads it as an unknown rule")
     func normalizeDropsAll() {
         let repaired = config(only: ["force_cast"], optIn: ["all", "empty_count"]).normalizedRuleLists()

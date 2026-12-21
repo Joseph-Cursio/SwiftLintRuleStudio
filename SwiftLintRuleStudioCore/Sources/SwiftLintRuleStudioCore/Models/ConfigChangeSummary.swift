@@ -7,83 +7,6 @@
 
 import Yams
 
-/// How a rule's default is decided: on unless disabled, or off unless listed.
-private enum RuleKind {
-    case standard
-    case optIn
-    case analyzer
-}
-
-/// The parts of one configuration that switch rules on and off, with every rule identifier
-/// under its current name.
-private struct RuleSwitches {
-    /// Set when `only_rules` lists anything; an empty list means default mode to SwiftLint.
-    let only: Set<String>?
-    let optIn: Set<String>
-    let analyzer: Set<String>
-    let disabled: Set<String>
-    /// Rules with `enabled: false` in their settings block.
-    let switchedOff: Set<String>
-    let rules: [String: RuleConfiguration]
-    /// `all` under `opt_in_rules` or `analyzer_rules` turns on every rule of that kind.
-    let allOptIn: Bool
-    let allAnalyzer: Bool
-
-    init(_ config: YAMLConfigurationEngine.YAMLConfig) {
-        // SwiftLint still reads the deprecated `enabled_rules` when `opt_in_rules` is absent.
-        let optInList = config.optInRules
-            ?? config.passthroughNodes["enabled_rules"]?.sequence?.compactMap(\.string)
-        let listedOptIn = Self.canonical(optInList)
-        let listedAnalyzer = Self.canonical(config.analyzerRules)
-        let listedOnly = Self.canonical(config.onlyRules)
-
-        self.only = listedOnly.isEmpty ? nil : listedOnly
-        self.optIn = listedOptIn.subtracting(["all"])
-        self.analyzer = listedAnalyzer.subtracting(["all"])
-        allOptIn = listedOptIn.contains("all")
-        allAnalyzer = listedAnalyzer.contains("all")
-        disabled = Self.canonical(config.disabledRules)
-        rules = config.ruleSettings
-        switchedOff = Set(rules.filter { !$0.value.enabled }.keys)
-    }
-
-    /// Every rule this configuration names.
-    var named: Set<String> {
-        optIn.union(analyzer).union(disabled).union(only ?? []).union(rules.keys)
-    }
-
-    /// Whether SwiftLint runs `ruleId`, by its precedence: `only_rules` (with `analyzer_rules`)
-    /// decides alone; otherwise `disabled_rules` and `enabled: false` win over any list.
-    func isOn(_ ruleId: String, kind: RuleKind) -> Bool {
-        if let only {
-            return only.contains(ruleId) || analyzer.contains(ruleId)
-        }
-        if disabled.contains(ruleId) || switchedOff.contains(ruleId) {
-            return false
-        }
-        switch kind {
-        case .standard:
-            return true
-
-        case .optIn:
-            return allOptIn || optIn.contains(ruleId)
-
-        case .analyzer:
-            return allAnalyzer || analyzer.contains(ruleId)
-        }
-    }
-
-    /// The rule's current name. Only SwiftLint's own aliases count: a rule that was "replaced
-    /// by" another but still exists stays a rule of its own.
-    static func canonical(_ ruleId: String) -> String {
-        SwiftLintDeprecations.currentName(of: ruleId)
-    }
-
-    private static func canonical(_ ruleIds: [String]?) -> Set<String> {
-        Set((ruleIds ?? []).map(canonical))
-    }
-}
-
 /// What changes between two configurations, in terms of what SwiftLint does: which rules
 /// start or stop running, which rule settings change, and which paths and other settings
 /// change.
@@ -99,6 +22,11 @@ private struct RuleSwitches {
 /// of `disabled_rules` reads as turning it on. Adding or removing `only_rules`, or `all`, also
 /// changes rules neither configuration names: with the catalog those are listed too, and either
 /// way the change gets a note in ``otherChanges``.
+///
+/// SwiftLint ignores a file with `only_rules` beside `opt_in_rules` or `disabled_rules`, every
+/// setting in it included, and runs its default rules. Such a file is compared as those defaults,
+/// so its repair is said to turn off every default rule the file never listed, and to bring in the
+/// file's settings, paths and options. A note in ``otherChanges`` says why.
 public struct ConfigChangeSummary: Equatable, Sendable {
     /// One rule whose settings change while it stays on, or stays off.
     public struct SettingChange: Equatable, Sendable, Identifiable {
@@ -150,23 +78,47 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         to after: YAMLConfigurationEngine.YAMLConfig,
         knownRules: [Rule] = []
     ) {
-        let old = RuleSwitches(before)
-        let new = RuleSwitches(after)
-        let kinds = knownRules.map { rule -> (String, RuleKind) in
-            (rule.id, rule.isAnalyzer ? .analyzer : rule.isOptIn ? .optIn : .standard)
+        self.init(from: before, to: after, knownRules: knownRules, labels: nil)
+    }
+
+    /// `labels` names the two configurations if they are two projects' files, rather than one file before and
+    /// after a change.
+    init(
+        from before: YAMLConfigurationEngine.YAMLConfig,
+        to after: YAMLConfigurationEngine.YAMLConfig,
+        knownRules: [Rule],
+        labels: (before: String, after: String)?
+    ) {
+        let kindOf = Self.ruleKinds(before, after, knownRules: knownRules)
+        // An ignored file's lists still name rules, and say of which kind they are.
+        let known = Set(knownRules.map(\.id))
+        var named = before.namedRuleIds.union(after.namedRuleIds).union(known)
+        if before.hasOnlyRulesConflict != after.hasOnlyRulesConflict {
+            // The catalog has it as a default rule, but it runs nothing for a file that is ignored.
+            // The rules it stands for are listed by name, or as a change to `custom_rules`.
+            named.remove(YAMLConfigurationEngine.YAMLConfig.customRulesKey)
         }
-        let catalog = Dictionary(kinds) { first, _ in first }
-        func kind(_ ruleId: String) -> RuleKind {
-            if let known = catalog[ruleId] { return known }
-            if old.analyzer.contains(ruleId) || new.analyzer.contains(ruleId) { return .analyzer }
-            if old.optIn.contains(ruleId) || new.optIn.contains(ruleId) { return .optIn }
-            return .standard
+        // The rules SwiftLint doesn't have: those the project defines, here or in a linked config, and
+        // those of another version. None runs by default. Without the catalog only the former are known.
+        let customRules = before.customRuleIdsInReach.union(after.customRuleIdsInReach).subtracting(known)
+        let foreignRules = known.isEmpty ? customRules : named.subtracting(known)
+        let readBefore = before.asSwiftLintReadsIt
+        let readAfter = after.asSwiftLintReadsIt
+        let old = RuleSwitches(readBefore)
+        let new = RuleSwitches(readAfter)
+        func wasOn(_ ruleId: String) -> Bool {
+            if before.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
+            return old.isOn(ruleId, kind: kindOf(ruleId))
+        }
+        func isOn(_ ruleId: String) -> Bool {
+            if after.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
+            return new.isOn(ruleId, kind: kindOf(ruleId))
         }
 
         // A rule neither configuration names can still change, through `only_rules` or `all`.
-        let ruleIds = old.named.union(new.named).union(catalog.keys).sorted()
-        let rulesTurnedOn = ruleIds.filter { !old.isOn($0, kind: kind($0)) && new.isOn($0, kind: kind($0)) }
-        let rulesTurnedOff = ruleIds.filter { old.isOn($0, kind: kind($0)) && !new.isOn($0, kind: kind($0)) }
+        let ruleIds = named.sorted()
+        let rulesTurnedOn = ruleIds.filter { !wasOn($0) && isOn($0) }
+        let rulesTurnedOff = ruleIds.filter { wasOn($0) && !isOn($0) }
 
         // A rule switched on or off isn't also reported as reconfigured.
         let reconfigurable = Set(old.rules.keys).union(new.rules.keys)
@@ -181,11 +133,33 @@ public struct ConfigChangeSummary: Equatable, Sendable {
             turnedOn: rulesTurnedOn,
             turnedOff: rulesTurnedOff,
             settingsChanged: changedSettings,
-            pathChanges: Self.excludedChanges(before.excluded, after.excluded)
-                + Self.includedChanges(before.included, after.included),
-            otherChanges: Self.ruleModeChanges(old: old, new: new)
-                + Self.otherSettingChanges(before: before, after: after)
+            pathChanges: Self.excludedChanges(readBefore.excluded, readAfter.excluded)
+                + Self.includedChanges(readBefore.included, readAfter.included),
+            otherChanges: Self.ruleListNotes(
+                old: old,
+                new: new,
+                ignored: (before: before.hasOnlyRulesConflict, after: after.hasOnlyRulesConflict),
+                isSameFile: before == after,
+                labels: labels
+            ) + Self.otherSettingChanges(before: readBefore, after: readAfter)
         )
+    }
+
+    /// The kind of each rule: the catalog's, or else the one the lists that name it are for.
+    private static func ruleKinds(
+        _ before: YAMLConfigurationEngine.YAMLConfig,
+        _ after: YAMLConfigurationEngine.YAMLConfig,
+        knownRules: [Rule]
+    ) -> (String) -> RuleListKind {
+        let old = RuleSwitches(before)
+        let new = RuleSwitches(after)
+        let catalog = Dictionary(knownRules.map { ($0.id, RuleListKind($0)) }) { first, _ in first }
+        return { ruleId in
+            if let known = catalog[ruleId] { return known }
+            if old.analyzer.contains(ruleId) || new.analyzer.contains(ruleId) { return .analyzer }
+            if old.optIn.contains(ruleId) || new.optIn.contains(ruleId) { return .optIn }
+            return .standard
+        }
     }
 
     // MARK: - Settings
@@ -257,6 +231,48 @@ public struct ConfigChangeSummary: Equatable, Sendable {
 
     // MARK: - Other settings
 
+    /// What the rule lists change as a whole, and which of the files SwiftLint ignores.
+    private static func ruleListNotes(
+        old: RuleSwitches,
+        new: RuleSwitches,
+        ignored: (before: Bool, after: Bool),
+        isSameFile: Bool,
+        labels: (before: String, after: String)?
+    ) -> [String] {
+        switch ignored {
+        case (false, false):
+            return ruleModeChanges(old: old, new: new)
+
+        case (true, true):
+            // Two projects' files can differ without a difference in what SwiftLint does.
+            guard labels != nil, !isSameFile else { return [] }
+            return [
+                "SwiftLint ignores both files, since only_rules clashes with another list in each, "
+                    + "and runs its default rules",
+            ]
+
+        case (false, true):
+            if let labels { return [ignoredNote(labels.after)] }
+            return [
+                "SwiftLint ignores the file now, since only_rules clashes with another list, "
+                    + "and runs its default rules",
+            ]
+
+        case (true, false):
+            if let labels { return [ignoredNote(labels.before)] + ruleModeChanges(old: old, new: new) }
+            let note = "SwiftLint ignored the file before, since only_rules clashed with another list, "
+                + "and ran its default rules"
+            // One line, since the import preview counts them.
+            guard let rules = new.onlyRulesText else { return [note] + ruleModeChanges(old: old, new: new) }
+            return ["\(note). Now it runs only \(rules)"]
+        }
+    }
+
+    private static func ignoredNote(_ label: String) -> String {
+        "SwiftLint ignores the file of \(label), since only_rules clashes with another list, "
+            + "and runs its default rules"
+    }
+
     private static func ruleModeChanges(old: RuleSwitches, new: RuleSwitches) -> [String] {
         var lines: [String] = []
         switch (old.only, new.only) {
@@ -325,51 +341,6 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         guard let left = try? YAMLConfigurationEngine.nodeToAny(lhs),
               let right = try? YAMLConfigurationEngine.nodeToAny(rhs) else { return lhs == rhs }
         return LayoutPreservingEdit.sameValue(left, right)
-    }
-}
-
-extension YAMLConfigurationEngine.YAMLConfig {
-    /// Every rule this configuration names, under its current name.
-    var namedRuleIds: Set<String> {
-        RuleSwitches(self).named
-    }
-
-    /// Each rule's settings under the rule's current name, whether they're written as a block, a
-    /// list of levels or a bare severity. A config with blocks under both an old name and the
-    /// current one is rejected by SwiftLint; here the current name's block wins.
-    var ruleSettings: [String: RuleConfiguration] {
-        var settings: [String: RuleConfiguration] = [:]
-        for (key, configuration) in rules.merging(shorthandRules, uniquingKeysWith: { block, _ in block }) {
-            let ruleId = RuleSwitches.canonical(key)
-            if settings[ruleId] == nil || key == ruleId {
-                settings[ruleId] = configuration
-            }
-        }
-        return settings
-    }
-
-    /// Rules set with a value the engine keeps as an unmodelled key: a list of levels, or a
-    /// severity on its own (`force_cast: error`). Keyed as written.
-    var shorthandRules: [String: RuleConfiguration] {
-        levelListRules.merging(bareSeverityRules) { levels, _ in levels }
-    }
-
-    /// Rules set with SwiftLint's list form of their levels — `type_body_length: [300, 400]`
-    /// for a warning at 300 and an error at 400 — which the engine keeps as an unmodelled key.
-    /// Keyed as written.
-    private var levelListRules: [String: RuleConfiguration] {
-        var settings: [String: RuleConfiguration] = [:]
-        for (key, node) in passthroughNodes {
-            guard let items = node.sequence, (1...2).contains(items.count) else { continue }
-            let levels = items.compactMap(\.int)
-            guard levels.count == items.count else { continue }
-            let parameters = zip(["warning", "error"], levels).map { ($0, AnyCodable($1)) }
-            settings[key] = RuleConfiguration(
-                enabled: true,
-                parameters: Dictionary(uniqueKeysWithValues: parameters)
-            )
-        }
-        return settings
     }
 }
 

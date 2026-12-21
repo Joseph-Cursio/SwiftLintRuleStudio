@@ -96,7 +96,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     /// ``YAMLConfigError/wouldEmptyOnlyRules(ruleIds:)`` rather than empty `only_rules`.
     /// An empty `only_rules` is SwiftLint's default mode, so emptying the list would turn
     /// on every default rule — the opposite of turning the last ones off. Taking the rules
-    /// one at a time would hit that partway through and leave the earlier ones on.
+    /// one at a time would hit that partway through and leave the earlier ones on. In a file SwiftLint
+    /// ignores it throws ``YAMLConfigError/onlyRulesConflict`` instead: the repair can add rules to
+    /// `only_rules`, and has to come first anyway.
     ///
     /// Like ``enableRule(_:kind:)``, a rule's deprecated aliases count as the rule: each one
     /// leaves the lists with it, and a rule `disabled_rules` already names by an alias isn't
@@ -106,7 +108,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             let removing = Set(ruleIds.map(SwiftLintDeprecations.currentName(of:)))
             let only = onlyRules ?? []
             if only.map(SwiftLintDeprecations.currentName(of:)).allSatisfy(removing.contains) {
-                throw YAMLConfigError.wouldEmptyOnlyRules(ruleIds: only)
+                throw hasOnlyRulesConflict
+                    ? YAMLConfigError.onlyRulesConflict
+                    : YAMLConfigError.wouldEmptyOnlyRules(ruleIds: only)
             }
         }
         for ruleId in ruleIds {
@@ -133,7 +137,8 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     ///    are then dropped, and their comment blocks move above
     ///    `only_rules`. `all` is not carried over: it names every opt-in rule only in default
     ///    mode. If every listed rule is also disabled, the fold would empty `only_rules` and
-    ///    turn on every default rule, so `only_rules` is kept as it was instead.
+    ///    turn on every default rule, so `only_rules` is kept as it was instead. Either way, a
+    ///    disabled rule leaves `analyzer_rules`.
     /// 2. An id listed under both `only_rules` and `analyzer_rules` keeps only its
     ///    `analyzer_rules` entry — unless that would empty `only_rules`, in which case it keeps
     ///    the `only_rules` one. SwiftLint runs the union, so neither changes what runs.
@@ -161,10 +166,11 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
             .filter { !isDisabled($0) }
         if !folded.isEmpty {
             onlyRules = folded
-            // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running.
-            if let remaining = analyzerRules?.filter({ !isDisabled($0) }) {
-                analyzerRules = remaining.isEmpty ? nil : remaining
-            }
+        }
+        // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running. That list
+        // can be emptied, unlike `only_rules`: without it no analyzer rule runs.
+        if let remaining = analyzerRules?.filter({ !isDisabled($0) }) {
+            analyzerRules = remaining.isEmpty ? nil : remaining
         }
 
         var blocks = ["opt_in_rules", "disabled_rules"].compactMap { comments[$0] }

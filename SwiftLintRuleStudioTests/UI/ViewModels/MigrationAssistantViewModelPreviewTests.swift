@@ -102,4 +102,13 @@ struct MigrationAssistantViewModelPreviewTests {
         #expect(outcome.saved.contains("- redundant_self\n") || outcome.saved.hasSuffix("- redundant_self"))
         #expect(outcome.saved.contains("redundant_self_in_closure") == false)
     }
+
+    /// The file is judged by what the migration leaves, as the save does (issue #175).
+    @Test("A removal that settles a clash of rule lists is offered and applies")
+    func removalSettlesTheClash() async throws {
+        let yaml = "only_rules:\n  - force_cast\ndisabled_rules:\n  - inert_defer\n"
+        let outcome = try await migrate(yaml, from: "0.57.0", to: "0.58.0")
+        #expect(outcome.offered)
+        #expect(outcome.saved == "only_rules:\n  - force_cast\n")
+    }
 }
