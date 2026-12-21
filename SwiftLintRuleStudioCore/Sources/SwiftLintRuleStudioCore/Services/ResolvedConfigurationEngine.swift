@@ -178,18 +178,19 @@ public struct ResolvedConfigurationEngine {
         let path: String
 
         init(written: String, folder: URL, layer: ConfigLayer, workspaceRoot: URL) {
-            let (relative, base) = WorkingDirectoryVariable.expand(written, in: folder, workspaceRoot: workspaceRoot)
-            let isAbsolute = relative.hasPrefix("/")
+            let filled = ConfigPathVariables.fill(written, workspaceRoot: workspaceRoot)
+            let (relative, base) = WorkingDirectoryVariable.expand(filled, in: folder, workspaceRoot: workspaceRoot)
+            let isAbsolute = relative.hasPrefix("/") || relative.hasPrefix("~/")
             // The folder is standardized before the entry joins it: that drops a
             // `/private` the file walk spells and the workspace's path may not, which
             // standardizing does only for a path that exists.
             let url = isAbsolute
-                ? URL(fileURLWithPath: relative)
+                ? LinkedConfigPath.file(relative, in: base, workspaceRoot: workspaceRoot)
                 : base.standardizedFileURL.appendingPathComponent(relative)
             let trailing = relative.hasSuffix("/") ? "/" : ""
             path = url.standardizedFileURL.path + trailing
             entry = AttributedValue(
-                value: isAbsolute ? written : ConfigTreeDiscovery.path(of: url, from: workspaceRoot),
+                value: isAbsolute ? relative : ConfigTreeDiscovery.path(of: url, from: workspaceRoot),
                 setBy: layer
             )
         }
@@ -357,7 +358,7 @@ public struct ResolvedConfigurationEngine {
     /// are added. So a parent's exclusion of a folder its child includes keeps
     /// nothing out. Each entry is read relative to the folder of the config that
     /// writes it — a remote config's, the folder of the config that pulled it in — or,
-    /// where it starts with `${PWD}`, to the workspace.
+    /// where it starts with `${PWD}`, to the workspace. Other environment variables are filled in first.
     private static func mergeRootConfigurationKeys(
         config: YAMLConfig,
         of discovered: DiscoveredConfig,

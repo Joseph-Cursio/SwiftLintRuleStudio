@@ -163,8 +163,26 @@ extension ResolvedConfigurationEngineTests {
 
         let resolved = resolve(at: "", in: workspace)
         // The package's `Sources` is the folder the repository's config excludes, so it drops out.
-        #expect(resolved.excluded.map(\.value) == ["Generated", "../../${PWD}Other", "Vendor"])
+        #expect(resolved.excluded.map(\.value) == ["Generated", workspace.path + "Other", "Vendor"])
         #expect(resolved.included.map(\.value) == [".", "Sources"])
+    }
+
+    @Test("a path from ${HOME} or ~/ is in the home folder, whichever config writes it")
+    @MainActor
+    func testHomeFolderInPaths() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        let home = try #require(ProcessInfo.processInfo.environment["HOME"])
+        try writeConfig("excluded:\n  - ${HOME}/One\n  - ~/Two\n  - ~/Three\n", at: "", in: repository)
+        try writeConfig(
+            "parent_config: ../../.swiftlint.yml\nincluded:\n  - ${HOME}/Two\n",
+            at: "Packages/Foo",
+            in: repository
+        )
+
+        let resolved = resolve(at: "", in: workspace)
+        #expect(resolved.excluded.map(\.value) == [home + "/One", "~/Three"])
+        #expect(resolved.included.map(\.value) == [home + "/Two"])
     }
 
     // MARK: - A file SwiftLint fails on

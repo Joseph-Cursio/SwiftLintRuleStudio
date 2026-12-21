@@ -125,6 +125,25 @@ struct ConfigTreeDiscoveryReferencedConfigTests {
         #expect(org.isAwaitingFetch)
     }
 
+    @Test("a remote config whose address holds a variable is found, and shown without the variable's value")
+    func remoteConfigFromVariable() throws {
+        let user = try #require(ProcessInfo.processInfo.environment["USER"])
+        let (repository, workspace) = try Self.repository([
+            "Packages/Foo/.swiftlint.yml": "parent_config: https://example.com/${USER}/base.yml\n"
+        ])
+        defer { try? FileManager.default.removeItem(at: repository) }
+        try Self.cacheRemoteConfig(
+            "disabled_rules: [todo]\n",
+            for: "https://example.com/\(user)/base.yml",
+            in: workspace
+        )
+
+        let base = try #require(ConfigTreeDiscovery().discover(in: workspace).referencedConfigs.first)
+
+        #expect(base.summary.disabledRuleCount == 1)
+        #expect(base.displayName == "https://example.com/${USER}/base.yml")
+    }
+
     @Test("SwiftLint's copy of a remote config is named for its URL")
     func remoteConfigCacheName() {
         let workspace = URL(fileURLWithPath: "/Work/App", isDirectory: true)
