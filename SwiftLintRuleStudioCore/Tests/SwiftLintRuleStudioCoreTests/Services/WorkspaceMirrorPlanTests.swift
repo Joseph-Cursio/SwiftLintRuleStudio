@@ -111,6 +111,22 @@ struct WorkspaceMirrorPlanTests {
         #expect(plan.links.contains { $0.path == "ws/Script" })
     }
 
+    @Test("a link to a file SwiftLint doesn't lint brings nothing from outside the workspace")
+    func otherFileLinksBringNothing() throws {
+        let layout = try makeLayout()
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        try write("notes\n", to: layout.base.appendingPathComponent("README.md"))
+        try write("disabled_rules:\n  - todo\n", to: layout.base.appendingPathComponent(".swiftlint.yml"))
+        try link(layout.workspace.appendingPathComponent("README.md"), to: "../README.md")
+        try link(layout.workspace.appendingPathComponent("Sources/.swiftlint.yml"), to: "../../.swiftlint.yml")
+
+        let plan = try WorkspaceMirrorPlan.make(for: scope(of: layout.workspace).underPrivate(false))
+
+        #expect(plan.sources.map(\.path) == ["ws/Sources/A.swift"])
+        #expect(plan.externalFolders.isEmpty)
+        #expect(plan.configs.map(\.path) == ["ws/.swiftlint.yml", "ws/Sources/.swiftlint.yml"])
+    }
+
     @Test("a link back into a folder that holds it is left out, even where the walk never reaches it")
     func unwalkedLoopIsLeftOut() throws {
         // Nothing excluded: the walk follows no link, so it never meets this one.

@@ -310,7 +310,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             configs.append(File(source: target, path: entryMirrorPath))
             return
         }
-        guard entry.name.hasSuffix(".swift") || target.pathExtension == "swift" else { return }
+        guard entry.mayBeLinted(asLinkTo: target) else { return }
         guard let targetMirrorPath = regions.mirrorPath(of: target.path) else {
             sources.append(File(source: target, path: entryMirrorPath))
             return
