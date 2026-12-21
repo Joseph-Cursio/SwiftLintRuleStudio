@@ -157,6 +157,13 @@ public struct ResolvedConfiguration: Sendable {
     /// the nearest nested config alone, so none of them applies here. A config the
     /// root pulls in is never among them: it is part of the root's settings.
     nonisolated public let skippedLayers: [ConfigLayer]
+    /// The root config and the configs it pulls in, in the order they'd merge, when
+    /// SwiftLint fails on one of them and so applies none (see
+    /// ``ConfigTree/unreadableRootConfigs``). Its default configuration takes their
+    /// place, `excluded`, `included` and `reporter` included. One that is also the
+    /// nearest nested config applies as that, and is in ``layerChain`` instead. Empty
+    /// when SwiftLint can read them all.
+    nonisolated public let ignoredRootLayers: [ConfigLayer]
     /// Effective `disabled_rules`, each attributed to the layer that disabled it.
     nonisolated public let disabledRules: [ResolvedRuleDecision]
     /// Effective `opt_in_rules`, each attributed to the layer that opted it in.
@@ -189,6 +196,7 @@ public struct ResolvedConfiguration: Sendable {
         targetDirectory: URL,
         layerChain: [ConfigLayer],
         skippedLayers: [ConfigLayer],
+        ignoredRootLayers: [ConfigLayer],
         disabledRules: [ResolvedRuleDecision],
         optInRules: [ResolvedRuleDecision],
         analyzerRules: [ResolvedRuleDecision],
@@ -201,6 +209,7 @@ public struct ResolvedConfiguration: Sendable {
         self.targetDirectory = targetDirectory
         self.layerChain = layerChain
         self.skippedLayers = skippedLayers
+        self.ignoredRootLayers = ignoredRootLayers
         self.disabledRules = disabledRules
         self.optInRules = optInRules
         self.analyzerRules = analyzerRules

@@ -4,7 +4,7 @@
 //
 //  The resolved-config inspector for the folder selected in the Config Map:
 //  layer chain, per-rule state with "set by" attribution, and only_rules /
-//  excluded / inherits / skipped-config / unread-config notices.
+//  excluded / inherits / skipped-config / unread-config / ignored-root notices.
 //
 
 import SwiftLintRuleStudioCore
@@ -43,6 +43,9 @@ struct ResolvedConfigInspectorView: View {
 
     @ViewBuilder
     private var notices: some View {
+        if let ignoredRoot = display.ignoredRootNotice {
+            noticeRow(ignoredRoot, systemImage: "exclamationmark.triangle.fill", tint: .orange)
+        }
         if let inherits = display.inheritsNotice {
             noticeRow(inherits, systemImage: "info.circle", tint: .blue)
         }

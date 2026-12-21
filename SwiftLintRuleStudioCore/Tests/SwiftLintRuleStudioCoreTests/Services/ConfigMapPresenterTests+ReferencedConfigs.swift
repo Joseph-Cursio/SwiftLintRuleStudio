@@ -83,4 +83,77 @@ extension ConfigMapPresenterTests {
         #expect(display.unreadNotice == nil)
         #expect(display.excludedNotice == "excluded (root): Generated")
     }
+
+    @Test("a pulled-in config SwiftLint can't read marks the root's layers as not in effect, and says why")
+    @MainActor
+    func testIgnoredRootConfiguration() throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig("disabled_rules: [todo\n", at: "", in: repository)
+        let configTree = tree(in: workspace)
+        let presenter = ConfigMapPresenter()
+
+        #expect(presenter.treeRows(for: configTree).map(\.isNotInEffect) == [true, false])
+
+        let atSub = presenter.display(
+            for: ResolvedConfigurationEngine().resolve(at: workspace.appendingPathComponent("Sub"), in: configTree),
+            in: configTree
+        )
+        #expect(atSub.layerChainLabels == [
+            "../../.swiftlint.yml (not in effect)",
+            "root (not in effect)",
+            "https://example.com/strict.yml (not in effect)",
+            "Sub",
+        ])
+        #expect(
+            atSub.ignoredRootNotice == "SwiftLint can't read ../../.swiftlint.yml, so it ignores the root config "
+                + "and every config it pulls in and starts from its defaults."
+        )
+        #expect(atSub.ruleRows.map(\.id) == ["force_cast"])
+        #expect(atSub.unreadNotice == nil)
+        #expect(atSub.excludedNotice == nil)
+        #expect(atSub.skippedNotice == nil)
+
+        let atSources = presenter.display(
+            for: ResolvedConfigurationEngine().resolve(at: workspace.appendingPathComponent("Sources"), in: configTree),
+            in: configTree
+        )
+        #expect(atSources.inheritsNotice == "No config in this folder — it inherits from the SwiftLint defaults.")
+    }
+
+    @Test("a root config SwiftLint can't read is not in effect either")
+    @MainActor
+    func testIgnoredRootConfig() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("disabled_rules: [todo\n", at: "", in: root)
+        let configTree = tree(in: root)
+        let display = ConfigMapPresenter().display(
+            for: ResolvedConfigurationEngine().resolve(at: root, in: configTree),
+            in: configTree
+        )
+
+        #expect(display.layerChainLabels == ["root (not in effect)"])
+        #expect(
+            display.ignoredRootNotice
+                == "SwiftLint can't read the root config, so it ignores it and starts from its defaults."
+        )
+    }
+
+    @Test("a folder's config the root pulls in is replaced beneath it once SwiftLint ignores the root's")
+    @MainActor
+    func testReplacesWhenRootIsIgnored() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("child_config: Sub/.swiftlint.yml\nparent_config: base.yml\n", at: "", in: root)
+        try writeConfig("disabled_rules: [todo]\n", at: "Sub", in: root)
+        try writeConfig("disabled_rules: [force_cast]\n", at: "Sub/Deeper", in: root)
+        let base = root.appendingPathComponent("base.yml")
+
+        try "disabled_rules: [todo]\n".write(to: base, atomically: true, encoding: .utf8)
+        #expect(ConfigMapPresenter().treeRows(for: tree(in: root)).map(\.replaces) == [nil, nil, nil])
+
+        try "disabled_rules: [todo\n".write(to: base, atomically: true, encoding: .utf8)
+        #expect(ConfigMapPresenter().treeRows(for: tree(in: root)).map(\.replaces) == [nil, nil, "Sub"])
+    }
 }

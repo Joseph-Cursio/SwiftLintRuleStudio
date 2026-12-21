@@ -91,7 +91,8 @@ public struct ConfigTreeDiscovery {
                 config: pending.config,
                 parseError: pending.parseError,
                 summary: pending.config.map(Self.summarize) ?? .empty,
-                rootGraphPosition: rootGraph.positions[pending.configPath.standardizedFileURL.path]
+                rootGraphPosition: rootGraph.positions[pending.configPath.standardizedFileURL.path],
+                failsInSwiftLint: pending.failsInSwiftLint
             )
         }
 
@@ -125,6 +126,8 @@ public struct ConfigTreeDiscovery {
         let isRoot: Bool
         let config: YAMLConfig?
         let parseError: String?
+        /// See ``DiscoveredConfig/failsInSwiftLint``.
+        let failsInSwiftLint: Bool
     }
 
     private static func parse(url: URL, rootComponents: [String]) -> PendingConfig {
@@ -138,7 +141,7 @@ public struct ConfigTreeDiscovery {
             ? configFileName
             : relativeComponents.joined(separator: "/")
         let depth = max(0, directoryComponents.count - rootComponents.count)
-        let loaded = load(url)
+        let loaded = LoadedConfig.read(url)
 
         return PendingConfig(
             configPath: url,
@@ -148,7 +151,8 @@ public struct ConfigTreeDiscovery {
             depth: depth,
             isRoot: depth == 0,
             config: loaded.config,
-            parseError: loaded.parseError
+            parseError: loaded.parseError,
+            failsInSwiftLint: loaded.failsInSwiftLint
         )
     }
 
@@ -268,7 +272,7 @@ public struct ConfigTreeDiscovery {
     /// A file the root config pulls in that isn't one of the workspace's own
     /// `.swiftlint.yml` files.
     private static func referencedFile(at file: URL, position: Int, workspaceRoot: URL) -> DiscoveredConfig {
-        let loaded = load(file)
+        let loaded = LoadedConfig.read(file)
         return DiscoveredConfig(
             configPath: file,
             directoryPath: file.deletingLastPathComponent(),
@@ -280,7 +284,8 @@ public struct ConfigTreeDiscovery {
             parseError: loaded.parseError,
             summary: loaded.config.map(summarize) ?? .empty,
             rootGraphPosition: position,
-            origin: .referencedFile
+            origin: .referencedFile,
+            failsInSwiftLint: loaded.failsInSwiftLint
         )
     }
 
@@ -295,8 +300,8 @@ public struct ConfigTreeDiscovery {
     ) -> DiscoveredConfig {
         let cached = remoteConfigCacheURL(for: written, in: workspaceRoot)
         let loaded = FileManager.default.fileExists(atPath: cached.path)
-            ? load(cached)
-            : (config: nil, parseError: nil)
+            ? LoadedConfig.read(cached)
+            : .absent
         return DiscoveredConfig(
             configPath: url,
             directoryPath: folder,
@@ -308,7 +313,8 @@ public struct ConfigTreeDiscovery {
             parseError: loaded.parseError,
             summary: loaded.config.map(summarize) ?? .empty,
             rootGraphPosition: position,
-            origin: .remote
+            origin: .remote,
+            failsInSwiftLint: loaded.failsInSwiftLint
         )
     }
 
@@ -321,14 +327,6 @@ public struct ConfigTreeDiscovery {
         let common = zip(baseComponents, components).prefix { $0 == $1 }.count
         let path = Array(repeating: "..", count: baseComponents.count - common) + components.dropFirst(common)
         return path.isEmpty ? "." : path.joined(separator: "/")
-    }
-
-    private static func load(_ file: URL) -> (config: YAMLConfig?, parseError: String?) {
-        do {
-            return (try YAMLConfigurationEngine.loadConfig(at: file), nil)
-        } catch {
-            return (nil, error.localizedDescription)
-        }
     }
 
     private static func summarize(_ config: YAMLConfig) -> ConfigSummary {

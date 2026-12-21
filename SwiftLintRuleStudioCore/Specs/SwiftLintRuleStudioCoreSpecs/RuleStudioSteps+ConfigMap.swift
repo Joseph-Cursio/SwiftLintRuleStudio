@@ -48,6 +48,7 @@ extension RuleStudioSteps {
         let pullsIn = row.pullsIn.isEmpty ? nil : "pulls in \(row.pullsIn.joined(separator: ", "))"
         return [
             row.badge,
+            row.isNotInEffect ? "not in effect" : nil,
             row.replaces.map { "replaces \($0)" },
             pullsIn,
             row.hasIneffectiveExclusions ? "ineffective exclusions" : nil,
@@ -57,6 +58,7 @@ extension RuleStudioSteps {
     /// The notices above a folder's settings, in the order `ResolvedConfigInspectorView` has them.
     private static func notices(in display: ResolvedConfigDisplay) -> [String] {
         [
+            display.ignoredRootNotice,
             display.inheritsNotice,
             display.skippedNotice,
             display.unreadNotice,

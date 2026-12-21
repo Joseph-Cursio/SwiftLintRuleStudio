@@ -161,4 +161,26 @@ struct ConfigTreeDiscoveryReferencedConfigTests {
 
         #expect(tree.rootGraph.map(\.relativePath) == ["base.yml", "../../.swiftlint.yml", ".swiftlint.yml"])
     }
+
+    @Test("SwiftLint fails on a file that isn't YAML or can't be opened, not on YAML with no mapping", arguments: [
+        ("disabled_rules: [todo\n", true),
+        ("- todo\n", false),
+        ("disabled_rules: [todo]\n", false),
+        ("", false),
+    ])
+    func tellsWhatSwiftLintFailsOn(content: String, fails: Bool) throws {
+        let (repository, workspace) = try Self.repository([
+            "Packages/Foo/.swiftlint.yml": "parent_config: ../base.yml\nchild_config: ../Folder\n",
+            "Packages/base.yml": content,
+        ])
+        defer { try? FileManager.default.removeItem(at: repository) }
+        #expect(ConfigTreeDiscovery().discover(in: workspace).appliesRootConfiguration == !fails)
+
+        try FileManager.default.createDirectory(
+            at: repository.appendingPathComponent("Packages/Folder"),
+            withIntermediateDirectories: true
+        )
+        let tree = ConfigTreeDiscovery().discover(in: workspace)
+        #expect(tree.unreadableRootConfigs.last?.relativePath == "../Folder")
+    }
 }

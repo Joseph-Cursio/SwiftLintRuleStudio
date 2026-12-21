@@ -35,7 +35,8 @@ struct ConfigTreeRowViewTests {
             hasIneffectiveExclusions: false,
             hasParseError: false,
             replaces: nil,
-            pullsIn: []
+            pullsIn: [],
+            isNotInEffect: false
         )
 
         let rendered = try texts(ConfigTreeRowView(row: row))
@@ -55,7 +56,8 @@ struct ConfigTreeRowViewTests {
             hasIneffectiveExclusions: false,
             hasParseError: false,
             replaces: nil,
-            pullsIn: []
+            pullsIn: [],
+            isNotInEffect: false
         )
 
         let rendered = try texts(ConfigTreeRowView(row: row))
@@ -75,7 +77,8 @@ struct ConfigTreeRowViewTests {
             hasIneffectiveExclusions: false,
             hasParseError: false,
             replaces: "Sub",
-            pullsIn: []
+            pullsIn: [],
+            isNotInEffect: false
         )
 
         let rendered = try texts(ConfigTreeRowView(row: row))
@@ -95,10 +98,30 @@ struct ConfigTreeRowViewTests {
             hasIneffectiveExclusions: false,
             hasParseError: false,
             replaces: nil,
-            pullsIn: ["../../.swiftlint.yml", "https://example.com/strict.yml"]
+            pullsIn: ["../../.swiftlint.yml", "https://example.com/strict.yml"],
+            isNotInEffect: false
         )
 
         let rendered = try texts(ConfigTreeRowView(row: row))
         #expect(rendered.contains("pulls in ../../.swiftlint.yml, https://example.com/strict.yml"))
+    }
+
+    @Test("the root row says when SwiftLint ignores it")
+    func testNotInEffectNote() throws {
+        let row = ConfigTreeRow(
+            id: URL(fileURLWithPath: "/ws/.swiftlint.yml"),
+            displayName: "root",
+            relativePath: ".swiftlint.yml",
+            indentLevel: 0,
+            isRoot: true,
+            badge: "-1 disabled",
+            hasIneffectiveExclusions: false,
+            hasParseError: false,
+            replaces: nil,
+            pullsIn: ["../../.swiftlint.yml"],
+            isNotInEffect: true
+        )
+
+        #expect(try texts(ConfigTreeRowView(row: row)).contains("not in effect"))
     }
 }

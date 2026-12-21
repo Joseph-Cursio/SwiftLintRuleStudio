@@ -36,7 +36,8 @@ struct ResolvedConfigInspectorViewTests {
             excludedNotice: "excluded (root): Generated",
             inheritsNotice: nil,
             skippedNotice: nil,
-            unreadNotice: nil
+            unreadNotice: nil,
+            ignoredRootNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -61,7 +62,8 @@ struct ResolvedConfigInspectorViewTests {
             excludedNotice: nil,
             inheritsNotice: "No config in this folder — it inherits from root.",
             skippedNotice: nil,
-            unreadNotice: nil
+            unreadNotice: nil,
+            ignoredRootNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -82,7 +84,8 @@ struct ResolvedConfigInspectorViewTests {
             excludedNotice: nil,
             inheritsNotice: nil,
             skippedNotice: notice,
-            unreadNotice: nil
+            unreadNotice: nil,
+            ignoredRootNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -102,12 +105,34 @@ struct ResolvedConfigInspectorViewTests {
             excludedNotice: nil,
             inheritsNotice: nil,
             skippedNotice: nil,
-            unreadNotice: notice
+            unreadNotice: notice,
+            ignoredRootNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
 
         #expect(rendered.contains("Layer chain: root ▸ https://example.com/strict.yml"))
+        #expect(rendered.contains(notice))
+    }
+
+    @Test("renders the notice that SwiftLint ignores the root config and those it pulls in")
+    func testIgnoredRootNotice() throws {
+        let notice = "SwiftLint can't read ../base.yml, so it ignores the root config."
+        let display = ResolvedConfigDisplay(
+            targetLabel: "root",
+            layerChainLabels: ["../base.yml (not in effect)", "root (not in effect)"],
+            ruleRows: [],
+            onlyRulesNotice: nil,
+            excludedNotice: nil,
+            inheritsNotice: nil,
+            skippedNotice: nil,
+            unreadNotice: nil,
+            ignoredRootNotice: notice
+        )
+
+        let rendered = try texts(ResolvedConfigInspectorView(display: display))
+
+        #expect(rendered.contains("Layer chain: ../base.yml (not in effect) ▸ root (not in effect)"))
         #expect(rendered.contains(notice))
     }
 }

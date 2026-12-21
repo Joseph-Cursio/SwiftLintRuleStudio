@@ -2,9 +2,9 @@
 //  ResolvedConfigCLIAgreementTests.swift
 //  SwiftLintRuleStudioCoreTests
 //
-//  The Config Map's engine against the real swiftlint binary, for a root configuration that uses
-//  `${PWD}`: the built-in SwiftLint refuses to lint with one, so the backend's agreement tests
-//  can't cover it.
+//  The Config Map's engine against the real swiftlint binary, for the root configurations the
+//  built-in SwiftLint refuses to lint with, so the backend's agreement tests can't cover them:
+//  one that uses `${PWD}`, and one with a file SwiftLint can't read.
 //
 
 import Foundation
@@ -34,6 +34,7 @@ struct ResolvedConfigCLIAgreementTests {
         let casted = (1 as Any) as! Int // TODO: check
 
         """
+    nonisolated private static let broken = "disabled_rules: [todo\n"
 
     nonisolated static let cases: [CLIAgreementCase] = [
         CLIAgreementCase(
@@ -56,6 +57,38 @@ struct ResolvedConfigCLIAgreementTests {
                 "../Shared/base.yml": "opt_in_rules: [empty_count]\ndisabled_rules: [todo]\n",
             ],
             reports: Dictionary(uniqueKeysWithValues: folders.map { ($0, ["empty_count", "force_cast"]) })
+        ),
+        CLIAgreementCase(
+            name: "A parent_config that isn't YAML costs the root config too, its excluded included",
+            files: [
+                ".swiftlint.yml": "parent_config: ../Shared/base.yml\nopt_in_rules: [empty_count]\n"
+                    + "disabled_rules: [force_cast]\nexcluded: [Generated]\n",
+                "../Shared/base.yml": broken,
+                "Sub/.swiftlint.yml": "disabled_rules: [todo]\n",
+            ],
+            reports: ["Sources": defaults, "Generated": defaults, "Sub": ["force_cast"]]
+        ),
+        CLIAgreementCase(
+            name: "Beside a child_config that isn't YAML, one in a folder applies in that folder alone",
+            files: [
+                ".swiftlint.yml": "child_config: Sub/.swiftlint.yml\nopt_in_rules: [empty_count]\n",
+                "Sub/.swiftlint.yml": "child_config: ../strict.yml\ndisabled_rules: [todo]\n",
+                "strict.yml": broken,
+            ],
+            reports: ["Sources": defaults, "Generated": defaults, "Sub": ["force_cast"]]
+        ),
+        CLIAgreementCase(
+            name: "A root config that isn't YAML leaves the defaults, and nested configs on top",
+            files: [".swiftlint.yml": broken, "Sub/.swiftlint.yml": "opt_in_rules: [empty_count]\n"],
+            reports: ["Sources": defaults, "Generated": defaults, "Sub": rules]
+        ),
+        CLIAgreementCase(
+            name: "A parent_config that is YAML but no mapping is an empty one",
+            files: [
+                ".swiftlint.yml": "parent_config: ../Shared/base.yml\ndisabled_rules: [todo]\nexcluded: [Generated]\n",
+                "../Shared/base.yml": "- todo\n",
+            ],
+            reports: ["Sources": ["force_cast"], "Generated": [], "Sub": ["force_cast"]]
         ),
     ]
     nonisolated private static let folders = ["Sources", "Generated", "Sub"]

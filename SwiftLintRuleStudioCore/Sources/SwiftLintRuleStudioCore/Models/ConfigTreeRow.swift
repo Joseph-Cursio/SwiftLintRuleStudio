@@ -35,6 +35,10 @@ public struct ConfigTreeRow: Identifiable, Sendable {
     /// display names, in the order SwiftLint merges them. Empty on every row but
     /// the root's.
     nonisolated public let pullsIn: [String]
+    /// Whether SwiftLint ignores the root config, and every config it pulls in, because
+    /// it fails on one of them (see ``ConfigTree/unreadableRootConfigs``). Set on the
+    /// root's row alone.
+    nonisolated public let isNotInEffect: Bool
 
     nonisolated public init(
         id: URL,
@@ -46,7 +50,8 @@ public struct ConfigTreeRow: Identifiable, Sendable {
         hasIneffectiveExclusions: Bool,
         hasParseError: Bool,
         replaces: String?,
-        pullsIn: [String]
+        pullsIn: [String],
+        isNotInEffect: Bool
     ) {
         self.id = id
         self.displayName = displayName
@@ -58,5 +63,6 @@ public struct ConfigTreeRow: Identifiable, Sendable {
         self.hasParseError = hasParseError
         self.replaces = replaces
         self.pullsIn = pullsIn
+        self.isNotInEffect = isNotInEffect
     }
 }

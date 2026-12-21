@@ -38,6 +38,7 @@ struct ConfigVerificationHarnessTests {
             targetDirectory: URL(fileURLWithPath: "/tmp/probe-target"),
             layerChain: [rootLayer],
             skippedLayers: [],
+            ignoredRootLayers: [],
             disabledRules: disabled.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) },
             optInRules: optIn.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) },
             analyzerRules: [],
