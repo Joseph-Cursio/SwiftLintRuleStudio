@@ -90,7 +90,12 @@ nonisolated enum MirrorLinkReach: Sendable, Equatable {
 
     private static func matches(_ pattern: String, _ component: String) -> Bool {
         pattern.caseInsensitiveCompare(component) == .orderedSame
-            || (hasGlob(pattern) && fnmatch(pattern, component, FNM_CASEFOLD) == 0)
+            || (hasGlob(pattern) && fnmatch(composed(pattern), composed(component), FNM_CASEFOLD) == 0)
+    }
+
+    /// `name` with its accents as single characters: the disk and a config may spell one either way.
+    private static func composed(_ name: String) -> String {
+        name.precomposedStringWithCanonicalMapping
     }
 
     static func hasGlob(_ pattern: String) -> Bool {

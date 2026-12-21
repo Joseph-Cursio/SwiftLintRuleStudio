@@ -18,6 +18,13 @@ struct MirrorLinkReachTests {
         #expect(!reach.follows(linkAt: "Tests"))
     }
 
+    @Test("an accent matches in a pattern however the entry and the disk spell it")
+    func accentSpelling() {
+        #expect(MirrorLinkReach.towardIncluded([["Ge\u{301}*"]]).follows(linkAt: "G\u{e9}n"))
+        #expect(MirrorLinkReach.towardIncluded([["G\u{e9}*"]]).follows(linkAt: "Ge\u{301}n"))
+        #expect(!MirrorLinkReach.towardIncluded([["G\u{e9}*"]]).follows(linkAt: "Gen"))
+    }
+
     @Test("braces reach anything in an entry SwiftLint expands as a glob, and nothing in one it doesn't")
     func braces() {
         // SwiftLint globs an entry only when it holds `*`, `?` or `[`; otherwise `{A,B}` is a name.
