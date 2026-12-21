@@ -27,6 +27,8 @@ class ViolationInspectorViewModel {
     var isAnalyzing: Bool = false
     /// How far the running analysis has got, when the backend can tell.
     var analysisProgress: AnalysisProgress?
+    /// SwiftLint's message when the last analysis reached the workspace's `warning_threshold`.
+    var warningThresholdError: String?
 
     // Filter properties
     var searchText: String = "" {

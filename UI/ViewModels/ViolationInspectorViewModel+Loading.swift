@@ -15,18 +15,22 @@ import UserNotifications
 
 extension ViolationInspectorViewModel {
     func loadViolations(for workspaceId: UUID, workspace: Workspace? = nil) async throws {
+        if self.workspaceId != workspaceId {
+            warningThresholdError = nil
+        }
         self.workspaceId = workspaceId
         if let workspace {
             self.currentWorkspace = workspace
         }
 
+        var analysis: AnalysisResult?
         if let target = workspace ?? currentWorkspace,
            let analyzer = workspaceAnalyzer {
             subscribeToAnalyzer(analyzer)
-            _ = try? await analyzer.analyze(workspace: target, configPath: target.configPath)
+            analysis = try? await analyzer.analyze(workspace: target, configPath: target.configPath)
         }
 
-        try await showStoredViolations(for: workspaceId)
+        try await showStoredViolations(for: workspaceId, after: analysis)
     }
 
     func refreshViolations() async throws {
@@ -37,14 +41,17 @@ extension ViolationInspectorViewModel {
             return
         }
 
-        _ = try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath)
+        let analysis = try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath)
         // Not `loadViolations`: it analyzes too, and a refresh linted the workspace twice.
-        try await showStoredViolations(for: workspaceId)
+        try await showStoredViolations(for: workspaceId, after: analysis)
     }
 
     /// Shows the violations stored for `workspaceId`, badges the dock with their count and
     /// announces that the analysis finished.
-    private func showStoredViolations(for workspaceId: UUID) async throws {
+    ///
+    /// `analysis` is nil when it failed or a newer one superseded it. The stored violations are
+    /// then another analysis's, and so is the threshold error, which stays as it is.
+    private func showStoredViolations(for workspaceId: UUID, after analysis: AnalysisResult?) async throws {
         let fetched = try await violationStorage.fetchViolations(
             filter: ViolationFilter(),
             workspaceId: workspaceId
@@ -52,6 +59,9 @@ extension ViolationInspectorViewModel {
         // A newer load may have switched the active workspace while we awaited
         // analysis and the fetch; don't clobber its results with this stale load.
         guard self.workspaceId == workspaceId else { return }
+        if let analysis {
+            warningThresholdError = analysis.warningThresholdError
+        }
         violations = fetched
         updateFilteredViolations()
 #if os(macOS)
@@ -63,6 +73,7 @@ extension ViolationInspectorViewModel {
     func clearViolations() {
         violations = []
         filteredViolations = []
+        warningThresholdError = nil
         workspaceId = nil
         selectedViolationId = nil
         selectedViolationIds.removeAll()

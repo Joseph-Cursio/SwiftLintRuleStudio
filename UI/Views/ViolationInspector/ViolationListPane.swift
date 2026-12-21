@@ -67,6 +67,12 @@ struct ViolationListPane: View {
 
             Divider()
 
+            if let thresholdError = viewModel.warningThresholdError, !viewModel.isAnalyzing {
+                WarningThresholdBanner(message: thresholdError)
+
+                Divider()
+            }
+
             // Violations List
             if viewModel.isAnalyzing {
                 analyzingView
