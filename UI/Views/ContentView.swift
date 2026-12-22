@@ -229,6 +229,7 @@ struct ContentView: View {
     }
 
     private func handleOnAppear() {
+        UnsavedChangesAlert.use(for: dependencies.workspaceManager.unsavedChanges)
         dependencies.workspaceManager.checkConfigFileExists()
         dependencies.workspaceManager.checkConfigRuleLists()
         if ruleBrowserViewModel == nil {

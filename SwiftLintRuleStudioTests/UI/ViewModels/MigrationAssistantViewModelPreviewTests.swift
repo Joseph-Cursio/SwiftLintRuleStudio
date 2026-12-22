@@ -14,7 +14,7 @@ import SwiftLintCLISeam
 import Testing
 
 /// A CLI that only reports its version; the migration never lints.
-private struct FixedVersionCLI: SwiftLintCLIProtocol {
+struct FixedVersionCLI: SwiftLintCLIProtocol {
     let version: String
 
     func getVersion() throws -> String { version }

@@ -2,7 +2,7 @@
 //  RuleBrowserViewModel+Saving.swift
 //  SwiftLintRuleStudio
 //
-//  Saves the previewed change
+//  Saves the previewed change, or lets it go when another workspace opens
 //
 
 import Foundation
@@ -28,5 +28,19 @@ extension RuleBrowserViewModel {
             object: nil,
             userInfo: ["bulkChange": true]
         )
+    }
+}
+
+extension RuleBrowserViewModel: UnsavedChangeHolder {
+    var unsavedChange: String? {
+        bulkDiff == nil ? nil : "the change being previewed"
+    }
+
+    func saveUnsavedChange() throws {
+        try saveBulkChanges()
+    }
+
+    func discardUnsavedChange() {
+        bulkDiff = nil
     }
 }

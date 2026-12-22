@@ -13,7 +13,7 @@ import SwiftUI
 import Testing
 import ViewInspector
 
-// One at a time: taking down one test's view takes down the others'.
+// One at a time: views are hosted by the name of the test, which its cases share.
 @Suite(.serialized)
 @MainActor
 struct RuleBrowserWorkspaceSwitchTests {
@@ -30,8 +30,9 @@ struct RuleBrowserWorkspaceSwitchTests {
         return folder
     }
 
-    /// Shows the Rules screen with default rules of these names.
-    private func showRules(_ identifiers: [String]) {
+    /// Shows the Rules screen with default rules of these names. `function` is the test, whose name
+    /// `ViewHosting.expel()` goes by.
+    private func showRules(_ identifiers: [String], function: String = #function) {
         let registry = container.ruleRegistry
         registry.setRulesForTesting(identifiers.map { identifier in
             Rule(id: identifier, name: identifier, description: "", category: .style, isOptIn: false, isEnabled: true)
@@ -39,7 +40,8 @@ struct RuleBrowserWorkspaceSwitchTests {
         ViewHosting.host(
             view: RuleBrowserView(ruleRegistry: registry)
                 .environment(\.ruleRegistry, registry)
-                .environment(\.dependencies, container)
+                .environment(\.dependencies, container),
+            function: function
         )
     }
 

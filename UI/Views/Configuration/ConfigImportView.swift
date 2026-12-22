@@ -62,6 +62,7 @@ struct ConfigImportView: View {
             .padding()
         }
         .navigationTitle("Import Configuration")
+        .holdsUnsavedChange(viewModel)
     }
 
     // MARK: - Sections

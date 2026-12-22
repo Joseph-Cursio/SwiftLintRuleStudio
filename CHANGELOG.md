@@ -139,6 +139,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A workspace whose last analysis found no violations still shows zero after a relaunch (#173). Rule Detail and the Dashboard said it hadn't been analyzed yet, until it was analyzed again. A workspace that an earlier version found clean needs one more analysis.
 - The app no longer crashes in the half minute after launch when VoiceOver, or anything else that uses accessibility, reads the Rules list (#232). Rule names arrive one by one then, and macOS crashed when one of them moved its rule to another place in the list.
 - The Rules list keeps showing which rules your configuration turns on (#234). It went back to SwiftLint's defaults as rules loaded after launch, after Reload Rules, and for a rule opened early, so Enable Rule and Disable Rule could be the wrong way round. It also follows the configuration when another workspace is opened, or a default configuration created, with the Rules screen up.
+- Opening another workspace no longer lets a change made in the last one reach the wrong project (#236). A preview in the rule browser replaced the new workspace's whole `.swiftlint.yml` with the old one's, and an open rule's pane, Version History, Import, Version Check and Migration Assistant went on changing the old workspace. If a rule's edits, or a change being previewed on any of these screens, aren't saved, the app now asks first: Save, Don't Save or Cancel.
 
 ---
 
