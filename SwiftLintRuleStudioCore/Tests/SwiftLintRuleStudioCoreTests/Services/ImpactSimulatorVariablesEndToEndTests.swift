@@ -159,6 +159,41 @@ struct ImpactSimulatorVariablesEndToEndTests {
         try await expectAgreement(on: ["Sources/A.swift"], in: workspace, base: base)
     }
 
+    /// `<base>/top/ws` includes, or excludes, `<base>/kit`, and another config does the opposite, by
+    /// another spelling: the copy stands for `top`, so `kit` has no place in it (#226).
+    @Test("an inclusion above the workspace's parent that another config excludes is dropped", arguments: [
+        ("included: [../../kit]\nchild_config: more.yml\n", "excluded: [\"<base>/kit\"]\n", false),
+        ("excluded: [\"<base>/kit\"]\nparent_config: more.yml\n", "included: [../../kit]\n", false),
+        ("excluded: [../../kit]\nparent_config: more.yml\n", "included: [\"<base>/kit\"]\n", false),
+        ("excluded: [\"<base>/kit\"]\nparent_config: more.yml\n", "included: [\"<base>/kit\"]\n", false),
+        ("included: [../../none]\nchild_config: more.yml\n", "excluded: [\"<base>/none\"]\n", false),
+        ("included: [../../top/ws/Gen]\nchild_config: more.yml\n", "excluded: [\"<base>/top/ws/Gen\"]\n", false),
+        // `kit` is copied, as a symlink in the workspace leads there.
+        ("included: [../../kit]\nchild_config: more.yml\n", "excluded: [\"<base>/kit\"]\n", true),
+    ])
+    func cancelledInclusionAbove(root: String, linked: String, isLinked: Bool) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let workspace = base.appending(path: "top/ws", directoryHint: .isDirectory)
+        let long = "let text = \"" + String(repeating: "x", count: 50) + "\"\n"
+        try write(long, to: base.appending(path: "kit/K.swift"))
+        for source in VariableLayout.sources {
+            try write(long, to: workspace.appending(path: source))
+        }
+        for (name, text) in [(".swiftlint.yml", "line_length: 40\n" + root), ("more.yml", linked)] {
+            try write(text.replacingOccurrences(of: "<base>", with: base.path), to: workspace.appending(path: name))
+        }
+        if isLinked {
+            try FileManager.default.createSymbolicLink(
+                atPath: workspace.appending(path: "Sources/lnk").path,
+                withDestinationPath: "../../../kit"
+            )
+        }
+        let violations = root.contains("ws/Gen") ? ["Sources/A.swift"] : VariableLayout.sources
+        try await expectAgreement(on: violations, in: workspace, base: base)
+    }
+
     /// Expects SwiftLint and a simulation both to find `line_length` broken in `violations`.
     private func expectAgreement(on violations: [String], in workspace: URL, base: URL) async throws {
         let cli = try makeCLI(in: base)

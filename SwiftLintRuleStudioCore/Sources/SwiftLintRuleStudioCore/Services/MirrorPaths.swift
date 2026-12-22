@@ -58,12 +58,11 @@ nonisolated enum MirrorPaths {
     /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
     /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
     /// is written from `base`, as absolute it would name the original there; and an empty one, which
-    /// names `base`, as `.`, as the app saves no empty entry. With the `anchor` the container stands for
-    /// it goes by the top of that (see ``fromTop(_:base:anchor:endsInSlash:)``).
+    /// names `base`, as `.`, as the app saves no empty entry.
     ///
     /// Only a relative path spells `base` with the `/private` macOS hides, and the copy is there too; what
     /// the config names in `/tmp`, `/var` or `/etc` is then with it.
-    static func fromFolder(_ path: String, base: String, workspaceRoot: URL, anchor: String? = nil) -> String {
+    static func fromFolder(_ path: String, base: String, workspaceRoot: URL) -> String {
         guard !path.isEmpty else { return "." }
         let filled = WorkingDirectoryVariable.starts(path)
             ? workspaceRoot.path + path.dropFirst(WorkingDirectoryVariable.reference.count)
@@ -75,9 +74,6 @@ nonisolated enum MirrorPaths {
         guard unprivate(base) == base else {
             let isHidden = unprivate("/private" + target) == target
             return written(from: base, to: (isHidden ? "/private" : "") + target, endsInSlash: endsInSlash)
-        }
-        if let anchor, let place = place(target, in: anchor) {
-            return fromTop(place, base: base, anchor: anchor, endsInSlash: endsInSlash)
         }
         return written(from: base, to: target, endsInSlash: endsInSlash)
     }
@@ -199,13 +195,36 @@ nonisolated enum MirrorPaths {
         return literal != folder && MirrorRegions.isInside(folder, literal)
     }
 
+    /// The `included` entry to write in the mirror for `entry`, its variables filled in, from a config read
+    /// relative to the folder `base`: as ``mirroredExclusion(_:base:anchor:outsideFolders:)`` writes an
+    /// exclusion, so that one naming the same path cancels it there too. An empty one, or one from a `base`
+    /// under `/private`, is written as ``fromFolder(_:base:workspaceRoot:)`` does.
+    static func mirroredInclusion(
+        _ entry: String,
+        base: String,
+        workspaceRoot: URL,
+        anchor: String,
+        outsideFolders: [WorkspaceMirrorPlan.ExternalFolder]
+    ) -> String {
+        guard !entry.isEmpty, unprivate(base) == base else {
+            return fromFolder(entry, base: base, workspaceRoot: workspaceRoot)
+        }
+        let filled = WorkingDirectoryVariable.starts(entry)
+            ? workspaceRoot.path + entry.dropFirst(WorkingDirectoryVariable.reference.count)
+            : entry
+        guard let pattern = absolute(filled, base: base), needsRewriting(filled, base: base, anchor: anchor) else {
+            return entry
+        }
+        let place = placeInContainer(pattern, anchor: anchor, outsideFolders: outsideFolders)
+        return fromTop(place, base: base, anchor: anchor, endsInSlash: namesFolder(filled))
+    }
+
     /// The `excluded` entry to write in the mirror for `entry`, from a config read relative to the
     /// folder `base`. One written relative that stays below `anchor`, the folder the container stands
     /// for, names the same there as written; any other, absolute or climbing above it, is written
-    /// relative too, to its place in the container — below the anchor or in an outside folder's copy.
-    /// One naming nothing the mirror holds stays as it is: it names nothing SwiftLint lints there
-    /// either. One starting above an outside folder the mirror copies has no place there, so the
-    /// simulation stops.
+    /// relative too, to its place in the container (see ``placeInContainer(_:anchor:outsideFolders:)``).
+    /// One starting above an outside folder the mirror copies has no place there, so the simulation
+    /// stops.
     static func mirroredExclusion(
         _ entry: String,
         base: String,
@@ -222,15 +241,30 @@ nonisolated enum MirrorPaths {
                     + "a folder the workspace's symlinks reach that a copy of the workspace holds elsewhere."
             )
         }
+        let place = placeInContainer(pattern, anchor: anchor, outsideFolders: outsideFolders)
+        return fromTop(place, base: base, anchor: anchor, endsInSlash: namesFolder(entry))
+    }
+
+    /// The place in the container of the absolute `pattern`: below `anchor`, or in the copy of one of
+    /// `outsideFolders`.
+    ///
+    /// Anything else the mirror doesn't hold, as SwiftLint lints nothing there. It has a place all the
+    /// same, one where nothing is: SwiftLint still drops what one config includes when another excludes
+    /// it, and takes the two for the same path only when both lead to one place.
+    private static func placeInContainer(
+        _ pattern: String,
+        anchor: String,
+        outsideFolders: [WorkspaceMirrorPlan.ExternalFolder]
+    ) -> String {
+        if let place = place(pattern, in: anchor) { return place }
         // One outside folder may lie in another, whose copy then doesn't hold it: the inner one first.
         let innermostFirst = outsideFolders.sorted { $0.original.path.count > $1.original.path.count }
-        let place = place(pattern, in: anchor) ?? innermostFirst.lazy.compactMap { folder in
-            Self.place(pattern, in: folder.original.path).map { below in
+        let copied = innermostFirst.lazy.compactMap { folder in
+            place(pattern, in: folder.original.path).map { below in
                 [folder.path, below].filter { !$0.isEmpty }.joined(separator: "/")
             }
         }.first
-        guard let place else { return entry }
-        return fromTop(place, base: base, anchor: anchor, endsInSlash: namesFolder(entry))
+        return copied ?? "\(MirrorScope.outsideFolderName)/\(MirrorScope.absentFolderName)" + unprivate(pattern)
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,
