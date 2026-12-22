@@ -130,7 +130,7 @@ struct RuleDetailView: View {
         _viewModel = State(initialValue: RuleDetailViewModel(rule: rule))
     }
 
-    /// Takes the models from the caller, so a test can watch what the view loads into them.
+    /// Takes the models from the caller: the rule can have edits already, and a test can watch what is loaded.
     init(
         rule: Rule,
         viewModel: RuleDetailViewModel,
@@ -146,7 +146,7 @@ struct RuleDetailView: View {
         scrollContent
             .navigationTitle(rule.name)
             .onAppear { loadWorkspaceConfiguration() }
-            .holdsUnsavedChange(viewModel)
+            .holdsUnsavedChange(viewModel, saved: .last, keptWhenGone: true)
             .task { await fetchRuleDetailsAndBuildString() }
             .task(id: violationCountKey) { await loadViolationCount() }
             .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) { analysesFinished += 1 }
@@ -200,6 +200,7 @@ struct RuleDetailView: View {
     }
 
     private func loadWorkspaceConfiguration() {
+        viewModel.rule = rule
         if let workspace = dependencies.workspaceManager.currentWorkspace,
            let configPath = workspace.configPath {
             // The seam exists and is in use: `RuleDetailViewModel.yamlEngine` is typed
@@ -343,6 +344,8 @@ struct RuleDetailView: View {
     // on the same type to call it.
     func saveConfigurationAction() {
         Task {
+            // ⌘S reaches every window, and another one showing this rule may have saved it by now.
+            guard viewModel.pendingChanges != nil else { return }
             do {
                 try viewModel.saveConfiguration()
                 showSaveConfirmation = true

@@ -56,7 +56,7 @@ struct RuleListsProblemBanner: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("RuleListsProblemBanner")
-        .holdsUnsavedChange(viewModel, savedFirst: true)
+        .holdsUnsavedChange(viewModel, saved: .first)
         .sheet(item: Bindable(viewModel).diff) { diff in
             // Opens on the full diff, which shows how the repair rewrites the lists. What that
             // changes in what SwiftLint runs is in the summary.

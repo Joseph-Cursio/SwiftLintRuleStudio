@@ -18,11 +18,12 @@ private struct RuleBrowserDetailPanel: View {
     /// The open workspace's folder. Another one gets another pane, as the pane edits the configuration it
     /// loaded when it appeared.
     let workspace: URL?
+    let unsavedChanges: UnsavedChanges
 
     var body: some View {
         Group {
             if let rule {
-                RuleDetailView(rule: rule)
+                RuleDetailView(rule: rule, viewModel: unsavedChanges.ruleDetail(of: rule, in: workspace))
                     .id(rule.id)
                     .id(workspace)
             } else {
@@ -76,7 +77,8 @@ struct RuleBrowserView: View {
                 rule: selectedRuleId.flatMap { identifier in
                     ruleRegistry.rules.first { $0.id == identifier }
                 },
-                workspace: dependencies.workspaceManager.currentWorkspace?.path
+                workspace: dependencies.workspaceManager.currentWorkspace?.path,
+                unsavedChanges: dependencies.workspaceManager.unsavedChanges
             )
         }
         .searchable(text: Bindable(viewModel).searchText, prompt: "Search rules")
@@ -99,13 +101,10 @@ struct RuleBrowserView: View {
         }
     }
 
-    /// A rule with unsaved edits stays open, as its pane holds them. A change made elsewhere can turn the rule on
-    /// or off, and so filter it out, while it is being edited.
+    /// A rule with unsaved edits stays open. A change made elsewhere can turn the rule on or off, and so filter
+    /// it out, while it is being edited.
     private func dropSelectionIfFiltered(from newRules: [Rule]) {
-        let isEdited = dependencies.workspaceManager.unsavedChanges.contains { holder in
-            (holder as? RuleDetailViewModel)?.rule.id == selectedRuleId
-        }
-        guard !isEdited else { return }
+        guard !dependencies.workspaceManager.unsavedChanges.hasEdits(toRule: selectedRuleId) else { return }
         selectedRuleId = Self.selection(selectedRuleId, survivingIn: newRules)
     }
 
@@ -151,7 +150,7 @@ struct RuleBrowserView: View {
         syncEnabledStatesFromConfig()
         // First, because the preview is a whole configuration. Watched for good: the view model outlives this
         // screen, and its preview comes back with it.
-        dependencies.workspaceManager.unsavedChanges.watch(viewModel, savedFirst: true)
+        dependencies.workspaceManager.unsavedChanges.watch(viewModel, saved: .first)
     }
 
     private func handleExternalSearchChange(_: String, _ newValue: String) {

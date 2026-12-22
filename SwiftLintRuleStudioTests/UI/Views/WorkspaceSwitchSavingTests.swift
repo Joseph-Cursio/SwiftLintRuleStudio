@@ -195,7 +195,7 @@ final class WorkspaceSwitchSavingTests {
         try pane.loadConfiguration()
         pane.updateSeverity(.error)
         browser.toggleRule(rule, yamlEngine: engine)
-        unsaved.watch(browser, savedFirst: true)
+        unsaved.watch(browser, saved: .first)
         unsaved.watch(pane)
 
         try container.workspaceManager.openWorkspace(at: second)
@@ -212,8 +212,8 @@ final class WorkspaceSwitchSavingTests {
         container.workspaceManager.unsavedChanges.holders.lazy.compactMap { $0 as? RuleDetailViewModel }.last
     }
 
-    @Test("an open rule's pane asks about its edits, and stops when the rule is closed")
-    func paneIsWatchedWhileShown() async throws {
+    @Test("a rule's edits are asked about while it is open and after it is closed, until they are discarded")
+    func paneIsWatchedUntilDiscarded() async throws {
         var asked: [[String]] = []
         container.workspaceManager.unsavedChanges.ask = { changes, _, _ in
             asked.append(changes)
@@ -230,10 +230,14 @@ final class WorkspaceSwitchSavingTests {
         #expect(container.workspaceManager.currentWorkspace?.path == first)
 
         selection.identifier = nil
-        await wait { shownPane == nil }
-        #expect(pane.unsavedChange != nil)
+        await wait { container.workspaceManager.unsavedChanges.keptHolders.contains { $0 === pane } }
         try container.workspaceManager.openWorkspace(at: second)
-        #expect(asked.count == 1)
+        #expect(asked == [["Force Cast"], ["Force Cast"]])
+        #expect(container.workspaceManager.currentWorkspace?.path == first)
+
+        pane.cancelChanges()
+        try container.workspaceManager.openWorkspace(at: second)
+        #expect(asked.count == 2)
         #expect(container.workspaceManager.currentWorkspace?.path == second)
     }
 

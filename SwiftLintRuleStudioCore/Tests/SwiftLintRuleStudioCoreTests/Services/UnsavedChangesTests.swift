@@ -21,11 +21,13 @@ struct UnsavedChangesTests {
         private(set) var unsavedChange: String?
         private let log: Log
         private let failure: (any Error)?
+        private let prerequisite: Holder?
 
-        init(_ change: String?, log: Log, failure: (any Error)? = nil) {
+        init(_ change: String?, log: Log, failure: (any Error)? = nil, savedAfter prerequisite: Holder? = nil) {
             unsavedChange = change
             self.log = log
             self.failure = failure
+            self.prerequisite = prerequisite
         }
 
         func edit(_ change: String) {
@@ -34,6 +36,7 @@ struct UnsavedChangesTests {
 
         func saveUnsavedChange() throws {
             if let failure { throw failure }
+            if prerequisite?.unsavedChange != nil { throw WorkspaceError.invalidPath }
             log.events.append("save \(unsavedChange ?? "nothing")")
             unsavedChange = nil
         }
@@ -107,10 +110,46 @@ struct UnsavedChangesTests {
         #expect(!opened)
 
         manager.unsavedChanges.watch(holders[0])
-        manager.unsavedChanges.watch(holders[1], savedFirst: true)
+        manager.unsavedChanges.watch(holders[1], saved: .first)
         manager.unsavedChanges.ask = { _, _, _ in .save }
         #expect(manager.canQuit())
         #expect(log.events == ["ask rule", "save preview", "save rule"])
+    }
+
+    @Test("changes to one rule are saved after all others, whenever they were made")
+    func savedInTurn() throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        try manager.openWorkspace(at: workspace)
+        let holders = ["rule", "import", "other rule", "preview"].map { Holder($0, log: log) }
+        for (holder, turn) in zip(holders, [UnsavedChanges.Turn.last, .second, .last, .first]) {
+            manager.unsavedChanges.watch(holder, saved: turn)
+        }
+        manager.unsavedChanges.ask = { _, _, _ in .save }
+        #expect(manager.canQuit())
+        #expect(log.events == ["save preview", "save import", "save rule", "save other rule"])
+    }
+
+    @Test("a rule that can only be saved after another is, and one that can't doesn't stop the others")
+    func savedInAnyOrder() throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        try manager.openWorkspace(at: workspace)
+        let independent = Holder("independent", log: log)
+        let dependent = Holder("dependent", log: log, savedAfter: independent)
+        let failing = Holder("failing", log: log, failure: WorkspaceError.accessDenied)
+        manager.unsavedChanges.watch(dependent, saved: .last)
+        manager.unsavedChanges.watch(independent, saved: .last)
+        manager.unsavedChanges.ask = { _, _, _ in .save }
+        #expect(manager.canQuit())
+        #expect(log.events == ["save independent", "save dependent"])
+
+        manager.unsavedChanges.watch(failing, saved: .last)
+        manager.unsavedChanges.watch(dependent, saved: .last)
+        dependent.edit("dependent")
+        #expect(!manager.canQuit())
+        #expect(log.events.last == "save dependent")
+        #expect(failing.unsavedChange == "failing")
     }
 
     @Test("another workspace opened while the question is up doesn't open")
@@ -194,6 +233,51 @@ struct UnsavedChangesTests {
         manager.unsavedChanges.finishEditing = { holder.edit("typed") }
         #expect(!manager.canQuit())
         #expect(log.events == ["ask typed"])
+    }
+
+    @Test("a change outlasts its screen when it is kept, until it is saved")
+    func keptChange() {
+        let unsaved = manager.unsavedChanges
+        weak var kept: Holder?
+        do {
+            let holder = Holder("one", log: log)
+            kept = holder
+            unsaved.watch(holder)
+            unsaved.unwatch(holder, keepingChange: true)
+        }
+        #expect(unsaved.keptHolders.first === kept)
+        #expect(kept?.unsavedChange == "one")
+
+        kept?.discardUnsavedChange()
+        #expect(!unsaved.contains { _ in true })
+        unsaved.watch(Holder(nil, log: log))
+        #expect(kept == nil)
+    }
+
+    @Test("a holder shown again is let go with its screen, and one without a change isn't kept")
+    func notKept() {
+        let unsaved = manager.unsavedChanges
+        let holder = Holder("one", log: log)
+        unsaved.watch(holder)
+        unsaved.unwatch(holder, keepingChange: true)
+        unsaved.watch(holder)
+        #expect(unsaved.holders.count == 1)
+        #expect(unsaved.keptHolders.isEmpty)
+        holder.discardUnsavedChange()
+        unsaved.unwatch(holder, keepingChange: true)
+        #expect(unsaved.holders.isEmpty)
+    }
+
+    @Test("a holder on two screens is watched until both are gone")
+    func twoScreens() {
+        let unsaved = manager.unsavedChanges
+        let holder = Holder("one", log: log)
+        unsaved.watch(holder)
+        unsaved.watch(holder)
+        unsaved.unwatch(holder)
+        #expect(unsaved.contains { $0 === holder })
+        unsaved.unwatch(holder)
+        #expect(unsaved.holders.isEmpty)
     }
 
     @Test("a holder counts as unsaved only while it has a change")

@@ -172,7 +172,7 @@ Displays a rationale paragraph extracted from the markdown documentation. Shows 
 | **Enable this rule** toggle | Enables or disables the rule in the pending config changes. Toggle state reflects the current saved configuration. |
 | **Severity** picker | Visible when the rule is enabled. Segmented control with Warning / Error / Hint options. |
 | **Parameters** | Visible when the rule is enabled and exposes configurable parameters. Each parameter is shown as a labeled field with its type and default value. |
-| **"You have unsaved changes"** warning | Appears whenever `pendingChanges` is non-nil — i.e., any toggle, severity, or parameter change that has not yet been saved. |
+| **"You have unsaved changes"** warning | Appears whenever `pendingChanges` is non-nil — i.e., any toggle, severity, or parameter change that has not yet been saved. The changes are kept when you select another rule or screen, and the rule list marks the rule "Unsaved changes". Opening another workspace and quitting ask whether to save them. |
 | **Simulate Impact** button | Available when a workspace is open. Runs a background SwiftLint simulation and opens the Impact Simulation sheet. |
 
 The **Preview Changes** and **Save** toolbar buttons appear only when pending changes exist:
