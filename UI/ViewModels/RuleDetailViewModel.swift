@@ -18,10 +18,12 @@ struct PendingRuleChanges {
     var parameters: [String: AnyCodable]?
 }
 
-enum RuleConfigurationError: LocalizedError {
+enum RuleConfigurationError: LocalizedError, Equatable {
     case noWorkspace
     case configLoadFailed
     case saveFailed
+    /// Only the rule's settings were edited, and the file has the rule off.
+    case settingsOfRuleThatIsOff(ruleName: String)
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +35,10 @@ enum RuleConfigurationError: LocalizedError {
 
         case .saveFailed:
             return "Failed to save configuration changes."
+
+        case .settingsOfRuleThatIsOff(let ruleName):
+            return "\(ruleName) is off in this configuration, and SwiftLint warns about settings for a rule "
+                + "that is off. Turn the rule on to save your changes to its settings, or discard them."
         }
     }
 }
@@ -49,11 +55,11 @@ class RuleDetailViewModel {
     /// slider/toggle/textfield edits don't pass through updateParameter(...).
     /// The didSet keeps pendingChanges in sync with those out-of-band writes
     /// so the inline Discard/Save buttons enable as soon as the user touches a
-    /// control. The isLoadingConfiguration guard suppresses spurious updates
-    /// while loadConfiguration is re-seating values from YAML.
+    /// control. The isShowingState guard leaves that to show(_:) while it
+    /// replaces all of the values.
     var parameterValues: [String: AnyCodable] = [:] {
         didSet {
-            guard !isLoadingConfiguration else { return }
+            guard !isShowingState else { return }
             updatePendingChanges()
         }
     }
@@ -66,15 +72,11 @@ class RuleDetailViewModel {
     let rule: Rule
     var yamlEngine: (any YAMLConfigurationEngineProtocol)?
 
-    // Track original state to detect changes
-    private var originalEnabled: Bool
-    private var originalSeverity: Severity?
-    private var originalParameters: [String: AnyCodable]?
+    /// The rule as last read from the file or saved to it. What differs from it is an edit.
+    private var original: RuleDetailState
 
-    // Set while loadConfiguration is re-seating in-memory state from YAML so
-    // the parameterValues didSet doesn't fire updatePendingChanges before the
-    // original* baseline has been refreshed.
-    private var isLoadingConfiguration = false
+    /// Set while `show(_:)` replaces the values, which aren't edits then.
+    private var isShowingState = false
 
     // MARK: - Initialization
 
@@ -83,66 +85,35 @@ class RuleDetailViewModel {
         self.yamlEngine = yamlEngine
 
         // Initialize from rule's current state
-        self.isEnabled = rule.isEnabled
-        self.severity = rule.severity
-        self.originalEnabled = rule.isEnabled
-        self.originalSeverity = rule.severity
-        self.originalParameters = rule.configuredParameters
-        if let configured = rule.configuredParameters {
-            self.parameterValues = configured
-        }
+        let state = RuleDetailState(
+            isEnabled: rule.isEnabled,
+            severity: rule.severity,
+            parameters: rule.configuredParameters ?? [:]
+        )
+        self.original = state
+        self.isEnabled = state.isEnabled
+        self.severity = state.severity
+        self.parameterValues = state.parameters
     }
 
     // MARK: - Public Methods
 
-    /// Load current configuration from workspace
+    /// Reads the rule from the workspace's configuration again, keeping the edits that aren't saved yet.
+    ///
+    /// When the file can't be read, SwiftLint goes by its defaults, and so does the pane, unless it has
+    /// edits: those stay as they are until it can be read.
     func loadConfiguration() throws {
         guard let yamlEngine else { return }
 
-        // Suppress the parameterValues didSet during load so its intermediate
-        // assignment doesn't compute pendingChanges against a stale baseline.
-        // After load we recompute once with the final state.
-        isLoadingConfiguration = true
-        defer {
-            isLoadingConfiguration = false
-            updatePendingChanges()
+        do {
+            try yamlEngine.load()
+        } catch {
+            if pendingChanges == nil {
+                adopt(.reading(rule, from: YAMLConfigurationEngine.YAMLConfig()))
+            }
+            throw error
         }
-
-        // Load current config
-        try yamlEngine.load()
-        let config = yamlEngine.getConfig()
-
-        // Update local state from config. Enablement follows SwiftLint's own
-        // precedence — see RuleEnablementResolver, which the rule browser and
-        // the audit share so all three surfaces agree.
-        self.isEnabled = RuleEnablementResolver.isRuleEnabled(rule, config: config)
-
-        // Severity comes from the rule's own entry when it has one; a rule with
-        // no entry falls back to its default. An entry with no explicit severity
-        // deliberately yields nil rather than the default, so saving does not
-        // emit a severity the user never set.
-        let ruleConfig = config.settings(of: rule.id)
-        if let ruleConfig {
-            self.severity = ruleConfig.severity
-        } else {
-            self.severity = rule.defaultSeverity
-        }
-
-        // Load parameter values from config. Only overrides actually present in
-        // the YAML are stored; missing entries fall back to defaults at display
-        // time via RuleParameterValues. Pre-filling defaults here would cause
-        // generateDiff/applyEnabledRule to emit the full default block on save,
-        // polluting the workspace YAML with redundant entries.
-        if let params = ruleConfig?.parameters {
-            self.parameterValues = params
-        } else {
-            self.parameterValues = [:]
-        }
-
-        // Update original state
-        self.originalEnabled = self.isEnabled
-        self.originalSeverity = self.severity
-        self.originalParameters = self.parameterValues.isEmpty ? nil : self.parameterValues
+        adopt(.reading(rule, from: yamlEngine.getConfig()))
     }
 
     /// Update enabled state
@@ -191,7 +162,7 @@ class RuleDetailViewModel {
         guard let yamlEngine else { return nil }
 
         do {
-            try yamlEngine.load()
+            try loadConfiguration()
             var proposedConfig = yamlEngine.getConfig()
 
             // Delegate to the same mutation saveConfiguration() applies, so the
@@ -218,7 +189,11 @@ class RuleDetailViewModel {
         defer { isSaving = false }
 
         do {
-            try yamlEngine.load()
+            // Everything the pane shows is written, so what wasn't edited has to be what the file has now.
+            try loadConfiguration()
+            guard isEnabled || original.isEnabled || pendingChanges == nil else {
+                throw RuleConfigurationError.settingsOfRuleThatIsOff(ruleName: rule.name)
+            }
             var config = yamlEngine.getConfig()
             try applyRuleChanges(to: &config)
             try yamlEngine.validate(config)
@@ -232,44 +207,47 @@ class RuleDetailViewModel {
 
     /// Cancel pending changes
     func cancelChanges() {
-        // Reload from config
+        show(original)
+        // Without edits to keep, this shows what the file has now.
         try? loadConfiguration()
-        pendingChanges = nil
     }
 
     // MARK: - Private Methods
 
-    private func updatePendingChanges() {
-        let hasParameterChanges = parametersHaveChanged()
-        // Check if there are actual changes from original state
-        if isEnabled != originalEnabled || severity != originalSeverity || hasParameterChanges {
-            let currentParams = parameterValues.isEmpty ? nil : parameterValues
-            pendingChanges = PendingRuleChanges(
-                enabled: isEnabled,
-                severity: severity,
-                parameters: currentParams
-            )
-        } else {
-            pendingChanges = nil
-        }
+    private var shown: RuleDetailState {
+        RuleDetailState(isEnabled: isEnabled, severity: severity, parameters: parameterValues)
     }
 
-    private func parametersHaveChanged() -> Bool {
-        let currentParams = parameterValues.isEmpty ? nil : parameterValues
-        if currentParams == nil, originalParameters == nil { return false }
-        guard let current = currentParams, let original = originalParameters else { return true }
-        if current.count != original.count { return true }
-        for (key, value) in current {
-            guard let originalValue = original[key] else { return true }
-            if value != originalValue { return true }
+    private func show(_ state: RuleDetailState) {
+        isShowingState = true
+        isEnabled = state.isEnabled
+        severity = state.severity
+        parameterValues = state.parameters
+        isShowingState = false
+        updatePendingChanges()
+    }
+
+    /// Takes `latest` as what the file has, with the edits made so far on top of it.
+    private func adopt(_ latest: RuleDetailState) {
+        let edited = shown.edits(to: original, appliedTo: latest)
+        original = latest
+        show(edited)
+    }
+
+    private func updatePendingChanges() {
+        guard shown != original else {
+            pendingChanges = nil
+            return
         }
-        return false
+        pendingChanges = PendingRuleChanges(
+            enabled: isEnabled,
+            severity: severity,
+            parameters: parameterValues.isEmpty ? nil : parameterValues
+        )
     }
 
     private func finalizeSaveSuccess() {
-        originalEnabled = isEnabled
-        originalSeverity = severity
-        originalParameters = parameterValues.isEmpty ? nil : parameterValues
+        original = shown
         pendingChanges = nil
         saveError = nil
         NotificationCenter.default.post(

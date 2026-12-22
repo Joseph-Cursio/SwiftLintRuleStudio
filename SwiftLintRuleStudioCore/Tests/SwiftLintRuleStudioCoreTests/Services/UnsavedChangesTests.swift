@@ -139,4 +139,16 @@ struct UnsavedChangesTests {
         #expect(log.events.isEmpty)
         #expect(holder.unsavedChange == "one")
     }
+
+    @Test("a holder counts as unsaved only while it has a change")
+    func containsUnsaved() {
+        let edited = Holder("Force Cast", log: log)
+        let unedited = Holder(nil, log: log)
+        manager.unsavedChanges.watch(edited)
+        manager.unsavedChanges.watch(unedited)
+        #expect(manager.unsavedChanges.contains { $0 === edited })
+        #expect(!manager.unsavedChanges.contains { $0 === unedited })
+        edited.discardUnsavedChange()
+        #expect(!manager.unsavedChanges.contains { _ in true })
+    }
 }
