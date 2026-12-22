@@ -138,6 +138,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The Violation Inspector says when a workspace's warnings reach `warning_threshold` (#171). `swiftlint lint` adds an error for it and fails, but the app dropped that error, and the Explorer's own lint never made it. A banner above the violations now shows SwiftLint's message. It isn't counted as a violation: it belongs to no file or rule
 - A workspace whose last analysis found no violations still shows zero after a relaunch (#173). Rule Detail and the Dashboard said it hadn't been analyzed yet, until it was analyzed again. A workspace that an earlier version found clean needs one more analysis.
 - The app no longer crashes in the half minute after launch when VoiceOver, or anything else that uses accessibility, reads the Rules list (#232). Rule names arrive one by one then, and macOS crashed when one of them moved its rule to another place in the list.
+- The Rules list keeps showing which rules your configuration turns on (#234). It went back to SwiftLint's defaults as rules loaded after launch, after Reload Rules, and for a rule opened early, so Enable Rule and Disable Rule could be the wrong way round.
 
 ---
 
