@@ -27,7 +27,7 @@ extension RuleRegistry {
         }
     }
 
-    private func updateRule(at index: Int, with rule: Rule) {
+    func updateRule(at index: Int, with rule: Rule) {
         guard index < rules.count else { return }
         var updatedRules = rules
         updatedRules[index] = rule
@@ -145,7 +145,8 @@ extension RuleRegistry {
                 parameters: nil,
                 triggeringExamples: [],
                 nonTriggeringExamples: [],
-                documentation: nil
+                documentation: nil,
+                isEnabled: !isOptIn
             )
         }
     }

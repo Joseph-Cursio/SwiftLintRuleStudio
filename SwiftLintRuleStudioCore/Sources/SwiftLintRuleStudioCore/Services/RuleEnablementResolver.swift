@@ -50,11 +50,6 @@ public enum RuleEnablementResolver {
         _ rule: Rule,
         config: YAMLConfigurationEngine.YAMLConfig
     ) -> Bool {
-        let normalized = config.normalizedRuleLists()
-        let lists = normalized.ruleListSequence
-        if !lists.isBeneathOnlyRules, normalized.rules[rule.id]?.enabled == false {
-            return false
-        }
-        return lists.run(rule.id, kind: RuleListKind(rule))
+        RuleEnablement(config).isEnabled(rule)
     }
 }

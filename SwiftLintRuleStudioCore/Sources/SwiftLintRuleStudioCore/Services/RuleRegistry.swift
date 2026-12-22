@@ -35,6 +35,10 @@ public class RuleRegistry: RuleRegistryProtocol {
     // stored property also lets `nonisolated(unsafe)` take effect so `deinit` can cancel it.
     @ObservationIgnored nonisolated(unsafe) var backgroundLoadingTask: Task<Void, Never>?
 
+    /// What the workspace's configuration turns on, once ``syncEnabledStates(with:)`` has been told. SwiftLint
+    /// and the cache know only a rule's default, so every rule taken in goes by this.
+    @ObservationIgnored private var enablement: RuleEnablement?
+
     public init(swiftLintCLI: SwiftLintCLIProtocol, cacheManager: CacheManagerProtocol) {
         self.swiftLintCLI = swiftLintCLI
         self.cacheManager = cacheManager
@@ -59,14 +63,14 @@ public class RuleRegistry: RuleRegistryProtocol {
         do {
             // Try to load from cache first
             if let cachedRules = try? cacheManager.loadCachedRules() {
-                self.rules = cachedRules
+                updateRules(cachedRules)
             }
 
             // Always try to refresh from SwiftLint
             let freshRules = try await fetchRulesFromSwiftLint()
-            self.rules = freshRules
+            updateRules(freshRules)
             try? cacheManager.saveCachedRules(freshRules)
-            return freshRules
+            return rules
         } catch {
             self.error = error
             // Return cached rules if available, even if refresh failed
@@ -81,8 +85,17 @@ public class RuleRegistry: RuleRegistryProtocol {
         rules.first { $0.id == id }
     }
 
+    /// Shows `updatedRules`, each turned on or off as the configuration has it.
     public func updateRules(_ updatedRules: [Rule]) {
-        rules = updatedRules
+        guard let enablement else {
+            rules = updatedRules
+            return
+        }
+        rules = updatedRules.map { rule in
+            var configured = rule
+            configured.isEnabled = enablement.isEnabled(rule)
+            return configured
+        }
     }
 
     /// Fetch details for a specific rule on demand (useful when rule was loaded without details)
@@ -114,20 +127,10 @@ public class RuleRegistry: RuleRegistryProtocol {
         _ = try await loadRules()
     }
 
-    /// Update each rule's `isEnabled` to match the actual YAML configuration.
+    /// Update each rule's `isEnabled` to match the actual YAML configuration, and that of the rules still to come.
     public func syncEnabledStates(with config: YAMLConfigurationEngine.YAMLConfig) {
-        var updated = rules
-        for index in updated.indices {
-            updated[index].isEnabled = isRuleEnabled(updated[index], config: config)
-        }
-        rules = updated
-    }
-
-    func isRuleEnabled(
-        _ rule: Rule,
-        config: YAMLConfigurationEngine.YAMLConfig
-    ) -> Bool {
-        RuleEnablementResolver.isRuleEnabled(rule, config: config)
+        enablement = RuleEnablement(config)
+        updateRules(rules)
     }
 
 #if DEBUG

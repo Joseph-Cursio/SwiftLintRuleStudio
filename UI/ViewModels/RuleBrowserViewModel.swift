@@ -84,7 +84,11 @@ class RuleBrowserViewModel {
     var ruleRegistry: RuleRegistry {
         didSet { observeRulesChanges() }
     }
-    private(set) var filteredRules: [Rule] = []
+    private(set) var filteredRules: [Rule] = [] {
+        didSet { listRows.show(filteredRules) }
+    }
+    /// `filteredRules` as the list shows them. Names arrive one by one after launch, and each can move a rule.
+    private(set) var listRows = UnmovingRows<Rule>()
 
     // Multi-select / bulk operations
     var isMultiSelectMode: Bool = false
