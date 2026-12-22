@@ -167,6 +167,22 @@ extension ResolvedConfigurationEngineTests {
         #expect(resolved.included.map(\.value) == [".", "Sources"])
     }
 
+    @Test("including the config's own folder drops a parent's exclusion of it, as SwiftLint spells it", arguments: [
+        ("./", "''", true), (".", "./", true), ("''", ".", true), ("../Foo/", "''", true), ("../Foo", "''", false),
+        ("'${PWD}'", "''", false), ("'${PWD}/'", ".", true),
+    ])
+    @MainActor
+    func testOwnFolderCancels(included: String, excluded: String, isDropped: Bool) throws {
+        let (repository, workspace) = try makePackageWorkspace()
+        defer { cleanup(repository) }
+        try writeConfig("excluded: [\(excluded)]\n", at: "Packages/Foo/Base", in: repository)
+        let base = workspace.appendingPathComponent("Base/.swiftlint.yml")
+        try FileManager.default.moveItem(at: base, to: workspace.appendingPathComponent("base.yml"))
+        try writeConfig("parent_config: base.yml\nincluded: [\(included)]\n", at: "Packages/Foo", in: repository)
+
+        #expect(resolve(at: "", in: workspace).excluded.isEmpty == isDropped)
+    }
+
     @Test("a path from ${HOME} or ~/ is in the home folder, whichever config writes it")
     @MainActor
     func testHomeFolderInPaths() throws {

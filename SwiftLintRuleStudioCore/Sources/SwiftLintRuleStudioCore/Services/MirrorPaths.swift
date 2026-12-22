@@ -88,7 +88,7 @@ nonisolated enum MirrorPaths {
 
     /// Whether SwiftLint takes `path` for a folder by how it is written: `Gen/`, and so `Gen/.` and
     /// `Gen/Sub/..` too.
-    private static func namesFolder(_ path: String) -> Bool {
+    static func namesFolder(_ path: String) -> Bool {
         ["", ".", ".."].contains(components(of: path).last)
     }
 
