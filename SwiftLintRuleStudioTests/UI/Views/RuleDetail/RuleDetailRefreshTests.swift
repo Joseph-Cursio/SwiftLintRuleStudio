@@ -193,6 +193,29 @@ final class RuleDetailRefreshTests {
         #expect(container.ruleRegistry.getRule(id: "line_length")?.isEnabled == false)
     }
 
+    @Test("an edited rule stays open when a change made elsewhere filters it out of the list", arguments: [true, false])
+    func editedRuleOutlastsTheFilter(isEdited: Bool) async throws {
+        let selection = OpenRule("line_length")
+        showRules(selection, status: .enabled)
+        defer { ViewHosting.expel() }
+        await wait { self.unsavedHolders.contains { ($0 as? RuleDetailViewModel)?.yamlEngine != nil } }
+        let pane = try #require(unsavedHolders.lazy.compactMap { $0 as? RuleDetailViewModel }.first)
+        if isEdited { pane.updateParameter("warning", value: AnyCodable(90)) }
+
+        try turnOffFromTheList()
+        await wait { self.container.ruleRegistry.getRule(id: "line_length")?.isEnabled == false }
+        guard isEdited else {
+            await wait { selection.identifier == nil }
+            return
+        }
+        await wait { !pane.isEnabled }
+        // Long enough for the list to have filtered the rule out, which clears the selection of one not edited.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(selection.identifier == "line_length")
+        #expect(unsavedHolders.contains { $0 === pane })
+        #expect(pane.parameterValues == ["warning": AnyCodable(90)])
+    }
+
     @Test("the pane follows the default configuration when it is created")
     func paneFollowsTheDefaultConfiguration() async throws {
         try FileManager.default.removeItem(at: configPath)

@@ -43,6 +43,11 @@ public final class UnsavedChanges {
         watched.compactMap(\.holder)
     }
 
+    /// Whether a holder that `matches` has a change that isn't saved.
+    public func contains(where matches: (any UnsavedChangeHolder) -> Bool) -> Bool {
+        holders.contains { $0.unsavedChange != nil && matches($0) }
+    }
+
     /// Asks about the change `holder` has from now on. One that replaces the whole configuration is
     /// `savedFirst`, or it would undo what the others save.
     public func watch(_ holder: any UnsavedChangeHolder, savedFirst: Bool = false) {

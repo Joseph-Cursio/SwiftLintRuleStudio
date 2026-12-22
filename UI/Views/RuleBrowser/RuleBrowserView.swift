@@ -99,7 +99,13 @@ struct RuleBrowserView: View {
         }
     }
 
+    /// A rule with unsaved edits stays open, as its pane holds them. A change made elsewhere can turn the rule on
+    /// or off, and so filter it out, while it is being edited.
     private func dropSelectionIfFiltered(from newRules: [Rule]) {
+        let isEdited = dependencies.workspaceManager.unsavedChanges.contains { holder in
+            (holder as? RuleDetailViewModel)?.rule.id == selectedRuleId
+        }
+        guard !isEdited else { return }
         selectedRuleId = Self.selection(selectedRuleId, survivingIn: newRules)
     }
 
