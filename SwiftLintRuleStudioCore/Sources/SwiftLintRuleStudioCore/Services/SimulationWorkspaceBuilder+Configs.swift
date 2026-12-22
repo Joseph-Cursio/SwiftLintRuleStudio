@@ -66,6 +66,9 @@ extension SimulationWorkspaceBuilder {
                 baseline: Self.baseline(of: config)
             ))
         }
+        entries += plan.emptyConfigPaths.map {
+            .init(relativePath: WorkspaceMirrorPlan.relative(from: plan.lintRoot, to: $0), original: .init())
+        }
 
         if !haveRoot {
             var seed = seedRootConfig(baseConfigPath: baseConfigPath, workspace: workspace)

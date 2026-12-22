@@ -28,9 +28,10 @@ import Foundation
 /// paths and config lookups mean the same in the mirror. One that itself holds the workspace is
 /// mirrored around the lint root, in a container that stands for a folder further up, so the
 /// workspace is there once. One further out than the container's folder goes in the container's
-/// outside folder, beside the nearest config above it. A link to a file outside the
-/// workspace points at a copy of just that file, placed the same way. ``MirrorLinkReach`` keeps
-/// the walk to the links SwiftLint can follow; ``MirrorRegions`` decides the places.
+/// outside folder, beside the nearest config above it, or an empty one when it has none. A link to
+/// a file outside the workspace points at a copy of just that file, placed the same way.
+/// ``MirrorLinkReach`` keeps the walk to the links SwiftLint can follow; ``MirrorRegions`` decides
+/// the places.
 ///
 /// Where it can't be exact the plan leans toward including: a file missing from the mirror
 /// measures 0, which reads as "safe to enable", while an extra one only over-counts. Where it
@@ -80,6 +81,9 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// Where the root config is again, relative to the container: SwiftLint meets it at another path
     /// through a link, and there takes it for a nested config.
     var repeatedConfigPaths: Set<String> = []
+    /// Where a config with nothing in it goes, relative to the container: above each copy in the outside
+    /// folder that has none. See ``stopLookups(from:)``.
+    private(set) var emptyConfigPaths: [String] = []
     /// Whether SwiftLint, looking for some file's nested config, may climb out of the mirror's
     /// container — and so find a config above it that nothing in the workspace sees.
     private(set) var climbsPastContainer = false
@@ -133,9 +137,10 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         do {
             return try layOut(retraced: retraced, linkedFilesApart: false)
         } catch let refusal as MirrorUnsupportedSetupError where !filesAbove.isEmpty {
-            // At its own place such a file needs the configs above it at theirs, where other copies
-            // may find them. Apart from them it doesn't, but `excluded` may miss it there, or take
-            // it: the mirror is checked against what SwiftLint lints in the workspace.
+            // At its own place such a file needs the config SwiftLint finds above it at the container,
+            // where the configuration may already have another. Apart it has its own beside it, but
+            // `excluded` may miss it there, or take it: the mirror is checked against what SwiftLint
+            // lints in the workspace.
             switch try scope.walk.run(outsideEntryLimit: outsideEntryLimit) {
             case .finds(let found):
                 return try layOut(retraced: found.files, linkedFilesApart: true)
@@ -180,7 +185,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
         try placeHostedLinks(scope, regions: regions)
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
-        try checkConfigsAboveDontLeak(regions, scope: scope)
+        stopLookups(from: regions)
+        climbsPastContainer = canClimbPastContainer(regions, scope: scope)
         var seen: Set<String> = []
         configs = configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
         settleRootConfiguration()
@@ -242,26 +248,27 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         configs.append(File(source: above, path: ConfigTreeDiscovery.configFileName))
     }
 
-    /// A config at the container stands for the one at or above the workspace's folder, but
-    /// the outside copies sit inside the container too, so SwiftLint looking up from one with
-    /// no config above it of its own would find that one — which the real folder never sees.
+    /// Puts an empty config above each copy in the outside folder that has none above it.
     ///
-    /// It also works out ``climbsPastContainer``: whether a lookup can get out of the container
-    /// without meeting a config that stops it — one the configuration doesn't already include.
-    private mutating func checkConfigsAboveDontLeak(_ regions: MirrorRegions, scope: MirrorScope) throws {
-        let containerConfig = configs.first { $0.path == ConfigTreeDiscovery.configFileName }
-        let stopsLookups = containerConfig.map { !scope.referencedConfigs.contains($0) } ?? false
-        let outsideRoots = regions.externals.map(\.mirror)
+    /// Those copies sit in the container, so SwiftLint looking up from one would go on to the config
+    /// there, which isn't above the real folder. It would apply it even when the configuration already
+    /// includes it: SwiftLint knows those configs by path, and under `/private` it reads a file behind a
+    /// link to a folder without that prefix, and the configs with it. An empty config ends the lookup and
+    /// changes no rule, so the file gets the workspace's configuration, as the real one does.
+    private mutating func stopLookups(from regions: MirrorRegions) {
+        let copies = regions.externals.map(\.mirror)
             + regions.fileRegions.filter { !$0.isBeside }.map(\.region.mirror)
-        let unguarded = outsideRoots.filter { !stopsLookup(from: $0) }
-        let reachesContainer = Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
-        if stopsLookups, !unguarded.isEmpty {
-            throw MirrorUnsupportedSetupError(
-                reason: "The workspace's configuration reaches beside the workspace, and its links lead to "
-                    + "folders with no configuration above them; both can't be reproduced in one copy."
-            )
+        emptyConfigPaths = copies.filter { !stopsLookup(from: $0) }.map {
+            Self.outsideFolder(of: $0) + "/" + ConfigTreeDiscovery.configFileName
         }
-        climbsPastContainer = !stopsLookups && (scope.isUnderPrivate || !unguarded.isEmpty || reachesContainer)
+    }
+
+    /// Whether a lookup can get out of the container without meeting a config that stops it — one the
+    /// configuration doesn't already include.
+    private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
+        let atContainer = configs.first { $0.path == ConfigTreeDiscovery.configFileName }
+        if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
+        return scope.isUnderPrivate || Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
     }
 
     // MARK: - Placing

@@ -279,16 +279,48 @@ struct SimulationWorkspaceLinkedHolderTests {
         }
     }
 
-    /// `top/.swiftlint.yml` applies to P.swift but not to F.swift, which has none above it. At its own
-    /// place P.swift needs it at the top of the mirror, where F.swift's copy would find it.
     private static let twoLinkedFiles = LinkedHolder.linkedFiles[5]
-    private static let configAbove = ["top/.swiftlint.yml": "line_length: 100\n"]
 
-    @Test("a linked file whose own place would put a config above another's copy goes apart from it")
+    /// `top/.swiftlint.yml` applies to P.swift, so it is at the top of the mirror; F.swift has none above it,
+    /// and an empty one above its copy keeps SwiftLint from that one.
+    @Test("a linked file with no config above it doesn't get another's, which keeps its own place",
+          arguments: ["Nope", "../P.swift"])
+    func linkedFileWithoutConfig(excluded: String) throws {
+        let holder = LinkedHolder(
+            testDescription: "",
+            config: "included:\n  - Sources\nexcluded:\n  - \(excluded)\n",
+            files: Self.twoLinkedFiles.files,
+            links: Self.twoLinkedFiles.links,
+            linted: []
+        )
+        try withMirror(of: holder, configs: ["top/.swiftlint.yml": "line_length: 100\n"]) { base, workspace, mirror in
+            let empty = "../.swiftlint-rule-studio-outside/0/.swiftlint.yml"
+            #expect(mirror.configs.map(\.relativePath).sorted() == [empty, "../.swiftlint.yml", ".swiftlint.yml"])
+            try mirror.applyRule("todo", isOptIn: false, isAnalyzer: false, parameterOverrides: nil)
+            let written = try String(contentsOf: mirror.root.appending(path: empty), encoding: .utf8)
+            #expect(written.trimmingCharacters(in: .whitespacesAndNewlines) == "{}")
+            try expectSameFiles(in: mirror, as: workspace, base: base)
+        }
+    }
+
+    /// The configuration pulls in `top/.swiftlint.yml`, so SwiftLint looking up from P.swift passes over it to
+    /// the one above. At its own place P.swift needs both at the top of the mirror.
+    private static let parent = "parent_config: ../.swiftlint.yml\n"
+    private static let configsAbove = [
+        "top/.swiftlint.yml": "line_length: 100\n", ".swiftlint.yml": "line_length: 110\n",
+    ]
+
+    @Test("a linked file whose own place would need two configs in one goes apart from it, beside the nearest")
     func linkedFileApart() throws {
-        try withMirror(of: Self.twoLinkedFiles, configs: Self.configAbove) { base, workspace, mirror in
-            #expect(!mirror.configs.map(\.relativePath).contains("../.swiftlint.yml"))
-            #expect(mirror.configs.count == 2)
+        let holder = LinkedHolder(
+            testDescription: "",
+            config: Self.twoLinkedFiles.config + Self.parent,
+            files: Self.twoLinkedFiles.files,
+            links: Self.twoLinkedFiles.links,
+            linted: []
+        )
+        try withMirror(of: holder, configs: Self.configsAbove) { base, workspace, mirror in
+            #expect(mirror.configs.map { $0.relativePath.split(separator: "/").count }.sorted() == [1, 2, 5, 5])
             try expectSameFiles(in: mirror, as: workspace, base: base)
         }
     }
@@ -298,13 +330,13 @@ struct SimulationWorkspaceLinkedHolderTests {
     func linkedFileApartUntold(_ config: String) throws {
         let holder = LinkedHolder(
             testDescription: "",
-            config: config,
+            config: config + Self.parent,
             files: Self.twoLinkedFiles.files,
             links: Self.twoLinkedFiles.links,
             linted: []
         )
-        try withMirror(of: holder, configs: Self.configAbove) { base, _, mirror in
-            #expect(mirror.configs.count == 2)
+        try withMirror(of: holder, configs: Self.configsAbove) { base, _, mirror in
+            #expect(mirror.configs.count == 4)
             let container = mirror.root.deletingLastPathComponent()
             let copies = swiftFiles(in: container).map { mirror.originalPath(ofLinted: $0) ?? $0 }
             #expect(relative(copies, to: base) == holder.allFiles.filter { $0 != "kit/K.swift" }.sorted())
@@ -316,7 +348,7 @@ struct SimulationWorkspaceLinkedHolderTests {
         let holder = LinkedHolder(
             testDescription: "",
             workspace: "top/mid/ws",
-            config: "excluded:\n  - ../../P.swift\n  - ${UNSET}/x\n",
+            config: "excluded:\n  - ../../P.swift\n  - ${UNSET}/x\n" + Self.parent,
             files: ["top/P.swift", "top/mid/R.swift", "zoo/F.swift"],
             links: [
                 "top/mid/ws/Sources/L.swift": "../../../P.swift",
@@ -325,7 +357,8 @@ struct SimulationWorkspaceLinkedHolderTests {
             ],
             linted: []
         )
-        try withMirror(of: holder, configs: Self.configAbove) { base, _, mirror in
+        let configs = ["top/mid/.swiftlint.yml": "line_length: 100\n", "top/.swiftlint.yml": "line_length: 110\n"]
+        try withMirror(of: holder, configs: configs) { base, _, mirror in
             try mirror.writeRootConfiguration()
             // The entry names the copy, wherever that is.
             let config = try YAMLConfigurationEngine.loadConfig(at: mirror.root.appending(path: ".swiftlint.yml"))
@@ -341,13 +374,13 @@ struct SimulationWorkspaceLinkedHolderTests {
     func linkedFileRefused(excluded: String) throws {
         let holder = LinkedHolder(
             testDescription: "",
-            config: "included:\n  - Sources\nexcluded:\n  - \(excluded)\n",
+            config: "included:\n  - Sources\nexcluded:\n  - \(excluded)\n" + Self.parent,
             files: Self.twoLinkedFiles.files,
             links: Self.twoLinkedFiles.links,
             linted: []
         )
         #expect(throws: MirrorUnsupportedSetupError.self) {
-            try withMirror(of: holder, configs: Self.configAbove) { _, _, _ in }
+            try withMirror(of: holder, configs: Self.configsAbove) { _, _, _ in }
         }
     }
 }
