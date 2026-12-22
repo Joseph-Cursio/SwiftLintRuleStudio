@@ -63,6 +63,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
 
     /// The folder the mirror's container stands for; see ``MirrorScope/anchor``.
     private(set) var anchor = ""
+    /// See ``MirrorScope/excludedPatterns``.
+    private(set) var excludedPatterns: Set<String> = []
     /// The lint root's path in the mirror's container: the workspace folder's own name.
     private(set) var lintRoot = ""
     private(set) var sources: [File] = []
@@ -156,6 +158,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     ) throws {
         let fileManager = discovery.fileManager
         anchor = scope.anchor
+        excludedPatterns = scope.excludedPatterns
         lintRoot = scope.lintRoot
         configs = scope.referencedConfigs
         referencedConfigPaths = Set(scope.referencedConfigs.map(\.path))
@@ -237,19 +240,6 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             )
         }
         configs.append(File(source: above, path: ConfigTreeDiscovery.configFileName))
-    }
-
-    /// Mirrors, at their own places, the configs from `folder` up to the anchor, exclusive —
-    /// those SwiftLint may find above a folder beside the workspace.
-    private mutating func placeConfigsBetween(_ folder: URL, scope: MirrorScope, fileManager: FileManager) {
-        var current = folder
-        while let mirror = MirrorRegions.placeInContainer(of: current.path, in: scope) {
-            let config = current.appendingPathComponent(ConfigTreeDiscovery.configFileName)
-            if fileManager.fileExists(atPath: config.path), !scope.configGraph.contains(config.path) {
-                configs.append(File(source: config, path: mirror + "/" + ConfigTreeDiscovery.configFileName))
-            }
-            current = current.deletingLastPathComponent()
-        }
     }
 
     /// A config at the container stands for the one at or above the workspace's folder, but

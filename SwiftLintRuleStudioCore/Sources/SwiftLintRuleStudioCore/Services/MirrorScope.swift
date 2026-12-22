@@ -74,6 +74,8 @@ nonisolated struct MirrorScope: Sendable {
     /// ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``), and one that
     /// can have none stops the simulation.
     let exclusions: MirrorExclusions
+    /// The patterns ``exclusions`` are made from: absolute, and only those the merged configuration keeps.
+    let excludedPatterns: Set<String>
     /// Whether the workspace lies under `/private`, as `/tmp` and `/var` do. SwiftLint reads a
     /// path there under two spellings, which changes what it does; see
     /// ``SimulationWorkspaceBuilder``.
@@ -121,6 +123,7 @@ nonisolated struct MirrorScope: Sendable {
             referencedConfigs: placed.referencedConfigs,
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
+            excludedPatterns: Set(builder.excludedPatterns),
             isUnderPrivate: underPrivate
         )
     }

@@ -95,13 +95,6 @@ nonisolated struct MirrorScopeBuilder {
         ConfigPathVariables.fill(written, workspaceRoot: root)
     }
 
-    /// The `excluded` entry `written` in a config read relative to `base`, absolute.
-    private func exclusion(_ written: String, base: URL) -> String {
-        let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
-        let (entry, entryBase) = WorkingDirectoryVariable.expand(filled, in: base, workspaceRoot: root)
-        return MirrorPaths.unprivate(MirrorPaths.absolute(entry, base: entryBase.path) ?? entry)
-    }
-
     /// Merges the configs as SwiftLint does in `walk`, made with ``writtenConfigs``: a parent's
     /// exclusion of a folder a child includes keeps nothing out, where SwiftLint spells the two the
     /// same (see ``SwiftLintFileWalk/mergedEntries()``).
@@ -129,7 +122,7 @@ nonisolated struct MirrorScopeBuilder {
         readsAllConfigs = readsAllConfigs && keys.isExact
         var layer = Layer(
             order: order,
-            excluded: keys.excluded.map { exclusion($0, base: base) },
+            excluded: keys.excluded.map { MirrorPaths.exclusionPattern($0, base: base, workspaceRoot: root) },
             written: .init(
                 file: layers.isEmpty ? nil : config,
                 included: keys.included.map(filled),
