@@ -23,11 +23,11 @@ extension SimulationWorkspaceBuilder {
         missingLink: MirrorHosted.FolderLink?,
         outsideEntryLimit: Int
     ) throws {
-        let scope = try MirrorScope.make(
-            workspaceRoot: root,
+        let walk = try MirrorScope.walk(
+            ofMirrorAt: root,
             rootConfig: root.appendingPathComponent(ConfigTreeDiscovery.configFileName)
         )
-        if case .finds(let found) = try scope.walk.run(outsideEntryLimit: outsideEntryLimit) {
+        if case .finds(let found) = try walk.run(outsideEntryLimit: outsideEntryLimit) {
             let files = found.files.map { SwiftLintFileWalk.key(mapping.originalPath(of: $0) ?? $0) }
             if files.sorted() == expected.map(SwiftLintFileWalk.key).sorted() { return }
         }
