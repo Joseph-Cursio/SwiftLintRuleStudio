@@ -46,6 +46,14 @@ nonisolated enum MirrorPaths {
         return "/" + components.dropFirst().joined(separator: "/")
     }
 
+    /// The `excluded` entry `written` in a config read relative to the folder `base`, as an absolute pattern,
+    /// its variables filled in and `${PWD}` for the workspace at `workspaceRoot`.
+    static func exclusionPattern(_ written: String, base: URL, workspaceRoot: URL) -> String {
+        let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: workspaceRoot)
+        let (entry, entryBase) = WorkingDirectoryVariable.expand(filled, in: base, workspaceRoot: workspaceRoot)
+        return unprivate(absolute(entry, base: entryBase.path) ?? entry)
+    }
+
     /// The absolute `pattern` as SwiftLint matches it: under `/tmp`, `/var` or `/etc`, which are
     /// `/private`'s, it matches a path either way, so without that prefix, as the mirror spells
     /// paths; anywhere else as written.
@@ -243,13 +251,75 @@ nonisolated enum MirrorPaths {
         }
         if place(pattern, in: anchor) == nil,
            let folder = outsideFolders.first(where: { startsAbove(pattern, $0.original.path) }) {
-            throw MirrorUnsupportedSetupError(
-                reason: "The configuration's `excluded` has \(entry), which starts above \(folder.original.path), "
-                    + "a folder the workspace's symlinks reach that a copy of the workspace holds elsewhere."
-            )
+            throw startsAboveError(entry, folder)
         }
         let place = placeInContainer(pattern, anchor: anchor, outsideFolders: outsideFolders)
         return fromTop(place, base: base, anchor: anchor, endsInSlash: namesFolder(entry))
+    }
+
+    /// The `excluded` entries to write in the mirror for `entry`, which names the absolute `pattern`, beside the
+    /// one ``mirroredExclusion(_:base:anchor:outsideFolders:)`` gives: one for each of `copies` that `pattern`
+    /// takes something in. That one may be among them.
+    ///
+    /// SwiftLint ignores case in `excluded`, so where the disk tells `lib` from `LIB` one entry takes both; and
+    /// where the workspace is in `top`, one naming something in it takes the same in `TOP`. In the container
+    /// their copies have no name in common.
+    ///
+    /// Only for an entry the merged configuration keeps: an inclusion that cancels it cancels just the first.
+    static func furtherExclusions(
+        for entry: String,
+        naming pattern: String,
+        base: String,
+        anchor: String,
+        copies: [WorkspaceMirrorPlan.OutsideCopy]
+    ) throws -> [String] {
+        try copies.compactMap { copy in
+            // What lies in `anchor` has its own place in the container, where the first entry matches it in any
+            // case.
+            guard !MirrorRegions.isInside(copy.folder.original.path, anchor) else { return nil }
+            let takesAll = try startsAbove(pattern, copy.folder.original.path) && takesAll(of: copy, entry, pattern)
+            return (takesAll ? copy.folder.path : placeInCopy(of: copy.folder, pattern)).map {
+                fromTop($0, base: base, anchor: anchor, endsInSlash: namesFolder(entry))
+            }
+        }
+    }
+
+    /// Whether `pattern`, which starts above the folder `copy` is of, takes all that SwiftLint could lint there,
+    /// and not nothing. Between the two there is no entry to write for `entry`, so the simulation stops.
+    private static func takesAll(
+        of copy: WorkspaceMirrorPlan.OutsideCopy,
+        _ entry: String,
+        _ pattern: String
+    ) throws -> Bool {
+        // Without a glob it takes the folder it names, and all in it.
+        guard !split(pattern).rest.isEmpty else { return true }
+        let matchers = SwiftLintFilenameMatcher.Counting.allCases.flatMap {
+            SwiftLintFilenameMatcher.matchers(forExcluded: pattern, counting: $0)
+        }
+        let verdicts = copy.contents().map { path in matchers.map { $0?.match(path) ?? .unknown } }
+        if verdicts.joined().allSatisfy({ $0 == .differs }) { return false }
+        guard verdicts.allSatisfy({ $0.contains(.matches) && !$0.contains(.unknown) }) else {
+            throw startsAboveError(entry, copy.folder)
+        }
+        return true
+    }
+
+    private static func startsAboveError(
+        _ entry: String,
+        _ folder: WorkspaceMirrorPlan.ExternalFolder
+    ) -> MirrorUnsupportedSetupError {
+        MirrorUnsupportedSetupError(
+            reason: "The configuration's `excluded` has \(entry), which starts above \(folder.original.path), "
+                + "a folder the workspace's symlinks reach that a copy of the workspace holds elsewhere."
+        )
+    }
+
+    /// The place in the container of the absolute `pattern` in the copy of `folder`; nil when it doesn't lie
+    /// there.
+    private static func placeInCopy(of folder: WorkspaceMirrorPlan.ExternalFolder, _ pattern: String) -> String? {
+        place(pattern, in: folder.original.path).map { below in
+            [folder.path, below].filter { !$0.isEmpty }.joined(separator: "/")
+        }
     }
 
     /// The place in the container of the absolute `pattern`: below `anchor`, or in the copy of one of
@@ -274,16 +344,13 @@ nonisolated enum MirrorPaths {
             return ["..", MirrorScope.containerPattern, place].filter { !$0.isEmpty }.joined(separator: "/")
         }
         // One outside folder may lie in another, whose copy then doesn't hold it: the inner one first. Where
-        // the disk tells names apart by case, two may differ in case only: the one spelled as here first.
+        // the disk tells names apart by case, two may differ in case only: the one spelled as here first, and
+        // the other by ``furtherExclusions(for:naming:base:anchor:copies:)``.
         let holders = outsideFolders
             .filter { place(pattern, in: $0.original.path) != nil }
             .sorted { $0.original.path.count > $1.original.path.count }
         let spelled = holders.first { MirrorRegions.isInside(unprivate(pattern), $0.original.path) }
-        let copied = (spelled ?? holders.first).flatMap { folder in
-            place(pattern, in: folder.original.path).map { below in
-                [folder.path, below].filter { !$0.isEmpty }.joined(separator: "/")
-            }
-        }
+        let copied = (spelled ?? holders.first).flatMap { placeInCopy(of: $0, pattern) }
         return copied ?? "\(MirrorScope.outsideFolderName)/\(MirrorScope.absentFolderName)" + unprivate(pattern)
     }
 

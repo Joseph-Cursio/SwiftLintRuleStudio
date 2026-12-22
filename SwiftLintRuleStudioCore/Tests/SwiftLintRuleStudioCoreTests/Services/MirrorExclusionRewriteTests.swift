@@ -200,6 +200,56 @@ struct MirrorExclusionRewriteTests {
         #expect(mirrored == "../" + entry.place)
     }
 
+    /// What an entry from a config read relative to `base` is written as in the outside folder, where `/a` holds
+    /// the workspace, and `/opt/kit`, `/opt/KIT` and `/A/ws` are copied there.
+    private func further(_ entry: String, base: String = "/a/ws") throws -> [String] {
+        let folders = [("/opt/kit", "lower"), ("/opt/KIT", "upper"), ("/A/ws", "above"), ("/a/kit", "kit")]
+        return try MirrorPaths.furtherExclusions(
+            for: entry,
+            naming: MirrorPaths.exclusionPattern(
+                entry,
+                base: URL(fileURLWithPath: base),
+                workspaceRoot: URL(fileURLWithPath: "/a/ws")
+            ),
+            base: base,
+            anchor: "/a",
+            copies: folders.map { path, copy in
+                .init(folder: .init(original: URL(fileURLWithPath: path), path: copy)) {
+                    [path + "/A.swift", path + "/Gen/G.swift"]
+                }
+            }
+        )
+    }
+
+    @Test("an entry is written for each outside folder it lies in ignoring case", arguments: [
+        ("/opt/kit/G*/", ["../lower/G*/", "../upper/G*/"]),
+        ("../../opt/KIT", ["../lower", "../upper"]),
+        ("Gen", ["../above/Gen"]),
+        ("${PWD}/Gen", ["../above/Gen"]),
+        ("../ws/", ["../above/"]),
+        ("..", ["../above/"]),
+        // Of `/A/ws` it takes nothing, or all.
+        ("../k*", []),
+        ("../*/Sources", []),
+        ("../w*", ["../above"]),
+        // `/a/kit` has its own place in the container, where the entry names it as written.
+        ("../KIT/G", []),
+        ("/opt/other", []),
+    ])
+    func furtherOutsideFolders(entry: String, written: [String]) throws {
+        #expect(try further(entry) == written)
+    }
+
+    @Test("from a config deeper down, an entry climbs further to an outside folder")
+    func furtherFromDeeperDown() throws {
+        #expect(try further("../Gen", base: "/a/ws/Config") == ["../../above/Gen"])
+    }
+
+    @Test("a pattern that takes part of a folder it starts above is refused")
+    func patternTakingPartOfFolder() {
+        #expect(throws: MirrorUnsupportedSetupError.self) { try further("../*/Gen") }
+    }
+
     @Test("an entry starting above an outside folder the mirror copies is refused, in any case",
           arguments: ["/opt/*/G", "/OPT/*/G"])
     func aboveAnOutsideFolder(entry: String) {

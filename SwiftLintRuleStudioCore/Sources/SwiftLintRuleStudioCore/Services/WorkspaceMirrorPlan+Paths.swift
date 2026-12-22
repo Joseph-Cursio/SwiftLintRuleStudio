@@ -9,6 +9,22 @@
 import Foundation
 
 nonisolated extension WorkspaceMirrorPlan {
+    /// One of ``externalFolders``, and what its copy holds.
+    struct OutsideCopy {
+        let folder: ExternalFolder
+        /// The real paths of the files and links there.
+        let contents: () -> [String]
+    }
+
+    var outsideCopies: [OutsideCopy] {
+        externalFolders.map { folder in
+            OutsideCopy(folder: folder) {
+                (sources.map(\.path) + links.map(\.path)).filter { $0.hasPrefix(folder.path + "/") }
+                    .map { folder.original.path + $0.dropFirst(folder.path.count) }
+            }
+        }
+    }
+
     /// The workspace's real path: the lint root's, below the folder the container stands for.
     var workspaceRoot: String {
         anchor == "/" ? "/" + lintRoot : anchor + "/" + lintRoot
@@ -241,6 +257,19 @@ nonisolated extension WorkspaceMirrorPlan {
                 return candidate
             }
             guard current.path != "/" else { return nil }
+            current = current.deletingLastPathComponent()
+        }
+    }
+
+    /// Mirrors, at their own places, the configs from `folder` up to the anchor, exclusive —
+    /// those SwiftLint may find above a folder beside the workspace.
+    mutating func placeConfigsBetween(_ folder: URL, scope: MirrorScope, fileManager: FileManager) {
+        var current = folder
+        while let mirror = MirrorRegions.placeInContainer(of: current.path, in: scope) {
+            let config = current.appendingPathComponent(ConfigTreeDiscovery.configFileName)
+            if fileManager.fileExists(atPath: config.path), !scope.configGraph.contains(config.path) {
+                configs.append(File(source: config, path: mirror + "/" + ConfigTreeDiscovery.configFileName))
+            }
             current = current.deletingLastPathComponent()
         }
     }

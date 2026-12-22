@@ -181,7 +181,8 @@ extension SimulationWorkspaceBuilder {
     }
 
     /// Writes a root configuration's `excluded` entries to name in the mirror what they name in
-    /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``.
+    /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``. One that names
+    /// something in several folders there has an entry for each.
     /// The root config's are read relative to the workspace, and those of a config it pulls in,
     /// `pulledIn`, relative to that config's folder.
     private static func mirrorExclusions(
@@ -189,16 +190,27 @@ extension SimulationWorkspaceBuilder {
         pulledIn: WorkspaceMirrorPlan.File?,
         plan: WorkspaceMirrorPlan
     ) throws {
-        let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
-        config.excluded = try config.excluded?.map { written in
-            let entry = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
-            return try MirrorPaths.mirroredExclusion(
-                entry.isEmpty ? "." : entry,
-                base: base,
+        let base = pulledIn?.source.deletingLastPathComponent() ?? root
+        config.excluded = try config.excluded?.flatMap { written in
+            let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
+            let entry = filled.isEmpty ? "." : filled
+            let mirrored = try MirrorPaths.mirroredExclusion(
+                entry,
+                base: base.path,
                 anchor: plan.anchor,
                 outsideFolders: plan.externalFolders
             )
+            let pattern = MirrorPaths.exclusionPattern(written, base: base, workspaceRoot: root)
+            guard plan.excludedPatterns.contains(pattern) else { return [mirrored] }
+            let further = try MirrorPaths.furtherExclusions(
+                for: entry,
+                naming: pattern,
+                base: base.path,
+                anchor: plan.anchor,
+                copies: plan.outsideCopies
+            )
+            return [mirrored] + further.filter { $0 != mirrored }
         }
     }
 
