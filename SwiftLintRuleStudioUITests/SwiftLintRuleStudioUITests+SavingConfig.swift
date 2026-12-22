@@ -238,6 +238,30 @@ extension SwiftLintRuleStudioUITests {
         XCTAssertTrue(saved.contains("warning: 80"), "The change should be saved: \(saved)")
     }
 
+    // MARK: - Editing the file in another app
+
+    @MainActor
+    func testRulesFollowTheFileEditedInAnotherApp() throws {
+        let folder = try makeWorkspace("# Nothing yet\n")
+        guard let (app, window) = launchAppWithSidebar(swiftLintYML: Self.projectConfig) else {
+            XCTFail("No main window"); return
+        }
+        open(folder, in: app)
+        let toggle = openForceCast(in: window)
+        XCTAssertTrue(wait(for: toggle, toMatch: "value == 1"), "force_cast is on until it's turned off")
+
+        // Finder stands in for the editor.
+        XCUIApplication(bundleIdentifier: "com.apple.finder").activate()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "Another app should be in front")
+        try Self.withoutForceCast.write(
+            to: folder.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
+        )
+        app.activate()
+        XCTAssertTrue(wait(for: toggle, toMatch: "value == 0"), "The open rule should show as off")
+        let save = findElement(in: window, identifier: "RuleDetailSaveButton")
+        XCTAssertFalse(save.isEnabled, "There should be nothing to save")
+    }
+
     // MARK: - Importing
 
     private func fetch(in window: XCUIElement) {

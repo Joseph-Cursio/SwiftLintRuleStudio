@@ -417,7 +417,7 @@ The **Dashboard** sidebar link summarizes the open workspace:
 | **Opt-in rules enabled** | How many opt-in rules the configuration turns on |
 | **Errors** / **Warnings** | Open violations from the last analysis: neither suppressed nor resolved. Shown in red / orange when above zero, and as "—" until the workspace has been analyzed (open **Violations** to analyze it). |
 
-Below the tiles is the [Configuration Health Score](#configuration-health-score) for the workspace's `.swiftlint.yml`, with its breakdown and recommendations. If the workspace has no `.swiftlint.yml`, the score reflects SwiftLint's defaults and the Dashboard says so. If `.swiftlint.yml` can't be read, the rule tiles show "—" and the Dashboard says why. It recalculates when the workspace changes, when a rule is enabled or disabled, when the workspace gains a `.swiftlint.yml`, when an analysis finishes, and from its **Refresh** toolbar button.
+Below the tiles is the [Configuration Health Score](#configuration-health-score) for the workspace's `.swiftlint.yml`, with its breakdown and recommendations. If the workspace has no `.swiftlint.yml`, the score reflects SwiftLint's defaults and the Dashboard says so. If `.swiftlint.yml` can't be read, the rule tiles show "—" and the Dashboard says why. It recalculates when the workspace changes, when a rule is enabled or disabled, when the workspace gains or loses its `.swiftlint.yml`, when you come back to the app from another one, when an analysis finishes, and from its **Refresh** toolbar button.
 
 ### Configuration Health Score
 
@@ -562,6 +562,10 @@ Results are stored in `ViolationStorage` (a SQLite-backed actor) and the Violati
 ### Missing Config File
 
 If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` banner is shown at the top of the detail area. It offers to create a default config file.
+
+### Editing .swiftlint.yml in Another App
+
+When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.
 
 ---
 

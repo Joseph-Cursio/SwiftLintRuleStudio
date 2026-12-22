@@ -86,12 +86,7 @@ struct RuleBrowserView: View {
         .onChange(of: externalSearchText?.wrappedValue ?? "", handleExternalSearchChange)
         .onChange(of: viewModel.searchText, handleInternalSearchChange)
         .navigationTitle("Rules")
-        .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
-            syncEnabledStatesFromConfig()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .configurationDidRestore)) { _ in
-            syncEnabledStatesFromConfig()
-        }
+        .onConfigurationChange(perform: syncEnabledStatesFromConfig)
         // With this screen up, another folder can be opened, by dropping it or from the Dock, and the banner
         // above can create the configuration.
         .onChange(of: dependencies.workspaceManager.currentWorkspace?.id, syncEnabledStatesFromConfig)
