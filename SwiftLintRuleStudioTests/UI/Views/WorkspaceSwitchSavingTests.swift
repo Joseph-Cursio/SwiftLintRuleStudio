@@ -151,7 +151,7 @@ final class WorkspaceSwitchSavingTests {
         let browser = RuleBrowserViewModel(ruleRegistry: container.ruleRegistry)
         let unsaved = container.workspaceManager.unsavedChanges
         var asked: [[String]] = []
-        unsaved.ask = { changes, _ in
+        unsaved.ask = { changes, _, _ in
             asked.append(changes)
             return answer
         }
@@ -186,9 +186,9 @@ final class WorkspaceSwitchSavingTests {
     @Test("a preview that turns the open rule off is saved, and the rule's edited settings keep the workspace open")
     func previewTurnsOffTheEditedRule() throws {
         let unsaved = container.workspaceManager.unsavedChanges
-        unsaved.ask = { _, _ in .save }
+        unsaved.ask = { _, _, _ in .save }
         var failures: [any Error] = []
-        unsaved.showFailure = { failures.append($0) }
+        unsaved.showFailure = { error, _ in failures.append(error) }
         let engine = YAMLConfigurationEngine(configPath: first.appendingPathComponent(".swiftlint.yml"))
         let browser = RuleBrowserViewModel(ruleRegistry: container.ruleRegistry)
         let pane = RuleDetailViewModel(rule: rule, yamlEngine: engine)
@@ -215,7 +215,7 @@ final class WorkspaceSwitchSavingTests {
     @Test("an open rule's pane asks about its edits, and stops when the rule is closed")
     func paneIsWatchedWhileShown() async throws {
         var asked: [[String]] = []
-        container.workspaceManager.unsavedChanges.ask = { changes, _ in
+        container.workspaceManager.unsavedChanges.ask = { changes, _, _ in
             asked.append(changes)
             return .cancel
         }
@@ -334,5 +334,7 @@ final class WorkspaceSwitchSavingTests {
         #expect(UnsavedChangesAlert.question(about: ["the change being previewed", "Force Cast"], in: "App").hasPrefix(
             "Changes to App aren't saved yet: the change being previewed and Force Cast."
         ))
+        #expect(UnsavedChangesAlert.title(for: .openingAnotherWorkspace).contains("another workspace"))
+        #expect(UnsavedChangesAlert.title(for: .quitting).contains("quitting"))
     }
 }

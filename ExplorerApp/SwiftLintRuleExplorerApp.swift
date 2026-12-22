@@ -8,14 +8,27 @@
 //  under the App Sandbox.
 //
 
+import AppKit
 import SwiftLintInProcessBackend
 import SwiftLintRuleStudioCore
 import SwiftUI
+
+private final class ExplorerAppDelegate: NSObject, NSApplicationDelegate {
+    static var workspaceManager: WorkspaceManager?
+
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        UnsavedChangesAlert.replyToQuitting(Self.workspaceManager)
+    }
+}
 
 @main
 struct SwiftLintRuleExplorerApp: App {
     @State private var ruleRegistry: RuleRegistry
     @State private var dependencyContainer: DependencyContainer
+
+    @NSApplicationDelegateAdaptor(ExplorerAppDelegate.self)
+    // swiftlint:disable:next unused_declaration - the property wrapper installs the app delegate; nothing reads it
+    private var appDelegate
 
     init() {
         // Set the sandbox-safety env vars (SWIFTLINT_DISABLE_SOURCEKIT +
@@ -38,6 +51,7 @@ struct SwiftLintRuleExplorerApp: App {
 
         _ruleRegistry = State(initialValue: registry)
         _dependencyContainer = State(initialValue: container)
+        ExplorerAppDelegate.workspaceManager = workspaceManager
     }
 
     var body: some Scene {

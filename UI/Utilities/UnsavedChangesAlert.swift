@@ -2,7 +2,7 @@
 //  UnsavedChangesAlert.swift
 //  SwiftLintRuleStudio
 //
-//  Asks what to do with unsaved changes when another workspace is about to open
+//  Asks what to do with unsaved changes when another workspace is about to open, or the app to quit
 //
 
 import AppKit
@@ -17,6 +17,20 @@ enum UnsavedChangesAlert {
         guard !TestGuard.isRunningTests else { return }
         unsavedChanges.ask = ask
         unsavedChanges.showFailure = showFailure
+        unsavedChanges.finishEditing = { NSApp.windows.forEach { $0.makeFirstResponder(nil) } }
+    }
+
+    /// The app delegate's answer to quitting, once the user has been asked about what `workspaceManager` has
+    /// unsaved.
+    static func replyToQuitting(_ workspaceManager: WorkspaceManager?) -> NSApplication.TerminateReply {
+        workspaceManager?.canQuit() == false ? .terminateCancel : .terminateNow
+    }
+
+    static func title(for departure: UnsavedChanges.Departure) -> String {
+        switch departure {
+        case .openingAnotherWorkspace: "Save your changes before opening another workspace?"
+        case .quitting: "Save your changes before quitting?"
+        }
     }
 
     static func question(about changes: [String], in workspace: String) -> String {
@@ -24,9 +38,11 @@ enum UnsavedChangesAlert {
             + "If you don't save them, they will be lost."
     }
 
-    private static func ask(about changes: [String], in workspace: Workspace) -> UnsavedChanges.Answer {
+    private static func ask(
+        about changes: [String], in workspace: Workspace, before departure: UnsavedChanges.Departure
+    ) -> UnsavedChanges.Answer {
         let alert = NSAlert()
-        alert.messageText = "Save your changes before opening another workspace?"
+        alert.messageText = title(for: departure)
         alert.informativeText = question(about: changes, in: workspace.name)
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
@@ -39,10 +55,13 @@ enum UnsavedChangesAlert {
         }
     }
 
-    private static func showFailure(_ error: any Error) {
+    private static func showFailure(_ error: any Error, departure: UnsavedChanges.Departure) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Not every change could be saved, so the workspace is still open."
+        alert.messageText = switch departure {
+        case .openingAnotherWorkspace: "Not every change could be saved, so the workspace is still open."
+        case .quitting: "Not every change could be saved, so the app is still open."
+        }
         alert.informativeText = error.localizedDescription
         alert.runModal()
     }

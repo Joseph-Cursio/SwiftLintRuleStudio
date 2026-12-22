@@ -28,6 +28,10 @@ struct UnsavedChangesTests {
             self.failure = failure
         }
 
+        func edit(_ change: String) {
+            unsavedChange = change
+        }
+
         func saveUnsavedChange() throws {
             if let failure { throw failure }
             log.events.append("save \(unsavedChange ?? "nothing")")
@@ -52,12 +56,15 @@ struct UnsavedChangesTests {
         let second = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
         defer { [first, second].forEach(WorkspaceTestHelpers.cleanupWorkspace) }
 
-        manager.unsavedChanges.ask = { [log] changes, workspace in
+        manager.unsavedChanges.ask = { [log] changes, workspace, departure in
+            #expect(departure == .openingAnotherWorkspace)
             #expect(workspace.path == first)
             log.events.append("ask \(changes.joined(separator: ", "))")
             return answer()
         }
-        manager.unsavedChanges.showFailure = { [log] in log.events.append("failed: \($0.localizedDescription)") }
+        manager.unsavedChanges.showFailure = { [log] error, _ in
+            log.events.append("failed: \(error.localizedDescription)")
+        }
         try manager.openWorkspace(at: first)
         holders.forEach { manager.unsavedChanges.watch($0) }
         try manager.openWorkspace(at: second)
@@ -101,8 +108,8 @@ struct UnsavedChangesTests {
 
         manager.unsavedChanges.watch(holders[0])
         manager.unsavedChanges.watch(holders[1], savedFirst: true)
-        manager.unsavedChanges.ask = { _, _ in .save }
-        #expect(manager.unsavedChanges.canLeave(try #require(manager.currentWorkspace)))
+        manager.unsavedChanges.ask = { _, _, _ in .save }
+        #expect(manager.canQuit())
         #expect(log.events == ["ask rule", "save preview", "save rule"])
     }
 
@@ -125,7 +132,7 @@ struct UnsavedChangesTests {
         let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
         defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
         let holder = Holder("one", log: log)
-        manager.unsavedChanges.ask = { [log] _, _ in
+        manager.unsavedChanges.ask = { [log] _, _, _ in
             log.events.append("ask")
             return .discard
         }
@@ -138,6 +145,55 @@ struct UnsavedChangesTests {
         }
         #expect(log.events.isEmpty)
         #expect(holder.unsavedChange == "one")
+    }
+
+    @Test("quitting asks, and goes ahead unless the user cancels", arguments: [
+        (UnsavedChanges.Answer.save, true), (.discard, true), (.cancel, false),
+    ])
+    func quitting(answer: UnsavedChanges.Answer, quits: Bool) throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        manager.unsavedChanges.ask = { [log] changes, _, departure in
+            #expect(departure == .quitting)
+            log.events.append("ask \(changes.joined(separator: ", "))")
+            return answer
+        }
+        #expect(manager.canQuit())
+        try manager.openWorkspace(at: workspace)
+        #expect(manager.canQuit())
+        let holder = Holder("one", log: log)
+        manager.unsavedChanges.watch(holder)
+        #expect(manager.canQuit() == quits)
+        #expect(log.events.first == "ask one")
+        #expect((holder.unsavedChange == nil) == quits)
+    }
+
+    @Test("a change that can't be saved keeps the app open, and says why")
+    func failingSaveBeforeQuitting() throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        try manager.openWorkspace(at: workspace)
+        let holder = Holder("one", log: log, failure: WorkspaceError.accessDenied)
+        manager.unsavedChanges.watch(holder)
+        manager.unsavedChanges.ask = { _, _, _ in .save }
+        var failures: [UnsavedChanges.Departure] = []
+        manager.unsavedChanges.showFailure = { failures.append($1) }
+        #expect(!manager.canQuit())
+        #expect(failures == [.quitting])
+    }
+
+    @Test("what is being typed counts as a change once the field hands it over")
+    func editingIsFinishedFirst() throws {
+        let holder = Holder(nil, log: log)
+        let opened = try switchWorkspace(holding: [holder]) { .cancel }
+        #expect(opened)
+        manager.unsavedChanges.ask = { [log] changes, _, _ in
+            log.events.append("ask \(changes.joined(separator: ", "))")
+            return .cancel
+        }
+        manager.unsavedChanges.finishEditing = { holder.edit("typed") }
+        #expect(!manager.canQuit())
+        #expect(log.events == ["ask typed"])
     }
 
     @Test("a holder counts as unsaved only while it has a change")

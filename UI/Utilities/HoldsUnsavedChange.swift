@@ -2,7 +2,7 @@
 //  HoldsUnsavedChange.swift
 //  SwiftLintRuleStudio
 //
-//  A view whose change is asked about before another workspace opens
+//  A view whose change is asked about before another workspace opens or the app quits
 //
 
 import SwiftLintRuleStudioCore
@@ -21,7 +21,7 @@ private struct HoldsUnsavedChange: ViewModifier {
 }
 
 extension View {
-    /// While this view is shown, opening another workspace asks about the change `holder` has.
+    /// While this view is shown, opening another workspace and quitting ask about the change `holder` has.
     func holdsUnsavedChange(_ holder: any UnsavedChangeHolder, savedFirst: Bool = false) -> some View {
         modifier(HoldsUnsavedChange(holder: holder, savedFirst: savedFirst))
     }
