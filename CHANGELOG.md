@@ -131,6 +131,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - When the configuration excludes something, Rule Audit refuses a symlink loop in an `included` folder whose name ends in `.swift`, or that an `included` pattern with a stray `[` names: `swiftlint lint` crashes on it, and the audit used to show a count.
 - When the configuration excludes something, Rule Audit no longer counts a symlink named like a Swift file that leads to another kind of file, which `swiftlint lint` skips.
 - Rule Audit applies the `.swiftlint.yml` in the folder of a symlink that an `included` file is named through, as `swiftlint lint` does.
+- For a workspace in `/tmp` or `/var`, Rule Audit no longer applies the settings of a `parent_config` in the folder above it to files in an outside folder that a symlink leads to (#210). `swiftlint lint` applies the workspace's own there
+- Rule Audit no longer refuses a workspace whose configuration reaches beside it, where a `.swiftlint.yml` applies, and whose symlinks lead to folders with none above them
 - Rule Audit no longer hangs on an `included` entry that climbs to the top of the disk.
 - In the Explorer, a Rule Audit of a workspace in `/tmp` or `/var` reads `excluded` in its copy as `swiftlint lint` does in the workspace: the copy was read without the `/private` in front of its path.
 - HTML reports include the code snippets that "Code snippets for each violation" offers. Files in the workspace were looked for in the wrong folder, so their snippets were left out without a message.
