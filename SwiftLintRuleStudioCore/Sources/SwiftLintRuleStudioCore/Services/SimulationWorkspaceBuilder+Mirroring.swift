@@ -139,10 +139,12 @@ extension SimulationWorkspaceBuilder {
     }
 
     /// Refuses a plan copying a folder from a volume that tells names apart by case into a
-    /// mirror that doesn't, or the other way round.
+    /// mirror that doesn't, or the other way round. A config may name one that isn't there, which leaves
+    /// nothing to copy.
     nonisolated private static func checkCaseSensitivity(of plan: WorkspaceMirrorPlan, matches container: URL) throws {
         let mirror = isCaseSensitive(container)
-        for folder in plan.externalFolders where isCaseSensitive(folder.original) != mirror {
+        let folders = plan.externalFolders.filter { FileManager.default.fileExists(atPath: $0.original.path) }
+        for folder in folders where isCaseSensitive(folder.original) != mirror {
             throw MirrorUnsupportedSetupError(
                 reason: caseMismatchReason(for: folder.original.path, caseSensitive: !mirror)
             )
