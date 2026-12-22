@@ -163,20 +163,18 @@ struct HealthScorePropertyLawTests {
             let known = Self.knownRules(from: spec)
             guard !known.isEmpty else { return }
 
-            // Keep to configs where "on" is unambiguous: no explicit rule
-            // entries, opt-ins only for opt-in rules the catalogue knows, and no
-            // rule both opted in and disabled. ConfigurationValidator rejects
-            // that last case, so the law takes no side on it (though SwiftLint
-            // and this analyzer now agree that disabled wins).
+            // Keep to configs where the lists alone decide: no explicit rule entries, and
+            // opt-ins only for opt-in rules the catalogue knows. A rule may be both opted
+            // in and disabled: disabled wins, as in SwiftLint.
             var config = Self.config(from: spec)
             config.rules = [:]
             let disabled = Set(config.disabledRules ?? [])
             let knownOptIn = Set(known.filter(\.isOptIn).map(\.id))
-            let optIn = Set(config.optInRules ?? []).intersection(knownOptIn).subtracting(disabled)
+            let optIn = Set(config.optInRules ?? []).intersection(knownOptIn)
             config.optInRules = optIn.isEmpty ? nil : optIn.sorted()
 
             let enabled = known.filter { rule in
-                rule.isOptIn ? optIn.contains(rule.id) : !disabled.contains(rule.id)
+                !disabled.contains(rule.id) && (!rule.isOptIn || optIn.contains(rule.id))
             }.count
             let coverage = Self.analyze(config, known).breakdown.rulesCoverage
             #expect((coverage == 100) == (2 * enabled >= known.count), "\(enabled) of \(known.count) on")
