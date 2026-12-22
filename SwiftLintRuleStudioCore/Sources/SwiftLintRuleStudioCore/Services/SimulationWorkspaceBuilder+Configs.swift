@@ -137,9 +137,9 @@ extension SimulationWorkspaceBuilder {
     ) throws {
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
         let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
-        func placed(_ written: String) -> String {
+        func placed(_ written: String, anchor: String? = nil) -> String {
             let filled = ConfigPathVariables.fill(written, workspaceRoot: root)
-            return MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root)
+            return MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root, anchor: anchor)
         }
         for key in ["parent_config", "child_config"] {
             guard let reference = config.passthroughNodes[key]?.string else { continue }
@@ -147,7 +147,7 @@ extension SimulationWorkspaceBuilder {
             // Quoted, as a variable's value may be one YAML takes for a number or a date.
             if path != reference { config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted) }
         }
-        config.included = config.included?.map(placed)
+        config.included = config.included?.map { placed($0, anchor: plan.anchor) }
         keepMissingReferencesMissing(in: &config, pulledIn: pulledIn, plan: plan)
         try mirrorExclusions(in: &config, pulledIn: pulledIn, plan: plan)
     }
@@ -176,7 +176,7 @@ extension SimulationWorkspaceBuilder {
     }
 
     /// Writes a root configuration's `excluded` entries to name in the mirror what they name in
-    /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:mirrorBase:anchor:outsideFolders:)``.
+    /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``.
     /// The root config's are read relative to the workspace, and those of a config it pulls in,
     /// `pulledIn`, relative to that config's folder.
     private static func mirrorExclusions(
@@ -186,14 +186,11 @@ extension SimulationWorkspaceBuilder {
     ) throws {
         let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
-        let mirrorBase = pulledIn.map { $0.path.split(separator: "/").dropLast().joined(separator: "/") }
-            ?? plan.lintRoot
         config.excluded = try config.excluded?.map { written in
             let entry = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
             return try MirrorPaths.mirroredExclusion(
                 entry.isEmpty ? "." : entry,
                 base: base,
-                mirrorBase: mirrorBase,
                 anchor: plan.anchor,
                 outsideFolders: plan.externalFolders
             )

@@ -111,6 +111,40 @@ nonisolated struct VariableLayout: Sendable, CustomTestStringConvertible {
             ],
             violations: ["Sources/A.swift"]
         ),
+        // SwiftLint reads a config from its folder as another config spells it, and minds case when it
+        // compares what the two include and exclude (#224).
+        Self(
+            testDescription: "parent_config from ${HOME} in another case, whose exclusion an inclusion cancels",
+            configs: [
+                ".swiftlint.yml": "parent_config: ${HOME}/<base>/WS/base.yml\nincluded: [Gen, Sources]\n",
+                "base.yml": "line_length: 40\nexcluded:\n  - ${HOME}/<base>/ws/Gen\n",
+            ],
+            violations: sources
+        ),
+        Self(
+            testDescription: "relative parent_config in another case, whose exclusion an inclusion cancels",
+            configs: [
+                ".swiftlint.yml": "parent_config: ../WS/base.yml\nincluded: [Gen, Sources]\n",
+                "base.yml": "line_length: 40\nexcluded:\n  - ${HOME}/<base>/ws/Gen\n",
+            ],
+            violations: sources
+        ),
+        Self(
+            testDescription: "parent_config in another case, whose exclusion in that case an inclusion doesn't cancel",
+            configs: [
+                ".swiftlint.yml": "parent_config: ../WS/base.yml\nincluded: [Gen, Sources]\n",
+                "base.yml": "line_length: 40\nexcluded:\n  - ${HOME}/<base>/WS/Gen\n",
+            ],
+            violations: ["Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "a config that is both parent and child, in two cases, whose inclusion is one folder",
+            configs: [
+                ".swiftlint.yml": "parent_config: base.yml\nchild_config: ../WS/base.yml\n",
+                "base.yml": "line_length: 40\nincluded:\n  - ${HOME}/<base>/ws/Sources\n",
+            ],
+            violations: ["Sources/A.swift"]
+        ),
         // It follows a link past a `..` in an absolute path, but not in a relative one.
         Self(
             testDescription: "included from ${HOME} by a link past a `..`",
@@ -257,6 +291,40 @@ struct ImpactSimulatorVariablesEndToEndTests {
         let workspace = try makeWorkspace(layout, in: base)
         try writeBaseline(in: workspace)
         try await expectAgreement(on: layout.violations, in: workspace, base: base)
+    }
+
+    @Test("a parent_config reached by a relative path through /private has its absolute paths followed", arguments: [
+        ("excluded: [\"<ws>/Gen\"]\n", ["Sources/A.swift"]),
+        ("included: [\"<ws>/Gen\"]\n", ["Gen/G.swift"]),
+        ("parent_config: <ws>/top.yml\n", VariableLayout.sources),
+        ("parent_config: <beside>/top.yml\n", VariableLayout.sources),
+    ])
+    func parentThroughPrivate(paths: String, violations: [String]) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = makeBase()
+        let beside = URL(fileURLWithPath: "/private/tmp/" + base.lastPathComponent, isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: base)
+            try? FileManager.default.removeItem(at: beside)
+        }
+        let workspace = base.appending(path: "ws", directoryHint: .isDirectory)
+        let long = "let text = \"" + String(repeating: "x", count: 50) + "\"\n"
+        for source in VariableLayout.sources {
+            try write(long, to: workspace.appending(path: source))
+        }
+        try write("line_length: 40\n", to: workspace.appending(path: "top.yml"))
+        try write("line_length: 40\n", to: beside.appending(path: "top.yml"))
+        let filled = paths
+            .replacingOccurrences(of: "<ws>", with: workspace.path)
+            .replacingOccurrences(of: "<beside>", with: "/tmp/" + base.lastPathComponent)
+        let setting = paths.contains("parent_config") ? "" : "line_length: 40\n"
+        try write(setting + filled, to: beside.appending(path: "base.yml"))
+        let climb = workspace.path.split(separator: "/").map { _ in "../" }.joined()
+        try write(
+            "parent_config: \(climb)private/tmp/\(base.lastPathComponent)/base.yml\n",
+            to: workspace.appending(path: ".swiftlint.yml")
+        )
+        try await expectAgreement(on: violations, in: workspace, base: base)
     }
 
     @Test("an exclusion from ${PWD} reaches an outside folder that only a symlink leads to")

@@ -116,7 +116,8 @@ struct SimulationWorkspaceRootConfigTests {
         let child = try #require(shadow.configs.first { $0.relativePath == "Shared/child.yml" })
         #expect(child.isRootConfiguration)
         // SwiftLint reads a pulled-in config's paths from its own folder, so the copy's is too.
-        #expect(child.original.excluded == ["../Sources/Gen"])
+        let name = layout.workspace.lastPathComponent
+        #expect(child.original.excluded == ["../../\(name)/Sources/Gen"])
     }
 
     @Test("a parent or child config that isn't there is named as one no mirror has",

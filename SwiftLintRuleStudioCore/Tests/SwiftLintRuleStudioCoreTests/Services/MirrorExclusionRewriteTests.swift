@@ -13,13 +13,12 @@ import Testing
 
 struct MirrorExclusionRewriteTests {
 
-    /// An entry from a config read relative to `base`, whose copy is at `mirrorBase`, in a
-    /// container standing for `/a`; `/opt/kit` is copied in its outside folder.
+    /// An entry from a config read relative to `base`, in a container standing for `/a`;
+    /// `/opt/kit` is copied in its outside folder.
     nonisolated struct Rewrite: CustomTestStringConvertible, Sendable {
         let testDescription: String
         let entry: String
         var base = "/a/ws"
-        var mirrorBase = "ws"
         let written: String
     }
 
@@ -28,17 +27,28 @@ struct MirrorExclusionRewriteTests {
         Rewrite(testDescription: "climbing, but not past the anchor", entry: "../kit/G", written: "../kit/G"),
         Rewrite(testDescription: "relative, through `./`", entry: "./Gen", written: "./Gen"),
         Rewrite(testDescription: "relative, down and back up", entry: "Sources/../Gen", written: "Sources/../Gen"),
-        Rewrite(testDescription: "absolute", entry: "/a/ws/Gen", written: "Gen"),
+        Rewrite(testDescription: "absolute", entry: "/a/ws/Gen", written: "../ws/Gen"),
         Rewrite(testDescription: "absolute, beside the workspace", entry: "/a/kit/G", written: "../kit/G"),
-        Rewrite(testDescription: "absolute glob", entry: "/a/ws/G*", written: "G*"),
+        Rewrite(testDescription: "absolute glob", entry: "/a/ws/G*", written: "../ws/G*"),
         Rewrite(testDescription: "absolute, the workspace itself", entry: "/a/ws", written: "../ws"),
-        Rewrite(testDescription: "climbing past the anchor and back", entry: "../../a/ws/Gen", written: "Gen"),
+        Rewrite(testDescription: "climbing past the anchor and back", entry: "../../a/ws/Gen", written: "../ws/Gen"),
         Rewrite(
             testDescription: "from a parent config at the anchor",
             entry: "/a/ws/Gen",
             base: "/a",
-            mirrorBase: "",
             written: "ws/Gen"
+        ),
+        Rewrite(
+            testDescription: "from a parent config read in another case",
+            entry: "/a/ws/Gen",
+            base: "/a/WS",
+            written: "../ws/Gen"
+        ),
+        Rewrite(
+            testDescription: "from a parent config deeper down",
+            entry: "/a/ws/Gen/",
+            base: "/a/ws/Config/Lint",
+            written: "../../../ws/Gen/"
         ),
         Rewrite(
             testDescription: "into a folder copied in the outside folder",
@@ -62,7 +72,6 @@ struct MirrorExclusionRewriteTests {
         let written = try MirrorPaths.mirroredExclusion(
             rewrite.entry,
             base: rewrite.base,
-            mirrorBase: rewrite.mirrorBase,
             anchor: "/a",
             outsideFolders: Self.outside
         )
@@ -77,7 +86,6 @@ struct MirrorExclusionRewriteTests {
         let written = try MirrorPaths.mirroredExclusion(
             entry,
             base: "/a/ws",
-            mirrorBase: "ws",
             anchor: "/a",
             outsideFolders: innerFirst ? [inner, outer] : [outer, inner]
         )
@@ -87,10 +95,22 @@ struct MirrorExclusionRewriteTests {
     @Test("under /tmp, /var and /etc a /private spelling is placed as the mirror spells it; elsewhere not")
     func privateSpelling() throws {
         let written = try MirrorPaths.mirroredExclusion(
-            "/private/tmp/a/ws/Gen", base: "/tmp/a/ws", mirrorBase: "ws", anchor: "/tmp/a", outsideFolders: []
+            "/private/tmp/a/ws/Gen", base: "/tmp/a/ws", anchor: "/tmp/a", outsideFolders: []
         )
-        #expect(written == "Gen")
+        #expect(written == "../ws/Gen")
         #expect(MirrorPaths.unprivate("/private/Users/me/ws") == "/private/Users/me/ws")
+    }
+
+    @Test("from a folder a relative path spells with /private, a path climbs out of that too")
+    func fromPrivateFolder() throws {
+        let base = "/private/tmp/kit"
+        let written = try MirrorPaths.mirroredExclusion("/a/ws/Gen", base: base, anchor: "/", outsideFolders: [])
+        #expect(written == "../../../a/ws/Gen")
+        let root = URL(fileURLWithPath: "/a/ws")
+        let included = ["/a/ws/Gen", "/tmp/kit/Sub", "/tmp/kit"].map {
+            MirrorPaths.fromFolder($0, base: base, workspaceRoot: root, anchor: "/")
+        }
+        #expect(included == ["../../../a/ws/Gen", "Sub", "../kit"])
     }
 
     @Test("`~/` is the home folder; a bare `~` SwiftLint takes as a name")
@@ -111,7 +131,7 @@ struct MirrorExclusionRewriteTests {
     func aboveAnOutsideFolder() {
         #expect(throws: MirrorUnsupportedSetupError.self) {
             try MirrorPaths.mirroredExclusion(
-                "/opt/*/G", base: "/a/ws", mirrorBase: "ws", anchor: "/a", outsideFolders: Self.outside
+                "/opt/*/G", base: "/a/ws", anchor: "/a", outsideFolders: Self.outside
             )
         }
     }
@@ -228,6 +248,6 @@ struct MirrorExclusionRewriteTests {
         try shadow.applyRule("force_cast", isOptIn: false, isAnalyzer: false, parameterOverrides: nil)
 
         let config = try YAMLConfigurationEngine.loadConfig(at: shadow.root.appendingPathComponent(".swiftlint.yml"))
-        #expect(config.excluded == ["Gen"])
+        #expect(config.excluded == ["../ws/Gen"])
     }
 }
