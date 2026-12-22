@@ -27,7 +27,11 @@ struct MirrorExclusionRewriteTests {
         Rewrite(testDescription: "climbing, but not past the anchor", entry: "../kit/G", written: "../kit/G"),
         Rewrite(testDescription: "relative, through `./`", entry: "./Gen", written: "./Gen"),
         Rewrite(testDescription: "relative, down and back up", entry: "Sources/../Gen", written: "Sources/../Gen"),
+        // The second `..` takes the empty component away, so this climbs one folder.
+        Rewrite(testDescription: "through a doubled slash", entry: "..//../ws/Gen", written: "..//../ws/Gen"),
         Rewrite(testDescription: "absolute", entry: "/a/ws/Gen", written: "../ws/Gen"),
+        Rewrite(testDescription: "absolute, ending in `/.`", entry: "/a/ws/Gen/.", written: "../ws/Gen/"),
+        Rewrite(testDescription: "absolute, ending in `/..`", entry: "/a/ws/Gen/Sub/..", written: "../ws/Gen/"),
         Rewrite(testDescription: "absolute, beside the workspace", entry: "/a/kit/G", written: "../kit/G"),
         Rewrite(testDescription: "absolute glob", entry: "/a/ws/G*", written: "../ws/G*"),
         Rewrite(testDescription: "absolute, the workspace itself", entry: "/a/ws", written: "../ws"),
@@ -120,10 +124,11 @@ struct MirrorExclusionRewriteTests {
         #expect(MirrorPaths.absolute("~", base: "/x") == "/x/~")
     }
 
-    @Test("`.` and empty components drop out of a path, and `..` never climbs above `/`")
+    @Test("`.` and empty components drop out of a path, `..` takes an empty one, and never climbs above `/`")
     func standardizing() {
         #expect(MirrorPaths.absolute("./Gen", base: "/a/ws") == "/a/ws/Gen")
         #expect(MirrorPaths.absolute("../../../Gen", base: "/a/ws") == "/Gen")
+        #expect(MirrorPaths.absolute("..//../Gen", base: "/a/ws") == "/a/Gen")
         #expect(MirrorPaths.standardized(["/", "a", "", ".", "b"]) == ["/", "a", "b"])
     }
 

@@ -7,7 +7,8 @@
 
 import Testing
 
-/// A workspace whose `line_length` a path with a variable decides.
+/// A workspace where a path with a variable, or one written in an unusual way, decides what `line_length`
+/// finds.
 nonisolated struct VariableLayout: Sendable, CustomTestStringConvertible {
     let testDescription: String
     /// Each config, by its path from the workspace. `<base>` stands for the folder that holds the
@@ -149,6 +150,35 @@ nonisolated struct VariableLayout: Sendable, CustomTestStringConvertible {
                 "../Kit/k.yml": "line_length: 40\nexcluded:\n  - ${HOME}/<base>/Kit\n",
             ],
             violations: sources
+        ),
+        // To SwiftLint `Gen/.` is `Gen/`, and not `Gen` (#227).
+        Self(
+            testDescription: "included from ${PWD} with `/.` at its end, which a parent's exclusion survives",
+            configs: [
+                ".swiftlint.yml": "parent_config: base.yml\nincluded: [\"${PWD}/Gen/.\", Sources]\n",
+                "base.yml": "line_length: 40\nexcluded: [Gen]\n",
+            ],
+            violations: ["Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "included above the workspace's parent with `/.` at its end, and excluded with `/`",
+            configs: [
+                ".swiftlint.yml": "parent_config: base.yml\nchild_config: k.yml\nincluded: [../../none/.]\n",
+                "base.yml": "line_length: 40\n",
+                "k.yml": "excluded: [../../none/]\n",
+            ],
+            violations: sources
+        ),
+        // The second `..` in `..//..` takes away the nothing between the slashes.
+        Self(
+            testDescription: "excluded through a doubled slash",
+            configs: [".swiftlint.yml": "line_length: 40\nexcluded: [..//../ws/Gen]\n"],
+            violations: ["Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "included through a doubled slash",
+            configs: [".swiftlint.yml": "line_length: 40\nincluded: [..//../Kit, Sources]\n"],
+            violations: ["../Kit/K.swift", "Sources/A.swift"]
         ),
         // It follows a link past a `..` in an absolute path, but not in a relative one.
         Self(

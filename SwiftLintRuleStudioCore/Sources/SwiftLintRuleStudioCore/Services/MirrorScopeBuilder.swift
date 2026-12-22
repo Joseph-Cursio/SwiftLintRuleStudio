@@ -141,7 +141,7 @@ nonisolated struct MirrorScopeBuilder {
             try checkPattern(entry, written: written)
             let trimmed = MirrorPaths.fromFolder(entry, base: base.path, workspaceRoot: root)
                 .trimmingCharacters(in: .whitespaces)
-            let parts = trimmed.split(separator: "/").map(String.init)
+            let parts = MirrorPaths.components(of: trimmed)
             layer.included.append(
                 Target(written: written, config: config.lastPathComponent, base: base.pathComponents, parts: parts)
             )
@@ -174,7 +174,7 @@ nonisolated struct MirrorScopeBuilder {
             written: written,
             config: config.lastPathComponent,
             base: folder.pathComponents,
-            parts: path.split(separator: "/").map(String.init)
+            parts: MirrorPaths.components(of: path)
         )
         // Where a link is SwiftLint reads it by the link's path, and what it holds relative to the link's
         // folder. `standardizedFileURL` would follow it when `path` holds a `..`, as SwiftLint does only for

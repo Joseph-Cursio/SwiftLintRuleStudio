@@ -10,18 +10,24 @@
 import Foundation
 
 nonisolated enum MirrorPaths {
+    /// What lies between the slashes of `path`, which may be nothing, as in `..//kit`.
+    static func components(of path: String) -> [String] {
+        path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+    }
+
     /// `components` with `.` dropped and each `..` taking the one before it, as SwiftLint
-    /// standardizes a path.
+    /// standardizes a relative path joined to its folder. That one may be empty: `..//../kit` climbs one
+    /// folder, not two.
     static func standardized(_ components: [String]) -> [String] {
         var result: [String] = []
-        for component in components where component != "." && !component.isEmpty {
+        for component in components where component != "." {
             if component == "..", result.count > 1 {
                 result.removeLast()
             } else if component != ".." {
                 result.append(component)
             }
         }
-        return result
+        return result.filter { !$0.isEmpty }
     }
 
     /// The `excluded` entry `entry`, from a config read relative to the folder `base`, as
@@ -36,7 +42,7 @@ nonisolated enum MirrorPaths {
             return URL(filePath: expanded, directoryHint: .notDirectory).standardizedFileURL.path
         }
         let joined = expanded.hasPrefix("/") ? expanded : base + "/" + expanded
-        let components = standardized(["/"] + joined.split(separator: "/").map(String.init))
+        let components = standardized(["/"] + Self.components(of: joined))
         return "/" + components.dropFirst().joined(separator: "/")
     }
 
@@ -64,7 +70,7 @@ nonisolated enum MirrorPaths {
             : path
         guard filled.hasPrefix("/") || filled.hasPrefix("~/"),
               let absolute = absolute(filled, base: base) else { return path }
-        let endsInSlash = filled.hasSuffix("/")
+        let endsInSlash = namesFolder(filled)
         let target = unprivate(absolute)
         guard unprivate(base) == base else {
             let isHidden = unprivate("/private" + target) == target
@@ -74,6 +80,12 @@ nonisolated enum MirrorPaths {
             return fromTop(place, base: base, anchor: anchor, endsInSlash: endsInSlash)
         }
         return written(from: base, to: target, endsInSlash: endsInSlash)
+    }
+
+    /// Whether SwiftLint takes `path` for a folder by how it is written: `Gen/`, and so `Gen/.` and
+    /// `Gen/Sub/..` too.
+    private static func namesFolder(_ path: String) -> Bool {
+        ["", ".", ".."].contains(components(of: path).last)
     }
 
     /// The path to write for `target` in a config in `folder`. SwiftLint compares what configs include
@@ -218,7 +230,7 @@ nonisolated enum MirrorPaths {
             }
         }.first
         guard let place else { return entry }
-        return fromTop(place, base: base, anchor: anchor, endsInSlash: entry.hasSuffix("/"))
+        return fromTop(place, base: base, anchor: anchor, endsInSlash: namesFolder(entry))
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,
@@ -227,7 +239,7 @@ nonisolated enum MirrorPaths {
         guard !entry.hasPrefix("/"), !entry.hasPrefix("~/") else { return true }
         let anchorDepth = anchor.split(separator: "/").count
         var depth = base.split(separator: "/").count
-        for component in entry.split(separator: "/") where component != "." {
+        for component in components(of: entry) where component != "." {
             depth += component == ".." ? -1 : 1
             if depth < anchorDepth { return true }
         }
