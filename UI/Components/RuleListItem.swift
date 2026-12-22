@@ -9,9 +9,32 @@ import LintStudioUI
 import SwiftLintRuleStudioCore
 import SwiftUI
 
+/// Marks a rule whose edits aren't saved, as they are kept when another rule is selected. A view of its own, so
+/// that an edit redraws this and not the whole row.
+struct UnsavedEditsTag: View {
+    let ruleId: String
+    let unsavedChanges: UnsavedChanges
+
+    var body: some View {
+        if unsavedChanges.hasEdits(toRule: ruleId) {
+            Label {
+                Text("Unsaved changes")
+                    .foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(.orange)
+            }
+            .font(.caption2)
+            .help("Select the rule to save or discard its changes")
+            .accessibilityIdentifier("RuleUnsavedChangesTag")
+        }
+    }
+}
+
 struct RuleListItem: View {
     let rule: Rule
     @Environment(\.appCapabilities) private var capabilities: Set<AppCapability>
+    @Environment(\.dependencies) private var dependencies: DependencyContainer
 
     private var notLintedReason: UnmeasurableReason? {
         rule.notLintedReason(capabilities: capabilities)
@@ -82,6 +105,8 @@ struct RuleListItem: View {
                     .help(notLintedReason.notCheckedHelp)
                     .accessibilityIdentifier("RuleNotCheckedTag")
             }
+
+            UnsavedEditsTag(ruleId: rule.id, unsavedChanges: dependencies.workspaceManager.unsavedChanges)
         }
     }
 }

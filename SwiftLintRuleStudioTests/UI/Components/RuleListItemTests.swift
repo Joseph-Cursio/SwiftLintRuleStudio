@@ -101,4 +101,19 @@ struct RuleListItemTests {
             #expect((try? view.inspect().find(text: "Disabled")) == nil)
         }
     }
+
+    @Test("A rule with unsaved edits, and only that one, is tagged 'Unsaved changes'")
+    func testUnsavedEditsTag() {
+        let unsavedChanges = UnsavedChanges()
+        let model = RuleDetailViewModel(rule: makeRule(isEnabled: true, isOptIn: false))
+        unsavedChanges.watch(model)
+        func isTagged(_ ruleId: String) -> Bool {
+            let tag = UnsavedEditsTag(ruleId: ruleId, unsavedChanges: unsavedChanges)
+            return (try? tag.inspect().find(text: "Unsaved changes")) != nil
+        }
+        #expect(!isTagged("some_rule"))
+        model.updateEnabled(false)
+        #expect(isTagged("some_rule"))
+        #expect(!isTagged("other_rule"))
+    }
 }

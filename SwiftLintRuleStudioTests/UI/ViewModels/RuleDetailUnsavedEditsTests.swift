@@ -65,6 +65,23 @@ final class RuleDetailUnsavedEditsTests {
         #expect(try savedConfig().rules["line_length"]?.severity == .error)
     }
 
+    @Test("a setting changed and then changed back to its default is an edit only if the file overrides it")
+    func changedBackToTheDefault() throws {
+        try write("{}\n")
+        let pane = try loadedPane()
+        pane.updateParameter("warning", value: AnyCodable(90))
+        #expect(pane.pendingChanges != nil)
+        pane.updateParameter("warning", value: AnyCodable(120))
+        #expect(pane.pendingChanges == nil)
+
+        try write("line_length:\n  warning: 100\n  error: 150\n")
+        try pane.loadConfiguration()
+        pane.updateParameter("warning", value: AnyCodable(120))
+        #expect(pane.pendingChanges != nil)
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == ["error": AnyCodable(150)])
+    }
+
     @Test("a setting reset in the pane is reset in the file, whatever else changed there")
     func saveResetsASetting() throws {
         let pane = try loadedPane()

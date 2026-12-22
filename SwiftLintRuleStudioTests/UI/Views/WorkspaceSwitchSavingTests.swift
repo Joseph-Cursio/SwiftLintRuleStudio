@@ -151,7 +151,7 @@ final class WorkspaceSwitchSavingTests {
         let browser = RuleBrowserViewModel(ruleRegistry: container.ruleRegistry)
         let unsaved = container.workspaceManager.unsavedChanges
         var asked: [[String]] = []
-        unsaved.ask = { changes, _ in
+        unsaved.ask = { changes, _, _ in
             asked.append(changes)
             return answer
         }
@@ -186,16 +186,16 @@ final class WorkspaceSwitchSavingTests {
     @Test("a preview that turns the open rule off is saved, and the rule's edited settings keep the workspace open")
     func previewTurnsOffTheEditedRule() throws {
         let unsaved = container.workspaceManager.unsavedChanges
-        unsaved.ask = { _, _ in .save }
+        unsaved.ask = { _, _, _ in .save }
         var failures: [any Error] = []
-        unsaved.showFailure = { failures.append($0) }
+        unsaved.showFailure = { error, _ in failures.append(error) }
         let engine = YAMLConfigurationEngine(configPath: first.appendingPathComponent(".swiftlint.yml"))
         let browser = RuleBrowserViewModel(ruleRegistry: container.ruleRegistry)
         let pane = RuleDetailViewModel(rule: rule, yamlEngine: engine)
         try pane.loadConfiguration()
         pane.updateSeverity(.error)
         browser.toggleRule(rule, yamlEngine: engine)
-        unsaved.watch(browser, savedFirst: true)
+        unsaved.watch(browser, saved: .first)
         unsaved.watch(pane)
 
         try container.workspaceManager.openWorkspace(at: second)
@@ -212,10 +212,10 @@ final class WorkspaceSwitchSavingTests {
         container.workspaceManager.unsavedChanges.holders.lazy.compactMap { $0 as? RuleDetailViewModel }.last
     }
 
-    @Test("an open rule's pane asks about its edits, and stops when the rule is closed")
-    func paneIsWatchedWhileShown() async throws {
+    @Test("a rule's edits are asked about while it is open and after it is closed, until they are discarded")
+    func paneIsWatchedUntilDiscarded() async throws {
         var asked: [[String]] = []
-        container.workspaceManager.unsavedChanges.ask = { changes, _ in
+        container.workspaceManager.unsavedChanges.ask = { changes, _, _ in
             asked.append(changes)
             return .cancel
         }
@@ -230,10 +230,14 @@ final class WorkspaceSwitchSavingTests {
         #expect(container.workspaceManager.currentWorkspace?.path == first)
 
         selection.identifier = nil
-        await wait { shownPane == nil }
-        #expect(pane.unsavedChange != nil)
+        await wait { container.workspaceManager.unsavedChanges.keptHolders.contains { $0 === pane } }
         try container.workspaceManager.openWorkspace(at: second)
-        #expect(asked.count == 1)
+        #expect(asked == [["Force Cast"], ["Force Cast"]])
+        #expect(container.workspaceManager.currentWorkspace?.path == first)
+
+        pane.cancelChanges()
+        try container.workspaceManager.openWorkspace(at: second)
+        #expect(asked.count == 2)
         #expect(container.workspaceManager.currentWorkspace?.path == second)
     }
 
@@ -334,5 +338,7 @@ final class WorkspaceSwitchSavingTests {
         #expect(UnsavedChangesAlert.question(about: ["the change being previewed", "Force Cast"], in: "App").hasPrefix(
             "Changes to App aren't saved yet: the change being previewed and Force Cast."
         ))
+        #expect(UnsavedChangesAlert.title(for: .openingAnotherWorkspace).contains("another workspace"))
+        #expect(UnsavedChangesAlert.title(for: .quitting).contains("quitting"))
     }
 }

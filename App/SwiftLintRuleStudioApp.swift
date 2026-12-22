@@ -86,6 +86,10 @@ final class UITestWindowBootstrapper: NSObject, NSApplicationDelegate, UNUserNot
 
     func applicationShouldTerminateAfterLastWindowClosed(_: NSApplication) -> Bool { false }
 
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        UnsavedChangesAlert.replyToQuitting(Self.dependencies?.1.workspaceManager)
+    }
+
     func applicationDockMenu(_: NSApplication) -> NSMenu? {
         guard let workspaceManager = Self.dependencies?.1.workspaceManager else { return nil }
         let recentWorkspaces = workspaceManager.recentWorkspaces.prefix(5)

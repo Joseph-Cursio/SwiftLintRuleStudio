@@ -69,7 +69,10 @@ class RuleDetailViewModel {
 
     // MARK: - Properties
 
-    let rule: Rule
+    /// As the pane last showed it: the registry can have a newer one when it is shown again.
+    var rule: Rule
+    /// The folder of the workspace the edits are for.
+    let workspace: URL?
     var yamlEngine: (any YAMLConfigurationEngineProtocol)?
 
     /// The rule as last read from the file or saved to it. What differs from it is an edit.
@@ -80,8 +83,9 @@ class RuleDetailViewModel {
 
     // MARK: - Initialization
 
-    init(rule: Rule, yamlEngine: (any YAMLConfigurationEngineProtocol)? = nil) {
+    init(rule: Rule, workspace: URL? = nil, yamlEngine: (any YAMLConfigurationEngineProtocol)? = nil) {
         self.rule = rule
+        self.workspace = workspace
         self.yamlEngine = yamlEngine
 
         // Initialize from rule's current state
@@ -214,8 +218,17 @@ class RuleDetailViewModel {
 
     // MARK: - Private Methods
 
+    /// What the pane shows. A default the file doesn't mention is left out: a setting changed and then changed
+    /// back isn't an edit.
     private var shown: RuleDetailState {
-        RuleDetailState(isEnabled: isEnabled, severity: severity, parameters: parameterValues)
+        let defaults = defaultParameterValues()
+        return RuleDetailState(
+            isEnabled: isEnabled,
+            severity: severity,
+            parameters: parameterValues.filter { name, value in
+                original.parameters[name] != nil || value != defaults[name]
+            }
+        )
     }
 
     private func show(_ state: RuleDetailState) {

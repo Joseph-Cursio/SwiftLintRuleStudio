@@ -122,13 +122,13 @@ extension SwiftLintRuleStudioUITests {
         panel.buttons["Open"].firstMatch.click()
     }
 
-    /// A folder the app can open, whose configuration turns force_cast off.
-    private func makeWorkspaceWithoutForceCast() throws -> URL {
+    /// A folder the app can open, with this configuration.
+    private func makeWorkspace(_ configuration: String = withoutForceCast) throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Other-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         try "let value = 1\n".write(to: folder.appendingPathComponent("File.swift"), atomically: true, encoding: .utf8)
-        try Self.withoutForceCast.write(
+        try configuration.write(
             to: folder.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
         )
         return folder
@@ -136,8 +136,8 @@ extension SwiftLintRuleStudioUITests {
 
     @MainActor
     func testOpeningAnotherWorkspaceAsksAboutUnsavedChanges() throws {
-        let second = try makeWorkspaceWithoutForceCast()
-        let third = try makeWorkspaceWithoutForceCast()
+        let second = try makeWorkspace()
+        let third = try makeWorkspace()
         guard let (app, window) = launchAppWithSidebar(swiftLintYML: Self.projectConfig) else {
             XCTFail("No main window"); return
         }
@@ -177,6 +177,65 @@ extension SwiftLintRuleStudioUITests {
 
     private func configuration(of folder: URL) throws -> String {
         try String(contentsOf: folder.appendingPathComponent(".swiftlint.yml"), encoding: .utf8)
+    }
+
+    // MARK: - Leaving a rule, and quitting
+
+    /// Types over the setting that is 100, without pressing Return, and selects another rule.
+    @MainActor
+    func testEditsAreKeptForEachRuleAndQuittingAsks() throws {
+        let folder = try makeWorkspace("line_length:\n  warning: 100\n")
+        guard let (app, window) = launchAppWithSidebar(swiftLintYML: Self.projectConfig) else {
+            XCTFail("No main window"); return
+        }
+        open(folder, in: app)
+        findElement(in: window, identifier: "SidebarRulesLink").click()
+        let search = window.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 8), "Rules should have a search field")
+        let rules = window.outlines.element(boundBy: 1)
+        let allRules = rules.cells.count
+        search.click()
+        search.typeText("_length")
+        waitForCellCountChange(rules, from: allRules)
+        let lineLength = text(in: rules, "line_length")
+        XCTAssertTrue(lineLength.waitForExistence(timeout: 8), "The list should show line_length")
+        lineLength.click()
+        let setting = window.textFields.matching(NSPredicate(format: "value == '100'")).firstMatch
+        XCTAssertTrue(setting.waitForExistence(timeout: 10), "The pane should show the file's setting")
+        setting.doubleClick()
+        app.typeText("90")
+
+        // The other rule has nothing to save. The list marks the first one, whose edit is still there.
+        text(in: rules, "file_length").click()
+        let mark = text(in: rules, "Unsaved changes")
+        XCTAssertTrue(mark.waitForExistence(timeout: 5), "The list should mark the edited rule")
+        let save = findElement(in: window, identifier: "RuleDetailSaveButton")
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == false"), "The other rule has nothing to save")
+        lineLength.click()
+        let edited = window.textFields.matching(NSPredicate(format: "value == '90'")).firstMatch
+        XCTAssertTrue(edited.waitForExistence(timeout: 5), "The edit should still be there")
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == true"), "The edit should be there to save")
+
+        // Quitting asks from another screen too.
+        findElement(in: window, identifier: "SidebarDashboardLink").click()
+        app.typeKey("q", modifierFlags: .command)
+        let question = app.dialogs.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "Quitting should ask about the change")
+        question.buttons["Cancel"].click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Cancel should close the question")
+        XCTAssertEqual(try configuration(of: folder), "line_length:\n  warning: 100\n", "Nothing is saved yet")
+
+        // What is still being typed counts.
+        findElement(in: window, identifier: "SidebarRulesLink").click()
+        XCTAssertTrue(edited.waitForExistence(timeout: 10), "The edit should outlast the other screen")
+        edited.doubleClick()
+        app.typeText("80")
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "Quitting should ask again")
+        question.buttons["Save"].click()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10), "The app should quit once the change is saved")
+        let saved = try configuration(of: folder)
+        XCTAssertTrue(saved.contains("warning: 80"), "The change should be saved: \(saved)")
     }
 
     // MARK: - Importing

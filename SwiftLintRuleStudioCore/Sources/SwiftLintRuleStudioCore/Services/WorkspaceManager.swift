@@ -76,7 +76,7 @@ public class WorkspaceManager {
     /// anything. Refreshed by `checkConfigRuleLists()`.
     public var configRuleListsProblem: ConfigRuleListsProblem?
 
-    /// The changes ``openWorkspace(at:)`` asks about before it leaves the open workspace.
+    /// The changes ``openWorkspace(at:)`` and ``canQuit()`` ask about before they leave the open workspace.
     public let unsavedChanges = UnsavedChanges()
 
     /// UserDefaults key for persisting recent workspaces
@@ -188,7 +188,8 @@ public class WorkspaceManager {
         }
 
         // Asked only now, so that a folder that can't be opened costs nobody their changes.
-        if let currentWorkspace, currentWorkspace.path != url, !unsavedChanges.canLeave(currentWorkspace) {
+        if let currentWorkspace, currentWorkspace.path != url,
+           !unsavedChanges.canLeave(currentWorkspace, for: .openingAnotherWorkspace) {
             if let newScope {
                 securityScopes.release(newScope)
             }
@@ -222,6 +223,12 @@ public class WorkspaceManager {
 
         // Check if config file exists
         checkConfigFileExists()
+    }
+
+    /// Whether the app can quit: nothing is unsaved, or the user, when asked, has saved it or let it go.
+    public func canQuit() -> Bool {
+        guard let currentWorkspace else { return true }
+        return unsavedChanges.canLeave(currentWorkspace, for: .quitting)
     }
 
     /// Close the current workspace

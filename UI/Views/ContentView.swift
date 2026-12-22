@@ -95,10 +95,10 @@ struct ContentView: View {
         // The rule-lists banner follows the file: after the app saves it, after a backup is
         // restored over it, and on returning to the app, which covers edits made elsewhere.
         .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
-            dependencies.workspaceManager.checkConfigRuleLists()
+            followConfigurationChange()
         }
         .onReceive(NotificationCenter.default.publisher(for: .configurationDidRestore)) { _ in
-            dependencies.workspaceManager.checkConfigRuleLists()
+            followConfigurationChange()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             dependencies.workspaceManager.checkConfigRuleLists()
@@ -239,6 +239,11 @@ struct ContentView: View {
             didApplyUITestOverrides = true
             applyUITestOverrides()
         }
+    }
+
+    private func followConfigurationChange() {
+        dependencies.workspaceManager.checkConfigRuleLists()
+        dependencies.workspaceManager.unsavedChanges.reloadKeptRules()
     }
 
     private func handleFileImport(_ result: Result<[URL], Error>) {
