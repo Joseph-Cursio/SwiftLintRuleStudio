@@ -8,7 +8,13 @@ Feature: Which .swiftlint.yml files apply in a folder
   Rule: A folder gets the root's settings, and those of the nearest file at or above it
 
     Scenario: The nearest file's settings win over the root's
-      Given the file .swiftlint.yml:
+      Given SwiftLint has these rules:
+        | rule             | kind     |
+        | empty_count      | opt-in   |
+        | force_cast       | standard |
+        | line_length      | standard |
+        | type_body_length | standard |
+      And the file .swiftlint.yml:
         """yaml
         opt_in_rules: [empty_count]
         line_length: 120
@@ -455,6 +461,101 @@ Feature: Which .swiftlint.yml files apply in a folder
         | rule             | state      | detail         | set by |
         | line_length      | configured | overrides root | Tests  |
         | type_body_length | configured |                | root   |
+
+  Rule: What some lines do depends on the kind of a rule
+
+    Scenario: "all" is every rule of the list's kind, not a rule
+      Given SwiftLint has these rules:
+        | rule          | kind     |
+        | empty_count   | opt-in   |
+        | explicit_init | opt-in   |
+        | force_cast    | standard |
+        | unused_import | analyzer |
+      And the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [empty_count, force_cast, unused_import]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [all]
+        """
+      And the file Tools/.swiftlint.yml:
+        """yaml
+        analyzer_rules: [all]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | -3 disabled  |
+        | Tests  | +all opt-in  |
+        | Tools  | all analyzer |
+      And the Config Map shows these settings for Tests:
+        | rule          | state          | detail | set by |
+        | empty_count   | on (opt-in)    |        | Tests  |
+        | explicit_init | on (opt-in)    |        | Tests  |
+        | force_cast    | off (disabled) |        | root   |
+        | unused_import | off (disabled) |        | root   |
+      And the Config Map shows these settings for Tools:
+        | rule          | state          | detail | set by |
+        | empty_count   | off (disabled) |        | root   |
+        | force_cast    | off (disabled) |        | root   |
+        | unused_import | analyzer       |        | Tools  |
+
+    Scenario: It adds every one of them to the root's only_rules
+      Given SwiftLint has these rules:
+        | rule          | kind     |
+        | empty_count   | opt-in   |
+        | explicit_init | opt-in   |
+        | force_cast    | standard |
+        | todo          | standard |
+      And the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast]
+        empty_count: error
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [all]
+        """
+      Then the Config Map shows these settings for root:
+        | rule        | state                   | detail | set by |
+        | empty_count | off (not in only_rules) |        | root   |
+        | force_cast  | on (only_rules)         |        | root   |
+      And the Config Map shows these settings for Tests:
+        | rule          | state           | detail | set by |
+        | empty_count   | on (opt-in)     |        | Tests  |
+        | explicit_init | on (opt-in)     |        | Tests  |
+        | force_cast    | on (only_rules) |        | root   |
+      And the Config Map says about Tests:
+        | notice                                          |
+        | Only 3 rules run here — only_rules set by root. |
+
+    Scenario: A setting doesn't turn on a rule that has to be opted in
+      Given SwiftLint has these rules:
+        | rule          | kind     |
+        | empty_count   | opt-in   |
+        | force_cast    | standard |
+        | unused_import | analyzer |
+      And the file .swiftlint.yml:
+        """yaml
+        empty_count: error
+        force_cast: warning
+        unused_import:
+          severity: error
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        """
+      Then the Config Map shows these settings for root:
+        | rule          | state              | detail | set by |
+        | empty_count   | off (not opted in) |        | root   |
+        | force_cast    | warning            |        | root   |
+        | unused_import | off (not opted in) |        | root   |
+      And the Config Map shows these settings for Tests:
+        | rule          | state              | detail | set by |
+        | empty_count   | on (opt-in)        |        | Tests  |
+        | force_cast    | warning            |        | root   |
+        | unused_import | off (not opted in) |        | root   |
 
   Rule: The Config Map leaves some things out
 

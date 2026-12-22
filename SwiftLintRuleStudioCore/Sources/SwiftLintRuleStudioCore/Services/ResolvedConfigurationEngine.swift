@@ -38,13 +38,20 @@ public struct ResolvedConfigurationEngine {
     /// `excluded`, `included` and `reporter` are read from the root configuration
     /// alone — the root config and the configs it pulls in — as SwiftLint reads
     /// them (see ``mergeRootConfigurationKeys(config:of:layer:workspaceRoot:into:)``).
-    public func resolve(at targetDirectory: URL, in tree: ConfigTree) -> ResolvedConfiguration {
+    ///
+    /// `ruleKinds` says what `all` in a list stands for, and which rules' settings turn nothing on. Without it the
+    /// result says so where that matters (``ResolvedConfiguration/lacksRuleKinds``).
+    public func resolve(
+        at targetDirectory: URL,
+        in tree: ConfigTree,
+        ruleKinds: RuleKinds = .unknown
+    ) -> ResolvedConfiguration {
         let ancestors = Self.ancestorConfigs(of: targetDirectory, in: tree)
         let chain = Self.layerChain(among: ancestors, in: tree)
         let chainIDs = Set(chain.map(\.id))
         let ignored = tree.appliesRootConfiguration ? [] : tree.rootGraph.filter { !chainIDs.contains($0.id) }
         let ignoredIDs = Set(ignored.map(\.id))
-        var accumulator = Accumulator()
+        var accumulator = Accumulator(ruleKinds: ruleKinds)
         for discovered in chain {
             guard let config = discovered.config else { continue }
             let layer = ConfigLayer(discovered)
@@ -75,8 +82,12 @@ public struct ResolvedConfigurationEngine {
     }
 
     /// Convenience: resolve the configuration that applies to a single file.
-    public func resolve(forFile fileURL: URL, in tree: ConfigTree) -> ResolvedConfiguration {
-        resolve(at: fileURL.deletingLastPathComponent(), in: tree)
+    public func resolve(
+        forFile fileURL: URL,
+        in tree: ConfigTree,
+        ruleKinds: RuleKinds = .unknown
+    ) -> ResolvedConfiguration {
+        resolve(at: fileURL.deletingLastPathComponent(), in: tree, ruleKinds: ruleKinds)
     }
 
     // MARK: - Layer chain
@@ -137,6 +148,9 @@ public struct ResolvedConfigurationEngine {
 
     /// Mutable state threaded through the layer chain.
     private struct Accumulator {
+        let ruleKinds: RuleKinds
+        /// Whether a list that counts here has `all` in it.
+        var namesAll = false
         var disabled = AttributedSet()
         var optIn = AttributedSet()
         var analyzer = AttributedSet()
@@ -152,7 +166,10 @@ public struct ResolvedConfigurationEngine {
             skippedLayers: [ConfigLayer],
             ignoredRootLayers: [ConfigLayer]
         ) -> ResolvedConfiguration {
-            ResolvedConfiguration(
+            let unlisted = ruleConfigurations.keys.filter { rule in
+                only == nil && !disabled.contains(rule) && !optIn.contains(rule) && !analyzer.contains(rule)
+            }
+            return ResolvedConfiguration(
                 targetDirectory: targetDirectory,
                 layerChain: layerChain,
                 skippedLayers: skippedLayers,
@@ -162,6 +179,8 @@ public struct ResolvedConfigurationEngine {
                 analyzerRules: analyzer.decisions(),
                 onlyRules: only.map { ResolvedOnlyRules(declaredBy: $0.declaredBy, rules: $0.rules.decisions()) },
                 ruleConfigurations: ruleConfigurations.values.sorted { $0.identifier < $1.identifier },
+                notOptedInRules: Set(unlisted.filter(ruleKinds.needsList)),
+                lacksRuleKinds: ruleKinds.isUnknown && (namesAll || !unlisted.isEmpty),
                 excluded: excluded.map(\.entry),
                 included: included.map(\.entry),
                 reporter: reporter
@@ -197,30 +216,6 @@ public struct ResolvedConfigurationEngine {
         }
     }
 
-    /// A rule set with per-rule attribution to the layer that last set it.
-    private struct AttributedSet {
-        private var members: Set<String> = []
-        private var attribution: [String: ConfigLayer] = [:]
-
-        mutating func insert(_ rule: String, setBy layer: ConfigLayer) {
-            members.insert(rule)
-            attribution[rule] = layer
-        }
-
-        func contains(_ rule: String) -> Bool { members.contains(rule) }
-
-        mutating func remove(_ rule: String) {
-            members.remove(rule)
-            attribution[rule] = nil
-        }
-
-        func decisions() -> [ResolvedRuleDecision] {
-            members.sorted().compactMap { rule in
-                attribution[rule].map { ResolvedRuleDecision(identifier: rule, setBy: $0) }
-            }
-        }
-    }
-
     /// The `only_rules` whitelist, from the deepest layer that declares one on.
     private struct OnlyRules {
         let declaredBy: ConfigLayer
@@ -245,7 +240,8 @@ public struct ResolvedConfigurationEngine {
     /// disabled_rules / opt_in_rules accumulate symmetrically (opting a rule in
     /// removes it from disabled and vice versa). SwiftLint reads a config's
     /// analyzer_rules as opt-ins (`RulesMode.init`), whatever the kind of the rules
-    /// in them, so they accumulate the same way, in a set of their own.
+    /// in them, so they accumulate the same way, in a set of their own. `all` in either
+    /// is replaced by the rules it stands for before anything is merged.
     ///
     /// A single config that lists the same rule in *both* keys is contradicting
     /// itself, and SwiftLint resolves that in favour of `disabled_rules` — the
@@ -274,10 +270,14 @@ public struct ResolvedConfigurationEngine {
         layer: ConfigLayer,
         into accumulator: inout Accumulator
     ) {
-        let childDisabled = currentNames(config.disabledRules)
+        let kinds = accumulator.ruleKinds
+        let childDisabled = RuleKinds.named(in: config.disabledRules)
         let disabledHere = Set(childDisabled)
-        let childOptIn = currentNames(config.optInRules).filter { !disabledHere.contains($0) }
-        let childAnalyzer = currentNames(config.analyzerRules).filter { !disabledHere.contains($0) }
+        let childOptIn = kinds.optInRules(config.optInRules).filter { !disabledHere.contains($0) }
+        let childAnalyzer = kinds.analyzerRules(config.analyzerRules).filter { !disabledHere.contains($0) }
+        if RuleKinds.namesAll(config.optInRules) || RuleKinds.namesAll(config.analyzerRules) {
+            accumulator.namesAll = true
+        }
 
         for rule in childOptIn + childAnalyzer { accumulator.disabled.remove(rule) }
         for rule in childDisabled {
@@ -313,20 +313,15 @@ public struct ResolvedConfigurationEngine {
         layer: ConfigLayer,
         into accumulator: inout Accumulator
     ) {
-        let analyzerRules = currentNames(config.analyzerRules)
+        let analyzerRules = RuleKinds.named(in: config.analyzerRules)
         var only = OnlyRules(declaredBy: layer)
-        for rule in currentNames(onlyRules) + analyzerRules { only.rules.insert(rule, setBy: layer) }
+        for rule in RuleKinds.named(in: onlyRules) + analyzerRules { only.rules.insert(rule, setBy: layer) }
         accumulator.only = only
+        accumulator.namesAll = false
         accumulator.disabled = AttributedSet()
         accumulator.optIn = AttributedSet()
         accumulator.analyzer = AttributedSet()
         for rule in analyzerRules { accumulator.analyzer.insert(rule, setBy: layer) }
-    }
-
-    /// A rule list read the way SwiftLint reads it: each entry under the current
-    /// name of the rule it names.
-    private static func currentNames(_ rules: [String]?) -> [String] {
-        (rules ?? []).map(SwiftLintDeprecations.currentName(of:))
     }
 
     /// Rule configuration (severity/params): a deeper layer overrides a shallower

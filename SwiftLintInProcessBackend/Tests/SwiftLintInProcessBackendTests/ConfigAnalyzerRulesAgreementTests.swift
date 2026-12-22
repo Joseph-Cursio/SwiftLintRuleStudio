@@ -119,7 +119,7 @@ struct ConfigAnalyzerRulesAgreementTests {
         #expect(misread.isEmpty, "\(misread.map { "\($0.id): \($0.state)" })")
     }
 
-    private static func makeWorkspace(_ files: [String: String]) throws -> URL {
+    static func makeWorkspace(_ files: [String: String]) throws -> URL {
         let workspace = FileManager.default.temporaryDirectory
             .appending(path: "AnalyzerRulesAgreement-\(UUID().uuidString)", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(

@@ -4,7 +4,8 @@
 //
 //  The resolved-config inspector for the folder selected in the Config Map:
 //  layer chain, per-rule state with "set by" attribution, and only_rules /
-//  excluded / inherits / skipped-config / unread-config / ignored-root notices.
+//  excluded / inherits / skipped-config / unread-config / ignored-root /
+//  unknown-rules notices.
 //
 
 import SwiftLintRuleStudioCore
@@ -46,6 +47,9 @@ struct ResolvedConfigInspectorView: View {
         if let ignoredRoot = display.ignoredRootNotice {
             noticeRow(ignoredRoot, systemImage: "exclamationmark.triangle.fill", tint: .orange)
         }
+        if let unknownRules = display.unknownRulesNotice {
+            noticeRow(unknownRules, systemImage: "questionmark.circle", tint: .orange)
+        }
         if let inherits = display.inheritsNotice {
             noticeRow(inherits, systemImage: "info.circle", tint: .blue)
         }
@@ -66,8 +70,11 @@ struct ResolvedConfigInspectorView: View {
     @ViewBuilder
     private var ruleTable: some View {
         if display.ruleRows.isEmpty {
-            Text("No rule changes from the SwiftLint defaults in this folder.")
-                .foregroundStyle(.secondary)
+            // Where the notice says this may be wrong, there may well be some.
+            if display.unknownRulesNotice == nil {
+                Text("No rule changes from the SwiftLint defaults in this folder.")
+                    .foregroundStyle(.secondary)
+            }
         } else {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
                 GridRow {

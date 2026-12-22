@@ -74,7 +74,8 @@ public struct AttributedValue<Value: Sendable>: Sendable {
 /// `analyzer_rules`), attributed to the layer that last set it.
 public struct ResolvedRuleDecision: Sendable {
     /// The rule's current name, also where a config listed it under a deprecated
-    /// alias (`variable_name` for `identifier_name`), as SwiftLint reads the lists.
+    /// alias (`variable_name` for `identifier_name`), as SwiftLint reads the lists. One
+    /// that a list turned on with `all` is here by its own name.
     nonisolated public let identifier: String
     nonisolated public let setBy: ConfigLayer
 
@@ -178,6 +179,13 @@ public struct ResolvedConfiguration: Sendable {
     nonisolated public let onlyRules: ResolvedOnlyRules?
     /// Per-rule configurations (severity/params), each with override history.
     nonisolated public let ruleConfigurations: [ResolvedRuleConfiguration]
+    /// The rules among ``ruleConfigurations`` that are off because they are opt-in or
+    /// analyzer rules, and no list turns them on. Settings alone don't. Empty beneath
+    /// ``onlyRules``, which decides for every rule.
+    nonisolated public let notOptedInRules: Set<String>
+    /// Whether some of this may be wrong because SwiftLint's rules weren't known: a list
+    /// has `all` in it, or a rule with settings may be one that has to be opted in.
+    nonisolated public let lacksRuleKinds: Bool
     /// `excluded:` of the root configuration: the entries of the root config and of
     /// the configs it pulls in, merged as SwiftLint merges them, each attributed to
     /// the config that wrote it. SwiftLint reads an entry relative to that config's
@@ -203,6 +211,8 @@ public struct ResolvedConfiguration: Sendable {
         analyzerRules: [ResolvedRuleDecision],
         onlyRules: ResolvedOnlyRules?,
         ruleConfigurations: [ResolvedRuleConfiguration],
+        notOptedInRules: Set<String>,
+        lacksRuleKinds: Bool,
         excluded: [AttributedValue<String>],
         included: [AttributedValue<String>],
         reporter: AttributedValue<String>?
@@ -216,6 +226,8 @@ public struct ResolvedConfiguration: Sendable {
         self.analyzerRules = analyzerRules
         self.onlyRules = onlyRules
         self.ruleConfigurations = ruleConfigurations
+        self.notOptedInRules = notOptedInRules
+        self.lacksRuleKinds = lacksRuleKinds
         self.excluded = excluded
         self.included = included
         self.reporter = reporter
