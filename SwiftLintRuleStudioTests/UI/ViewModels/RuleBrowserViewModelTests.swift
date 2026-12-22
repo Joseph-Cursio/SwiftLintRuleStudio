@@ -212,4 +212,26 @@ struct RuleBrowserViewModelTests {
         #expect(viewModel.selectedCategory == nil)
         #expect(viewModel.selectedStatus == .all)
     }
+
+    @Test(
+        "a rule whose name arrives and changes its place gets another row, and the others keep theirs",
+        .timeLimit(.minutes(1))
+    )
+    func testNameArrivingReplacesOnlyTheRow() async {
+        func rule(_ id: String, named name: String) -> Rule {
+            makeRule(.init(id: id, name: name, description: "", category: .style, isOptIn: false, isEnabled: true))
+        }
+        let registry = makeRegistry(with: [rule("a", named: "A"), rule("b", named: "B"), rule("c", named: "C")])
+        let viewModel = RuleBrowserViewModel(ruleRegistry: registry)
+        let before = viewModel.listRows.rows
+
+        registry.setRulesForTesting([rule("a", named: "Z"), rule("b", named: "B"), rule("c", named: "C")])
+        while viewModel.filteredRules.first?.id == "a" { await Task.yield() }
+
+        let after = viewModel.listRows.rows
+        #expect(after.map(\.element) == viewModel.filteredRules)
+        #expect(after.map(\.element.id) == ["b", "c", "a"])
+        #expect(after.prefix(2).map(\.id) == before.dropFirst().map(\.id))
+        #expect(after.last?.id != before.first?.id)
+    }
 }
