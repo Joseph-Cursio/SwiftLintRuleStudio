@@ -140,7 +140,7 @@ struct RuleSettingsNameTests {
         let yamlEngine = YAMLConfigurationEngine(configPath: configPath)
         viewModel.selectedRuleIds = [rule.id]
         change(viewModel, yamlEngine)
-        try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+        try viewModel.saveBulkChanges()
         return try String(contentsOf: configPath, encoding: .utf8)
     }
 

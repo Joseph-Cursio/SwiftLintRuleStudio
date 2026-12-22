@@ -55,7 +55,7 @@ struct RuleBrowserViewModelOnlyRulesTests {
                 #expect(try String(contentsOf: configPath, encoding: .utf8) == content)
                 return (viewModel, nil)
             }
-            try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+            try viewModel.saveBulkChanges()
             return (viewModel, try YAMLConfigurationEngine.loadConfig(at: configPath))
         }
     }

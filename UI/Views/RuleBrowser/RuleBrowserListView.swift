@@ -140,14 +140,11 @@ struct RuleBrowserListView: View {
             ruleName: "\(viewModel.selectedRuleIds.count) rules",
             note: viewModel.bulkNote
         ) {
-            if let engine = currentYAMLEngine {
-                do {
-                    try viewModel.saveBulkChanges(yamlEngine: engine)
-                    viewModel.isMultiSelectMode = false
-                } catch {
-                    bulkSaveError = error.localizedDescription
-                    showBulkSaveError = true
-                }
+            do {
+                try viewModel.saveBulkChanges()
+            } catch {
+                bulkSaveError = error.localizedDescription
+                showBulkSaveError = true
             }
         } onCancel: {
             viewModel.bulkDiff = nil
