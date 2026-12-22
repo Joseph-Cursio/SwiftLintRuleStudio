@@ -84,40 +84,12 @@ struct ConfigurationValidatorTests {
 
     // MARK: - Path Validation Tests
 
-    @Test("Empty included path fails validation")
-    func testEmptyIncludedPathFails() {
-        let validator = ConfigurationValidator()
+    @Test("An empty path, which SwiftLint takes for the config's own folder, passes validation")
+    func emptyPathPasses() {
         var config = YAMLConfigurationEngine.YAMLConfig()
         config.included = ["Sources", ""]
-        let result = validator.validate(config, knownRuleIds: [])
-
-        #expect(result.isValid == false)
-        #expect(result.errors.count == 1)
-
-        let pathError = result.errors.first
-        if case .includedPath(let index) = pathError?.field {
-            #expect(index == 1)
-        } else {
-            Issue.record("Expected includedPath error")
-        }
-    }
-
-    @Test("Empty excluded path fails validation")
-    func testEmptyExcludedPathFails() {
-        let validator = ConfigurationValidator()
-        var config = YAMLConfigurationEngine.YAMLConfig()
         config.excluded = ["", "Pods"]
-        let result = validator.validate(config, knownRuleIds: [])
-
-        #expect(result.isValid == false)
-        #expect(result.errors.count == 1)
-
-        let pathError = result.errors.first
-        if case .excludedPath(let index) = pathError?.field {
-            #expect(index == 0)
-        } else {
-            Issue.record("Expected excludedPath error")
-        }
+        #expect(ConfigurationValidator().validate(config, knownRuleIds: []).isValid)
     }
 
     @Test("Valid paths pass validation")
@@ -306,8 +278,6 @@ struct ConfigurationValidatorTests {
             ValidationResult.ConfigField.ruleParameter("test", "param").description
             == "Parameter 'param' for: test"
         )
-        #expect(ValidationResult.ConfigField.includedPath(0).description == "Included path #1")
-        #expect(ValidationResult.ConfigField.excludedPath(2).description == "Excluded path #3")
         #expect(ValidationResult.ConfigField.disabledRules.description == "disabled_rules")
         #expect(ValidationResult.ConfigField.optInRules.description == "opt_in_rules")
         #expect(ValidationResult.ConfigField.onlyRules.description == "only_rules")

@@ -11,7 +11,6 @@ public enum YAMLConfigError: LocalizedError, Sendable {
     case parseError(String)
     case serializationError(String)
     case invalidSeverity(ruleId: String, severity: String)
-    case invalidPath(path: String)
     case fileNotFound
     case writeFailed(String)
     /// `only_rules` alongside `opt_in_rules` or `disabled_rules`, which SwiftLint rejects.
@@ -32,9 +31,6 @@ public enum YAMLConfigError: LocalizedError, Sendable {
 
         case let .invalidSeverity(ruleId, severity):
             return "Invalid severity '\(severity)' for rule '\(ruleId)'. Must be 'warning' or 'error'."
-
-        case .invalidPath(let path):
-            return "Invalid path: \(path)"
 
         case .fileNotFound:
             return "Configuration file not found"

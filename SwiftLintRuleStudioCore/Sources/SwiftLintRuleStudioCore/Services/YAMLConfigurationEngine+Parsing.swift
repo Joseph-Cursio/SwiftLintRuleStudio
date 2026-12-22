@@ -151,8 +151,8 @@ extension YAMLConfigurationEngine {
     }
 
     private static func parseReservedFields(from dict: [String: Any], into config: inout SwiftLintConfiguration) {
-        config.included = pathList(dict["included"])
-        config.excluded = pathList(dict["excluded"])
+        config.included = stringList(dict["included"])
+        config.excluded = stringList(dict["excluded"])
         config.reporter = dict["reporter"] as? String
         config.disabledRules = stringList(dict["disabled_rules"])
         // SwiftLint reads the deprecated `enabled_rules` when `opt_in_rules` is absent
@@ -179,12 +179,6 @@ extension YAMLConfigurationEngine {
     /// one with anything but text in it: a number, `true`, a date or an empty item.
     private static func stringList(_ value: Any?) -> [String]? {
         (value as? [String]) ?? (value as? String).map { [$0] }
-    }
-
-    /// A list of paths, read like any other. A lone `""` SwiftLint takes as the config's own folder,
-    /// but no save may write an empty path, so it counts as unread and stays as written.
-    private static func pathList(_ value: Any?) -> [String]? {
-        (value as? String)?.isEmpty == true ? nil : stringList(value)
     }
 
     /// The nodes of the lists, and the reporter, that the file has a value for but `parsed` has

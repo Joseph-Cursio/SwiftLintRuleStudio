@@ -264,8 +264,9 @@ public class YAMLConfigurationEngine {
         try Self.validated(config)
     }
 
-    /// Throws unless every severity is `warning` or `error`, no include/exclude path is
-    /// empty, and SwiftLint would accept the rule lists.
+    /// Throws unless every severity is `warning` or `error`, and SwiftLint would accept the
+    /// rule lists. An empty path in `included` or `excluded` is fine: to SwiftLint it is the
+    /// config's own folder.
     ///
     /// Every save runs this, so no writer can produce the issue #83 file. It refuses rather
     /// than repairs: a conflict already on disk is fixed through the previewed
@@ -285,19 +286,6 @@ public class YAMLConfigurationEngine {
                 if severity != .warning, severity != .error {
                     throw YAMLConfigError.invalidSeverity(ruleId: ruleId, severity: severity.rawValue)
                 }
-            }
-        }
-
-        // Validate file paths in included/excluded
-        if let included = config.included {
-            for path in included where path.isEmpty {
-                throw YAMLConfigError.invalidPath(path: path)
-            }
-        }
-
-        if let excluded = config.excluded {
-            for path in excluded where path.isEmpty {
-                throw YAMLConfigError.invalidPath(path: path)
             }
         }
     }

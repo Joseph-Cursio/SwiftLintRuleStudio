@@ -53,46 +53,6 @@ struct YAMLConfigurationEngineTests {
         }
     }
 
-    @Test("YAMLConfigurationEngine rejects empty included paths")
-    func testValidateEmptyIncludedPaths() async throws {
-        let configFile = try YAMLConfigurationEngineTestHelpers.createTempConfigFile(content: "")
-        defer { YAMLConfigurationEngineTestHelpers.cleanupTempFile(configFile) }
-
-        try? FileManager.default.removeItem(at: configFile)
-
-        let config = await MainActor.run {
-            var config = YAMLConfigurationEngine.YAMLConfig()
-            config.included = [""]
-            return config
-        }
-
-        #expect(throws: YAMLConfigError.self) {
-            try YAMLConfigurationEngineTestHelpers.withEngine(configPath: configFile) { engine in
-                try engine.validate(config)
-            }
-        }
-    }
-
-    @Test("YAMLConfigurationEngine rejects empty excluded paths")
-    func testValidateEmptyExcludedPaths() async throws {
-        let configFile = try YAMLConfigurationEngineTestHelpers.createTempConfigFile(content: "")
-        defer { YAMLConfigurationEngineTestHelpers.cleanupTempFile(configFile) }
-
-        try? FileManager.default.removeItem(at: configFile)
-
-        let config = await MainActor.run {
-            var config = YAMLConfigurationEngine.YAMLConfig()
-            config.excluded = [""]
-            return config
-        }
-
-        #expect(throws: YAMLConfigError.self) {
-            try YAMLConfigurationEngineTestHelpers.withEngine(configPath: configFile) { engine in
-                try engine.validate(config)
-            }
-        }
-    }
-
     // MARK: - Comment Preservation Tests
 
     @Test("YAMLConfigurationEngine extracts comments from YAML")

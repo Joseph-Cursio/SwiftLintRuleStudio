@@ -66,7 +66,7 @@ nonisolated enum MirrorPaths {
     /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
     /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
     /// is written from `base`, as absolute it would name the original there; and an empty one, which
-    /// names `base`, as `.`, as the app saves no empty entry.
+    /// names `base`, as `.`.
     ///
     /// Only a relative path spells `base` with the `/private` macOS hides, and the copy is there too; what
     /// the config names in `/tmp`, `/var` or `/etc` is then with it.

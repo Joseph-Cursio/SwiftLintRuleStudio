@@ -85,13 +85,6 @@ struct YAMLUnreadListTests {
         #expect(try Engine.serialize(config) == "reporter: ~\n")
     }
 
-    @Test("a lone empty path is kept as written, and doesn't stop a save", arguments: ["included", "excluded"])
-    func emptyPath(key: String) throws {
-        let config = try Engine.parse("\(key): ''\n")
-        #expect(throws: Never.self) { try Engine.validated(config) }
-        #expect(try Engine.serialize(config) == "\(key): ''\n")
-    }
-
     @Test("a rule with a bare True or FALSE, which SwiftLint ignores, stays on and is kept as written",
           arguments: ["True", "FALSE"], [true, false])
     func capitalizedSwitchForRule(value: String, keepingLayout: Bool) throws {
