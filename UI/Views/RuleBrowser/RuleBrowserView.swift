@@ -82,6 +82,10 @@ struct RuleBrowserView: View {
         .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
             syncEnabledStatesFromConfig()
         }
+        // With this screen up, another folder can be opened, by dropping it or from the Dock, and the banner
+        // above can create the configuration.
+        .onChange(of: dependencies.workspaceManager.currentWorkspace?.id, syncEnabledStatesFromConfig)
+        .onChange(of: dependencies.workspaceManager.configFileMissing, syncEnabledStatesFromConfig)
         .onChange(of: viewModel.filteredRules) { _, newRules in
             dropSelectionIfFiltered(from: newRules)
         }
@@ -154,8 +158,9 @@ struct RuleBrowserView: View {
         guard let workspace = dependencies.workspaceManager.currentWorkspace else { return }
         let configPath = workspace.configPath
             ?? workspace.path.appendingPathComponent(".swiftlint.yml")
-        guard let config = try? ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath) else { return }
-        ruleRegistry.syncEnabledStates(with: config)
+        // SwiftLint goes by its defaults when it can't read the file.
+        let config = try? ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+        ruleRegistry.syncEnabledStates(with: config ?? YAMLConfigurationEngine.YAMLConfig())
     }
 }
 
