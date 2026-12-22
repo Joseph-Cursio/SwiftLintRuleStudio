@@ -19,11 +19,12 @@ private struct RuleDetailEventHandlers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { notification in
-                if let changedId = notification.userInfo?["ruleId"] as? String,
-                   changedId == ruleId {
-                    try? viewModel.loadConfiguration()
-                }
+            // Whichever rule changed: most changes don't say, and one rule's can affect another.
+            .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
+                try? viewModel.loadConfiguration()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .configurationDidRestore)) { _ in
+                try? viewModel.loadConfiguration()
             }
             .onReceive(NotificationCenter.default.publisher(for: .saveConfigurationRequested)) { _ in
                 guard viewModel.pendingChanges != nil else { return }
@@ -149,6 +150,8 @@ struct RuleDetailView: View {
             .task { await fetchRuleDetailsAndBuildString() }
             .task(id: violationCountKey) { await loadViolationCount() }
             .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) { analysesFinished += 1 }
+            // The banner above can create the configuration.
+            .onChange(of: dependencies.workspaceManager.configFileMissing) { try? viewModel.loadConfiguration() }
             .id(rule.id)
             .modifier(ruleDetailEventHandlers)
             .modifier(RuleDetailSheetsAndAlerts(

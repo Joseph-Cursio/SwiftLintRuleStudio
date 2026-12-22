@@ -78,6 +78,9 @@ final class WorkspaceSwitchSavingTests {
         id: "force_cast", name: "Force Cast", description: "", category: .style, isOptIn: false, isEnabled: true,
         markdownDocumentation: "Avoid it"
     )
+    private let otherRule = Rule(
+        id: "todo", name: "Todo", description: "", category: .lint, isOptIn: false, isEnabled: true
+    )
 
     init() throws {
         first = try Self.makeWorkspace(Self.firstYAML)
@@ -160,7 +163,7 @@ final class WorkspaceSwitchSavingTests {
         try pane.loadConfiguration()
         pane.updateSeverity(.error)
         unsaved.watch(pane)
-        browser.toggleRule(rule, yamlEngine: engine)
+        browser.toggleRule(otherRule, yamlEngine: engine)
 
         // The screen's own `onAppear` has the preview asked about, and first.
         await wait { unsaved.holders.first === browser }
@@ -173,10 +176,33 @@ final class WorkspaceSwitchSavingTests {
         #expect(try text(of: second) == Self.secondYAML)
         if answer == .save {
             #expect(try config(of: first).rules["force_cast"]?.severity == .error)
+            #expect(try config(of: first).disabledRules == ["todo"])
             #expect(try config(of: first).excluded == ["OnlyInFirst"])
         } else {
             #expect(try text(of: first) == Self.firstYAML)
         }
+    }
+
+    @Test("a preview that turns the open rule off is saved, and the rule's edited settings keep the workspace open")
+    func previewTurnsOffTheEditedRule() throws {
+        let unsaved = container.workspaceManager.unsavedChanges
+        unsaved.ask = { _, _ in .save }
+        var failures: [any Error] = []
+        unsaved.showFailure = { failures.append($0) }
+        let engine = YAMLConfigurationEngine(configPath: first.appendingPathComponent(".swiftlint.yml"))
+        let browser = RuleBrowserViewModel(ruleRegistry: container.ruleRegistry)
+        let pane = RuleDetailViewModel(rule: rule, yamlEngine: engine)
+        try pane.loadConfiguration()
+        pane.updateSeverity(.error)
+        browser.toggleRule(rule, yamlEngine: engine)
+        unsaved.watch(browser, savedFirst: true)
+        unsaved.watch(pane)
+
+        try container.workspaceManager.openWorkspace(at: second)
+        #expect(failures.count == 1)
+        #expect(container.workspaceManager.currentWorkspace?.path == first)
+        #expect(try config(of: first).disabledRules == ["force_cast"])
+        #expect(pane.pendingChanges != nil)
     }
 
     // MARK: - The open rule's pane
