@@ -267,7 +267,7 @@ struct ImpactSimulatorRoutingTests {
         }
 
         let captured = try #require(await store.configs.first)
-        #expect(captured.included == ["Sources", "../elsewhere/Sources"])
+        #expect(captured.included == ["../\(tempDir.lastPathComponent)/Sources", "../elsewhere/Sources"])
     }
 
     @Test("Missing included section stays missing in temp config")

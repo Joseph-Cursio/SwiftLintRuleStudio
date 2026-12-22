@@ -227,7 +227,7 @@ nonisolated struct MirrorScopeBuilder {
             )
         }
         // The mirror writes each `excluded` entry to name its place in the container (see
-        // ``MirrorPaths/mirroredExclusion(_:base:mirrorBase:anchor:outsideFolders:)``); one
+        // ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``); one
         // starting above the folder the container stands for has none.
         if let above = excludedPatterns.first(where: { MirrorPaths.startsAbove($0, anchor) }) {
             throw MirrorUnsupportedSetupError(

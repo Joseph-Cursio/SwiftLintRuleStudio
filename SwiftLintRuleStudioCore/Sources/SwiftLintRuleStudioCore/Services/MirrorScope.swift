@@ -63,7 +63,7 @@ nonisolated struct MirrorScope: Sendable {
     let configGraph: Set<String>
     /// What the root config and the configs it pulls in exclude. SwiftLint applies it in the
     /// mirror too: the mirror writes each entry to name its place there (see
-    /// ``MirrorPaths/mirroredExclusion(_:base:mirrorBase:anchor:outsideFolders:)``), and one that
+    /// ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``), and one that
     /// can have none stops the simulation.
     let exclusions: MirrorExclusions
     /// Whether the workspace lies under `/private`, as `/tmp` and `/var` do. SwiftLint reads a

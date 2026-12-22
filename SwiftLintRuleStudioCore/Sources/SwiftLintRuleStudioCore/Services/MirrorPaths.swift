@@ -52,15 +52,28 @@ nonisolated enum MirrorPaths {
     /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
     /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
     /// is written from `base`, as absolute it would name the original there; and an empty one, which
-    /// names `base`, as `.`, as the app saves no empty entry.
-    static func fromFolder(_ path: String, base: String, workspaceRoot: URL) -> String {
+    /// names `base`, as `.`, as the app saves no empty entry. With the `anchor` the container stands for
+    /// it goes by the top of that (see ``fromTop(_:base:anchor:endsInSlash:)``).
+    ///
+    /// Only a relative path spells `base` with the `/private` macOS hides, and the copy is there too; what
+    /// the config names in `/tmp`, `/var` or `/etc` is then with it.
+    static func fromFolder(_ path: String, base: String, workspaceRoot: URL, anchor: String? = nil) -> String {
         guard !path.isEmpty else { return "." }
         let filled = WorkingDirectoryVariable.starts(path)
             ? workspaceRoot.path + path.dropFirst(WorkingDirectoryVariable.reference.count)
             : path
         guard filled.hasPrefix("/") || filled.hasPrefix("~/"),
               let absolute = absolute(filled, base: base) else { return path }
-        return written(from: unprivate(base), to: unprivate(absolute), endsInSlash: filled.hasSuffix("/"))
+        let endsInSlash = filled.hasSuffix("/")
+        let target = unprivate(absolute)
+        guard unprivate(base) == base else {
+            let isHidden = unprivate("/private" + target) == target
+            return written(from: base, to: (isHidden ? "/private" : "") + target, endsInSlash: endsInSlash)
+        }
+        if let anchor, let place = place(target, in: anchor) {
+            return fromTop(place, base: base, anchor: anchor, endsInSlash: endsInSlash)
+        }
+        return written(from: base, to: target, endsInSlash: endsInSlash)
     }
 
     /// The path to write for `target` in a config in `folder`. SwiftLint compares what configs include
@@ -71,6 +84,19 @@ nonisolated enum MirrorPaths {
         guard relative.isEmpty else { return relative + (endsInSlash ? "/" : "") }
         guard !endsInSlash, let name = folder.split(separator: "/").last else { return "." }
         return "../" + name
+    }
+
+    /// The path to write for `place`, a path in the container, in the copy of a config read relative to
+    /// the folder `base`: up to the top of the container, which stands for `anchor`, and down again by
+    /// the names `place` has.
+    ///
+    /// SwiftLint reads a config from its folder as another config spells it (`parent_config:
+    /// ../WS/base.yml`), and minds case when it compares what configs include and exclude. Written from
+    /// that folder, `place` would be in its case too.
+    private static func fromTop(_ place: String, base: String, anchor: String, endsInSlash: Bool) -> String {
+        let depth = base.split(separator: "/").count - anchor.split(separator: "/").count
+        let path = (Array(repeating: "..", count: max(depth, 0)) + [place]).filter { !$0.isEmpty }
+        return path.isEmpty ? "." : path.joined(separator: "/") + (endsInSlash ? "/" : "")
     }
 
     /// Where the way down a path leads through the links on it, as far as the mirror must recreate
@@ -161,17 +187,16 @@ nonisolated enum MirrorPaths {
         return literal != folder && MirrorRegions.isInside(folder, literal)
     }
 
-    /// The `excluded` entry to write in the mirror for `entry`, from a config read relative to
-    /// the folder `base` whose copy is at `mirrorBase` in the container. One written relative
-    /// that stays below `anchor`, the folder the container stands for, names the same there as
-    /// written; any other, absolute or climbing above it, is written relative too, to its place in
-    /// the container — below the anchor or in an outside folder's copy. One naming nothing the
-    /// mirror holds stays as it is: it names nothing SwiftLint lints there either. One starting
-    /// above an outside folder the mirror copies has no place there, so the simulation stops.
+    /// The `excluded` entry to write in the mirror for `entry`, from a config read relative to the
+    /// folder `base`. One written relative that stays below `anchor`, the folder the container stands
+    /// for, names the same there as written; any other, absolute or climbing above it, is written
+    /// relative too, to its place in the container — below the anchor or in an outside folder's copy.
+    /// One naming nothing the mirror holds stays as it is: it names nothing SwiftLint lints there
+    /// either. One starting above an outside folder the mirror copies has no place there, so the
+    /// simulation stops.
     static func mirroredExclusion(
         _ entry: String,
         base: String,
-        mirrorBase: String,
         anchor: String,
         outsideFolders: [WorkspaceMirrorPlan.ExternalFolder]
     ) throws -> String {
@@ -193,7 +218,7 @@ nonisolated enum MirrorPaths {
             }
         }.first
         guard let place else { return entry }
-        return written(from: mirrorBase, to: place, endsInSlash: entry.hasSuffix("/"))
+        return fromTop(place, base: base, anchor: anchor, endsInSlash: entry.hasSuffix("/"))
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,
