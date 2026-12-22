@@ -3,8 +3,9 @@
 //  SwiftLintRuleStudioCoreTests
 //
 //  SwiftLint ignores case in `excluded` even where the disk tells `lib` from `LIB`, so one entry may
-//  exclude two folders (#231). Each layout is on a real case-sensitive volume, and linted by the real
-//  swiftlint binary there and in the simulation's copy.
+//  exclude two folders (#231). A config may also name a folder whose path differs from the workspace's
+//  only in case (#247). Each layout is on a real case-sensitive volume, and linted by the real swiftlint
+//  binary there and in the simulation's copy.
 //
 
 import Foundation
@@ -26,6 +27,8 @@ struct ImpactSimulatorLetterCaseEndToEndTests {
         let config: String
         /// `more.yml`, for the configs that pull it in.
         var more = ""
+        /// The folder `more.yml` is in, from the workspace.
+        var moreFolder = "."
         /// Whether the workspace has its three links.
         var hasLinks = true
         /// Where the link to a folder in `TOP` leads.
@@ -64,6 +67,40 @@ struct ImpactSimulatorLetterCaseEndToEndTests {
         ),
     ]
 
+    nonisolated static let withUpper = ["../../TOP/ws/Gen/T.swift", "A.swift", "Gen/G.swift"]
+    nonisolated static let excludesGen = "excluded: [../../top/ws/Gen]\n"
+
+    /// Those whose configs name `TOP/ws`, which isn't the workspace.
+    nonisolated static let upperLayouts = [
+        Layout(config: "included: [., ../../TOP/ws/Gen/T.swift]\n", hasLinks: false, violations: withUpper),
+        Layout(config: "included: [., ../../TOP/ws]\n", hasLinks: false, violations: withUpper),
+        Layout(config: "included: [., \"<base>/TOP/ws\"]\n", hasLinks: false, violations: withUpper),
+        Layout(config: "included: [., ../../TOP/ws/Gen]\nexcluded: [none]\n", hasLinks: false, violations: withUpper),
+        Layout(config: "included: [., ../../TOP/ws]\nexcluded: [Gen]\n", hasLinks: false, violations: ["A.swift"]),
+        // There is no `Top`.
+        Layout(config: "included: [., ../../Top/ws]\n", hasLinks: false, violations: ["A.swift", "Gen/G.swift"]),
+        Layout(
+            config: "parent_config: ../../TOP/ws/more.yml\n",
+            more: excludesGen,
+            moreFolder: "../../TOP/ws",
+            hasLinks: false,
+            violations: ["A.swift"]
+        ),
+        Layout(
+            config: "child_config: ../../TOP/ws/more.yml\n",
+            more: excludesGen,
+            moreFolder: "../../TOP/ws",
+            hasLinks: false,
+            violations: ["A.swift"]
+        ),
+        Layout(
+            config: "parent_config: ../../TOP/ws/more.yml\n",
+            more: excludesGen,
+            moreFolder: "../../TOP/ws",
+            violations: withoutGens
+        ),
+    ]
+
     /// Those including a folder that isn't there, on the workspace's volume and on the one that holds it.
     nonisolated static let missingLayouts = ["../../None", "../../../../None", "../../../../None/A.swift"].map {
         Layout(config: "included: [., \($0)]\n", hasLinks: false, violations: ["A.swift", "Gen/G.swift"])
@@ -72,6 +109,11 @@ struct ImpactSimulatorLetterCaseEndToEndTests {
     @Test("an exclusion takes every linked folder it matches ignoring case, on a volume that minds case")
     func excludesFoldersInBothCases() async throws {
         try await CaseSensitiveVolume.with { try await check(Self.layouts, in: $0.root) }
+    }
+
+    @Test("a folder whose path differs from the workspace's only in case is another, on a volume that minds case")
+    func readsFolderInAnotherCase() async throws {
+        try await CaseSensitiveVolume.with { try await check(Self.upperLayouts, in: $0.root) }
     }
 
     @Test("including a folder that isn't there changes nothing, on whichever volume it would be")
@@ -121,8 +163,10 @@ struct ImpactSimulatorLetterCaseEndToEndTests {
         for source in Self.all {
             try write(long, to: workspace.appending(path: source).standardizedFileURL)
         }
-        for (name, text) in [(".swiftlint.yml", "line_length: 40\n" + layout.config), ("more.yml", layout.more)] {
-            try write(text.replacingOccurrences(of: "<base>", with: base.path), to: workspace.appending(path: name))
+        let more = layout.moreFolder + "/more.yml"
+        for (name, text) in [(".swiftlint.yml", "line_length: 40\n" + layout.config), (more, layout.more)] {
+            let file = workspace.appending(path: name).standardizedFileURL
+            try write(text.replacingOccurrences(of: "<base>", with: base.path), to: file)
         }
         guard layout.hasLinks else { return workspace }
         for (link, destination) in [("one", "../../lib"), ("two", "../../LIB"), ("three", layout.upperLink)] {

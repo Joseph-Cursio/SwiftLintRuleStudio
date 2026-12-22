@@ -304,9 +304,15 @@ nonisolated struct MirrorScopeBuilder {
         }
     }
 
-    /// How many leading components `components` shares with the workspace's, ignoring case as
-    /// the volumes macOS defaults to do.
+    /// How many leading components `components` shares with the workspace's. One in another case counts only
+    /// where the disk ignores case: where it doesn't, `TOP/ws` is beside `top/ws`, and may not be there.
     func commonPrefixCount(_ components: [String]) -> Int {
-        zip(components, rootComponents).prefix { $0.caseInsensitiveCompare($1) == .orderedSame }.count
+        let pairs = Array(zip(components, rootComponents))
+        return pairs.indices.prefix { index in
+            let (component, own) = pairs[index]
+            guard component != own else { return true }
+            return component.caseInsensitiveCompare(own) == .orderedSame
+                && MirrorPaths.isSameItem(components[...index], rootComponents[...index])
+        }.count
     }
 }
