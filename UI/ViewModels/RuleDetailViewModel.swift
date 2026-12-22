@@ -214,8 +214,17 @@ class RuleDetailViewModel {
 
     // MARK: - Private Methods
 
+    /// What the pane shows. A default the file doesn't mention is left out: a setting changed and then changed
+    /// back isn't an edit.
     private var shown: RuleDetailState {
-        RuleDetailState(isEnabled: isEnabled, severity: severity, parameters: parameterValues)
+        let defaults = defaultParameterValues()
+        return RuleDetailState(
+            isEnabled: isEnabled,
+            severity: severity,
+            parameters: parameterValues.filter { name, value in
+                original.parameters[name] != nil || value != defaults[name]
+            }
+        )
     }
 
     private func show(_ state: RuleDetailState) {
