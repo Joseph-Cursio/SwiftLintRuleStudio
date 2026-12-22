@@ -26,6 +26,11 @@ nonisolated struct MirrorScope: Sendable {
     /// The folder in that one for what the mirror doesn't hold; it is never made. The others there have
     /// numbers for names.
     static let absentFolderName = "absent"
+    /// A name for a container, which gets another for each rule.
+    static func newContainerName() -> String { UUID().uuidString }
+    /// The `excluded` pattern for any container in the folder that holds them: as many characters as each
+    /// one's name has.
+    static let containerPattern = String(repeating: "?", count: newContainerName().count)
     /// The lock a live mirror holds; see ``MirrorLock``.
     static let lockFileName = ".swiftlint-rule-studio.lock"
     /// How many folders above the workspace a config may reach — a monorepo package opened
@@ -97,21 +102,7 @@ nonisolated struct MirrorScope: Sendable {
                     + "it uses changes again. Open \(root.path) instead to simulate."
             )
         }
-        var builder = MirrorScopeBuilder(root: root, workingDirectory: workspaceRoot)
-        // Its folder resolved like the root's, so what it pulls in compares with the root; the
-        // file itself not, as a config that is a link still reads paths from where it is.
-        if let resolvedConfig = rootConfig.map({
-            $0.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent($0.lastPathComponent)
-        }) {
-            builder.configGraph.insert(resolvedConfig.standardizedFileURL.path)
-            try builder.visit(resolvedConfig, base: root)
-        }
-        let fileWalk = SwiftLintFileWalk(
-            workspace: workspaceRoot,
-            configs: builder.writtenConfigs,
-            isComplete: builder.readsAllConfigs
-        )
-        builder.merge(as: fileWalk)
+        let (builder, fileWalk) = try read(rootConfig, root: root, workspaceRoot: workspaceRoot)
         let placed = try builder.place(below: holder)
         return Self(
             workspaceRoot: root.path,
@@ -132,6 +123,38 @@ nonisolated struct MirrorScope: Sendable {
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
             isUnderPrivate: underPrivate
         )
+    }
+
+    /// The walk SwiftLint makes in the mirror at `root`, whose root config is `rootConfig`. Nothing is placed for
+    /// another copy: the mirror's own exclusions may start above it (see ``containerPattern``).
+    static func walk(ofMirrorAt root: URL, rootConfig: URL) throws -> SwiftLintFileWalk {
+        let resolved = root.resolvingSymlinksInPath().standardizedFileURL
+        return try read(rootConfig, root: resolved, workspaceRoot: root).walk
+    }
+
+    /// `rootConfig` and the configs it pulls in, read and merged, and the walk SwiftLint makes with them, for
+    /// the workspace opened at `workspaceRoot`, whose real path is `root`.
+    private static func read(
+        _ rootConfig: URL?,
+        root: URL,
+        workspaceRoot: URL
+    ) throws -> (builder: MirrorScopeBuilder, walk: SwiftLintFileWalk) {
+        var builder = MirrorScopeBuilder(root: root, workingDirectory: workspaceRoot)
+        // Its folder resolved like the root's, so what it pulls in compares with the root; the
+        // file itself not, as a config that is a link still reads paths from where it is.
+        if let resolvedConfig = rootConfig.map({
+            $0.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent($0.lastPathComponent)
+        }) {
+            builder.configGraph.insert(resolvedConfig.standardizedFileURL.path)
+            try builder.visit(resolvedConfig, base: root)
+        }
+        let fileWalk = SwiftLintFileWalk(
+            workspace: workspaceRoot,
+            configs: builder.writtenConfigs,
+            isComplete: builder.readsAllConfigs
+        )
+        builder.merge(as: fileWalk)
+        return (builder, fileWalk)
     }
 
     /// This scope, or where links lead to folders in `linkedFolders` that hold the workspace, one

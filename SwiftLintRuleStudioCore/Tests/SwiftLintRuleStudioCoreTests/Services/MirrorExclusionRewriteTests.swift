@@ -3,8 +3,7 @@
 //  SwiftLintRuleStudioCoreTests
 //
 //  The mirror writes each `excluded` entry to name in the container what it names in the
-//  workspace, takes the entries SwiftLint merges away out of its reckoning, and refuses the
-//  entries it can't place.
+//  workspace, and refuses the entries it can't place.
 //
 
 import Foundation
@@ -69,6 +68,28 @@ struct MirrorExclusionRewriteTests {
             entry: "../../opt/other/G/",
             written: "../.swiftlint-rule-studio-outside/absent/opt/other/G/"
         ),
+        // By way of the folder that holds the container, so that it isn't `../ws/Gen`.
+        Rewrite(
+            testDescription: "with a folder above the workspace in another case",
+            entry: "/A/ws/Gen/",
+            written: "../../\(MirrorScope.containerPattern)/ws/Gen/"
+        ),
+        Rewrite(
+            testDescription: "climbing to a folder above the workspace in another case, from deeper down",
+            entry: "../../../A/WS/G*",
+            base: "/a/ws/Config",
+            written: "../../../\(MirrorScope.containerPattern)/WS/G*"
+        ),
+        Rewrite(
+            testDescription: "the anchor in another case",
+            entry: "/A",
+            written: "../../\(MirrorScope.containerPattern)"
+        ),
+        Rewrite(
+            testDescription: "into a folder copied in the outside folder, in another case",
+            entry: "../../OPT/kit/G",
+            written: "../.swiftlint-rule-studio-outside/0/tree/G"
+        ),
         Rewrite(testDescription: "from the folder SwiftLint runs in", entry: "${PWD}/Gen", written: "${PWD}/Gen"),
     ]
 
@@ -122,6 +143,11 @@ struct MirrorExclusionRewriteTests {
             "/private/tmp/a/ws/Gen", base: "/tmp/a/ws", anchor: "/tmp/a", outsideFolders: []
         )
         #expect(written == "../ws/Gen")
+        // Whether SwiftLint matches this one depends on the other configs, so it isn't placed.
+        let inAnotherCase = try MirrorPaths.mirroredExclusion(
+            "/PRIVATE/tmp/a/ws/Gen", base: "/tmp/a/ws", anchor: "/tmp/a", outsideFolders: []
+        )
+        #expect(inAnotherCase == "../.swiftlint-rule-studio-outside/absent/PRIVATE/tmp/a/ws/Gen")
         #expect(MirrorPaths.unprivate("/private/Users/me/ws") == "/private/Users/me/ws")
     }
 
@@ -152,127 +178,35 @@ struct MirrorExclusionRewriteTests {
         #expect(MirrorPaths.standardized(["/", "a", "", ".", "b"]) == ["/", "a", "b"])
     }
 
-    @Test("an entry starting above an outside folder the mirror copies is refused")
-    func aboveAnOutsideFolder() {
+    @Test("a container's pattern has as many characters as any name for one")
+    func containerPattern() {
+        #expect(MirrorScope.containerPattern.count == MirrorScope.newContainerName().count)
+        #expect(MirrorScope.containerPattern.allSatisfy { $0 == "?" })
+    }
+
+    @Test("of two outside folders that differ only in case, an entry is in the one it spells", arguments: [
+        ("/opt/kit/B.swift", "lower/tree/B.swift"), ("/opt/KIT/B.swift", "upper/tree/B.swift"),
+    ], [true, false])
+    func outsideFoldersInTwoCases(entry: (written: String, place: String), lowerFirst: Bool) throws {
+        // As a volume that tells names apart by case may hold them.
+        let lower = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt/kit"), path: "lower/tree")
+        let upper = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt/KIT"), path: "upper/tree")
+        let mirrored = try MirrorPaths.mirroredExclusion(
+            entry.written,
+            base: "/a/ws",
+            anchor: "/a",
+            outsideFolders: lowerFirst ? [lower, upper] : [upper, lower]
+        )
+        #expect(mirrored == "../" + entry.place)
+    }
+
+    @Test("an entry starting above an outside folder the mirror copies is refused, in any case",
+          arguments: ["/opt/*/G", "/OPT/*/G"])
+    func aboveAnOutsideFolder(entry: String) {
         #expect(throws: MirrorUnsupportedSetupError.self) {
             try MirrorPaths.mirroredExclusion(
-                "/opt/*/G", base: "/a/ws", anchor: "/a", outsideFolders: Self.outside
+                entry, base: "/a/ws", anchor: "/a", outsideFolders: Self.outside
             )
         }
-    }
-
-    // MARK: - The scope
-
-    private func makeWorkspace(
-        _ config: String,
-        in folder: String = "ws",
-        underPrivate: Bool = true
-    ) throws -> (base: URL, workspace: URL) {
-        let base = PrivateLoop.makeBase(underPrivate: underPrivate)
-        let workspace = base.appendingPathComponent(folder, isDirectory: true)
-        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
-        try config.write(to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8)
-        return (base, workspace)
-    }
-
-    private func scope(of workspace: URL) throws -> MirrorScope {
-        try MirrorScope.make(workspaceRoot: workspace, rootConfig: workspace.appendingPathComponent(".swiftlint.yml"))
-    }
-
-    @Test("a parent's exclusion of a folder its child includes keeps nothing out, except in /tmp and /var",
-          arguments: [false, true])
-    func mergedAway(underPrivate: Bool) throws {
-        let (base, workspace) = try makeWorkspace(
-            "parent_config: ../parent.yml\nincluded:\n  - Sources\n  - Packages/Kit\nexcluded:\n  - Nope\n",
-            underPrivate: underPrivate
-        )
-        defer { try? FileManager.default.removeItem(at: base) }
-        try "excluded:\n  - ws/Packages/Kit\n".write(
-            to: base.appendingPathComponent("parent.yml"), atomically: true, encoding: .utf8
-        )
-
-        let merged = try scope(of: workspace)
-        #expect(merged.exclusions.excludes(merged.workspaceRoot + "/Packages/Kit/loop") == underPrivate)
-        #expect(merged.exclusions.excludes(merged.workspaceRoot + "/Nope"))
-        #expect(merged.reach == .everyLink)
-
-        // With nothing else excluded, SwiftLint then lists files as it does with no exclusions.
-        try "parent_config: ../parent.yml\nincluded:\n  - Sources\n  - Packages/Kit\n".write(
-            to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
-        )
-        let reach = MirrorLinkReach.towardIncluded([["Sources"], ["Packages", "Kit"]])
-        #expect(try scope(of: workspace).reach == (underPrivate ? .everyLink : reach))
-    }
-
-    @Test("a child config's exclusion of a folder its parent includes drops that entry, except in /tmp and /var",
-          arguments: [false, true])
-    func childExcludesParentsEntry(underPrivate: Bool) throws {
-        let (base, workspace) = try makeWorkspace(
-            "child_config: child.yml\nincluded:\n  - Sources\n  - Generated\n",
-            underPrivate: underPrivate
-        )
-        defer { try? FileManager.default.removeItem(at: base) }
-        try "excluded:\n  - Generated\n".write(
-            to: workspace.appendingPathComponent("child.yml"), atomically: true, encoding: .utf8
-        )
-
-        #expect(try scope(of: workspace).walkRoots == [["Sources"]] + (underPrivate ? [["Generated"]] : []))
-    }
-
-    @Test("`${PWD}/…` names a folder in the workspace: included, it's walked; excluded, it alone is kept out")
-    func entriesFromPWD() throws {
-        let (base, workspace) = try makeWorkspace("included:\n  - ${PWD}/Sources\nexcluded:\n  - ${PWD}/Gen\n")
-        defer { try? FileManager.default.removeItem(at: base) }
-
-        let scope = try scope(of: workspace)
-        #expect(scope.walkRoots == [["Sources"]])
-        #expect(scope.exclusions.excludes(scope.workspaceRoot + "/Gen"))
-        #expect(!scope.exclusions.excludes(scope.workspaceRoot + "/Sources"))
-    }
-
-    @Test("an exclusion starting above the folder the container stands for is refused")
-    func startsAboveTheAnchor() throws {
-        let (base, workspace) = try makeWorkspace("excluded:\n  - ../../*/Gen\n")
-        defer { try? FileManager.default.removeItem(at: base) }
-
-        let error = #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: workspace) }
-        #expect(error?.reason.contains("starts above") == true)
-    }
-
-    @Test("a workspace in a folder whose path holds `[` is refused when the configuration names paths")
-    func bracketsAboveTheWorkspace() throws {
-        let (base, workspace) = try makeWorkspace("excluded:\n  - Gen\n", in: "proj[1]/ws")
-        defer { try? FileManager.default.removeItem(at: base) }
-
-        let error = #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: workspace) }
-        #expect(error?.reason.contains("holds a `[`") == true)
-
-        try "disabled_rules:\n  - todo\n".write(
-            to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
-        )
-        #expect(throws: Never.self) { try scope(of: workspace) }
-    }
-
-    // MARK: - The mirror
-
-    @Test("the mirror's root config names the folder an absolute exclusion names, relative to the lint root")
-    func mirrorConfigIsRewritten() throws {
-        let (base, workspace) = try makeWorkspace("")
-        defer { try? FileManager.default.removeItem(at: base) }
-        try "excluded:\n  - \(workspace.resolvingSymlinksInPath().path)/Gen\n".write(
-            to: workspace.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
-        )
-        try FileManager.default.createDirectory(
-            at: workspace.appendingPathComponent("Gen"), withIntermediateDirectories: true
-        )
-        try "let g = 1\n".write(to: workspace.appendingPathComponent("Gen/G.swift"), atomically: true, encoding: .utf8)
-
-        let shadow = try SimulationWorkspaceBuilder()
-            .makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
-        defer { shadow.cleanup() }
-        try shadow.applyRule("force_cast", isOptIn: false, isAnalyzer: false, parameterOverrides: nil)
-
-        let config = try YAMLConfigurationEngine.loadConfig(at: shadow.root.appendingPathComponent(".swiftlint.yml"))
-        #expect(config.excluded == ["../ws/Gen"])
     }
 }

@@ -58,6 +58,27 @@ struct ImpactSimulatorVariablesEndToEndTests {
         return workspace
     }
 
+    /// `<base>/top/ws`, with `root` in its config and `more` in `more.yml`, and `<base>/kit` beside `top`,
+    /// which a symlink in the workspace leads to when `isLinked`.
+    private func makeWorkspace(below base: URL, root: String, more: String, isLinked: Bool) throws -> URL {
+        let workspace = base.appending(path: "top/ws", directoryHint: .isDirectory)
+        let long = "let text = \"" + String(repeating: "x", count: 50) + "\"\n"
+        try write(long, to: base.appending(path: "kit/K.swift"))
+        for source in VariableLayout.sources {
+            try write(long, to: workspace.appending(path: source))
+        }
+        for (name, text) in [(".swiftlint.yml", "line_length: 40\n" + root), ("more.yml", more)] {
+            try write(text.replacingOccurrences(of: "<base>", with: base.path), to: workspace.appending(path: name))
+        }
+        if isLinked {
+            try FileManager.default.createSymbolicLink(
+                atPath: workspace.appending(path: "Sources/lnk").path,
+                withDestinationPath: "../../../kit"
+            )
+        }
+        return workspace
+    }
+
     private func makeCLI(in base: URL) throws -> SwiftLintCLIActor {
         let caches = base.appending(path: "cache", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: caches, withIntermediateDirectories: true)
@@ -175,23 +196,47 @@ struct ImpactSimulatorVariablesEndToEndTests {
         guard isSwiftLintAvailable() else { return }
         let base = makeBase()
         defer { try? FileManager.default.removeItem(at: base) }
-        let workspace = base.appending(path: "top/ws", directoryHint: .isDirectory)
-        let long = "let text = \"" + String(repeating: "x", count: 50) + "\"\n"
-        try write(long, to: base.appending(path: "kit/K.swift"))
-        for source in VariableLayout.sources {
-            try write(long, to: workspace.appending(path: source))
-        }
-        for (name, text) in [(".swiftlint.yml", "line_length: 40\n" + root), ("more.yml", linked)] {
-            try write(text.replacingOccurrences(of: "<base>", with: base.path), to: workspace.appending(path: name))
-        }
-        if isLinked {
-            try FileManager.default.createSymbolicLink(
-                atPath: workspace.appending(path: "Sources/lnk").path,
-                withDestinationPath: "../../../kit"
-            )
-        }
+        let workspace = try makeWorkspace(below: base, root: root, more: linked, isLinked: isLinked)
         let violations = root.contains("ws/Gen") ? ["Sources/A.swift"] : VariableLayout.sources
         try await expectAgreement(on: violations, in: workspace, base: base)
+    }
+
+    /// SwiftLint ignores case when it matches `excluded`, but not when it compares that with `included`:
+    /// `<base>/TOP/ws/Gen` leaves `Gen` out, and an inclusion of `Gen` doesn't cancel it (#194).
+    @Test("an exclusion that spells a folder above the workspace in another case is applied", arguments: [
+        ("excluded: [../../KIT]\n", "", true, VariableLayout.sources),
+        ("excluded: [\"<base>/Kit/k*\"]\n", "", true, VariableLayout.sources),
+        ("excluded: [../../TOP/ws/Gen]\n", "", false, ["Sources/A.swift"]),
+        ("excluded: [\"<base>/TOP/ws/Gen/\"]\n", "", false, ["Sources/A.swift"]),
+        ("excluded: [\"<base>/TOP/*/Gen\"]\n", "", false, ["Sources/A.swift"]),
+        ("excluded: [\"<base>/TOP/WS/gen\"]\n", "", false, ["Sources/A.swift"]),
+        ("included: [Gen, Sources]\nparent_config: more.yml\n", "excluded: [\"<base>/TOP/ws/Gen\"]\n", false,
+         ["Sources/A.swift"]),
+        ("included: [../../TOP/ws/Gen]\nchild_config: more.yml\n", "excluded: [\"<base>/TOP/ws/Gen\"]\n", false,
+         ["Sources/A.swift"]),
+    ])
+    func excludedInAnotherCase(root: String, more: String, isLinked: Bool, violations: [String]) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let workspace = try makeWorkspace(below: base, root: root, more: more, isLinked: isLinked)
+        try await expectAgreement(on: violations, in: workspace, base: base)
+    }
+
+    /// Only SwiftLint's own walk tells that `lib` keeps it out of the loop `Lib` makes, so the simulation
+    /// reads the copy's configs back to walk it too.
+    @Test("a copy that is walked to check a loop takes an exclusion that spells a folder in another case")
+    func excludedInAnotherCaseBesideLoop() async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = makeBase()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = "excluded: [lib, ../../TOP/ws/Gen]\n"
+        let workspace = try makeWorkspace(below: base, root: root, more: "", isLinked: false)
+        try FileManager.default.createSymbolicLink(
+            atPath: workspace.appending(path: "Lib").path,
+            withDestinationPath: "."
+        )
+        try await expectAgreement(on: ["Sources/A.swift"], in: workspace, base: base)
     }
 
     /// Expects SwiftLint and a simulation both to find `line_length` broken in `violations`.
