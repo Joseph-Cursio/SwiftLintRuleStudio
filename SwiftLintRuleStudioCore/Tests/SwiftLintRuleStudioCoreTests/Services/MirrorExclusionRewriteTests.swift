@@ -68,6 +68,28 @@ struct MirrorExclusionRewriteTests {
             entry: "../../opt/other/G/",
             written: "../.swiftlint-rule-studio-outside/absent/opt/other/G/"
         ),
+        // By way of the folder that holds the container, so that it isn't `../ws/Gen`.
+        Rewrite(
+            testDescription: "with a folder above the workspace in another case",
+            entry: "/A/ws/Gen/",
+            written: "../../\(MirrorScope.containerPattern)/ws/Gen/"
+        ),
+        Rewrite(
+            testDescription: "climbing to a folder above the workspace in another case, from deeper down",
+            entry: "../../../A/WS/G*",
+            base: "/a/ws/Config",
+            written: "../../../\(MirrorScope.containerPattern)/WS/G*"
+        ),
+        Rewrite(
+            testDescription: "the anchor in another case",
+            entry: "/A",
+            written: "../../\(MirrorScope.containerPattern)"
+        ),
+        Rewrite(
+            testDescription: "into a folder copied in the outside folder, in another case",
+            entry: "../../OPT/kit/G",
+            written: "../.swiftlint-rule-studio-outside/0/tree/G"
+        ),
         Rewrite(testDescription: "from the folder SwiftLint runs in", entry: "${PWD}/Gen", written: "${PWD}/Gen"),
     ]
 
@@ -121,6 +143,11 @@ struct MirrorExclusionRewriteTests {
             "/private/tmp/a/ws/Gen", base: "/tmp/a/ws", anchor: "/tmp/a", outsideFolders: []
         )
         #expect(written == "../ws/Gen")
+        // Whether SwiftLint matches this one depends on the other configs, so it isn't placed.
+        let inAnotherCase = try MirrorPaths.mirroredExclusion(
+            "/PRIVATE/tmp/a/ws/Gen", base: "/tmp/a/ws", anchor: "/tmp/a", outsideFolders: []
+        )
+        #expect(inAnotherCase == "../.swiftlint-rule-studio-outside/absent/PRIVATE/tmp/a/ws/Gen")
         #expect(MirrorPaths.unprivate("/private/Users/me/ws") == "/private/Users/me/ws")
     }
 
@@ -151,11 +178,34 @@ struct MirrorExclusionRewriteTests {
         #expect(MirrorPaths.standardized(["/", "a", "", ".", "b"]) == ["/", "a", "b"])
     }
 
-    @Test("an entry starting above an outside folder the mirror copies is refused")
-    func aboveAnOutsideFolder() {
+    @Test("a container's pattern has as many characters as any name for one")
+    func containerPattern() {
+        #expect(MirrorScope.containerPattern.count == MirrorScope.newContainerName().count)
+        #expect(MirrorScope.containerPattern.allSatisfy { $0 == "?" })
+    }
+
+    @Test("of two outside folders that differ only in case, an entry is in the one it spells", arguments: [
+        ("/opt/kit/B.swift", "lower/tree/B.swift"), ("/opt/KIT/B.swift", "upper/tree/B.swift"),
+    ], [true, false])
+    func outsideFoldersInTwoCases(entry: (written: String, place: String), lowerFirst: Bool) throws {
+        // As a volume that tells names apart by case may hold them.
+        let lower = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt/kit"), path: "lower/tree")
+        let upper = WorkspaceMirrorPlan.ExternalFolder(original: URL(fileURLWithPath: "/opt/KIT"), path: "upper/tree")
+        let mirrored = try MirrorPaths.mirroredExclusion(
+            entry.written,
+            base: "/a/ws",
+            anchor: "/a",
+            outsideFolders: lowerFirst ? [lower, upper] : [upper, lower]
+        )
+        #expect(mirrored == "../" + entry.place)
+    }
+
+    @Test("an entry starting above an outside folder the mirror copies is refused, in any case",
+          arguments: ["/opt/*/G", "/OPT/*/G"])
+    func aboveAnOutsideFolder(entry: String) {
         #expect(throws: MirrorUnsupportedSetupError.self) {
             try MirrorPaths.mirroredExclusion(
-                "/opt/*/G", base: "/a/ws", anchor: "/a", outsideFolders: Self.outside
+                entry, base: "/a/ws", anchor: "/a", outsideFolders: Self.outside
             )
         }
     }

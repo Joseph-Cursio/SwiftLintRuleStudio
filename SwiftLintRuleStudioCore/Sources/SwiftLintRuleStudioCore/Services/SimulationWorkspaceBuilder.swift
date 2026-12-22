@@ -123,7 +123,7 @@ final class SimulationWorkspace {
         parameterOverrides: [String: AnyCodable]?
     ) throws {
         let freshFolder = movingFolder.deletingLastPathComponent()
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            .appendingPathComponent(MirrorScope.newContainerName(), isDirectory: true)
         try fileManager.moveItem(at: movingFolder, to: freshFolder)
         movingFolder = freshFolder
         root = rootInMovingFolder.map { freshFolder.appendingPathComponent($0, isDirectory: true) } ?? freshFolder

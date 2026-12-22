@@ -26,6 +26,11 @@ nonisolated struct MirrorScope: Sendable {
     /// The folder in that one for what the mirror doesn't hold; it is never made. The others there have
     /// numbers for names.
     static let absentFolderName = "absent"
+    /// A name for a container, which gets another for each rule.
+    static func newContainerName() -> String { UUID().uuidString }
+    /// The `excluded` pattern for any container in the folder that holds them: as many characters as each
+    /// one's name has.
+    static let containerPattern = String(repeating: "?", count: newContainerName().count)
     /// The lock a live mirror holds; see ``MirrorLock``.
     static let lockFileName = ".swiftlint-rule-studio.lock"
     /// How many folders above the workspace a config may reach — a monorepo package opened
@@ -121,7 +126,7 @@ nonisolated struct MirrorScope: Sendable {
     }
 
     /// The walk SwiftLint makes in the mirror at `root`, whose root config is `rootConfig`. Nothing is placed for
-    /// another copy, as checking the mirror needs none.
+    /// another copy: the mirror's own exclusions may start above it (see ``containerPattern``).
     static func walk(ofMirrorAt root: URL, rootConfig: URL) throws -> SwiftLintFileWalk {
         let resolved = root.resolvingSymlinksInPath().standardizedFileURL
         return try read(rootConfig, root: resolved, workspaceRoot: root).walk

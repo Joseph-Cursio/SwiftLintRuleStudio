@@ -180,19 +180,26 @@ nonisolated enum MirrorPaths {
     }
 
     /// The path of the absolute `pattern` below `folder`: "" for `folder` itself, nil when it
-    /// doesn't lie there. Its folders up to the first glob decide.
+    /// doesn't lie there. Its folders up to the first glob decide, in any case, as SwiftLint matches
+    /// `excluded`.
     static func place(_ pattern: String, in folder: String) -> String? {
-        let (literal, rest) = split(unprivate(pattern))
-        guard MirrorRegions.isInside(literal, folder) else { return nil }
-        let below = literal == folder ? "" : String(literal.dropFirst(folder == "/" ? 1 : folder.count + 1))
-        return [below, rest].filter { !$0.isEmpty }.joined(separator: "/")
+        let (literal, rest) = split(pattern)
+        let above = folder.split(separator: "/").map(String.init)
+        guard sharedCount(literal, above) == above.count else { return nil }
+        return (literal.dropFirst(above.count) + rest).joined(separator: "/")
     }
 
     /// Whether the absolute `pattern` starts above `folder`: its folders up to the first glob
     /// hold `folder` and aren't it, so it may take everything there, or match part way down.
     static func startsAbove(_ pattern: String, _ folder: String) -> Bool {
-        let literal = split(unprivate(pattern)).literal
-        return literal != folder && MirrorRegions.isInside(folder, literal)
+        let literal = split(pattern).literal
+        let components = folder.split(separator: "/").map(String.init)
+        return literal.count < components.count && sharedCount(literal, components) == literal.count
+    }
+
+    /// How many leading components two paths share, ignoring case.
+    private static func sharedCount(_ first: [String], _ second: [String]) -> Int {
+        zip(first, second).prefix { $0.caseInsensitiveCompare($1) == .orderedSame }.count
     }
 
     /// The `included` entry to write in the mirror for `entry`, its variables filled in, from a config read
@@ -248,6 +255,12 @@ nonisolated enum MirrorPaths {
     /// The place in the container of the absolute `pattern`: below `anchor`, or in the copy of one of
     /// `outsideFolders`.
     ///
+    /// One that spells `anchor` in another case goes there by way of the folder that holds the container, as a
+    /// pattern. SwiftLint excludes what it names all the same, but minds case when it compares that with what a
+    /// config includes, so the two must stay apart. Only an exclusion can be such a pattern in the end: SwiftLint
+    /// reads no file by an inclusion another config excludes, and any other raises `anchor` above what it spells
+    /// its own way.
+    ///
     /// Anything else the mirror doesn't hold, as SwiftLint lints nothing there. It has a place all the
     /// same, one where nothing is: SwiftLint still drops what one config includes when another excludes
     /// it, and takes the two for the same path only when both lead to one place.
@@ -256,14 +269,21 @@ nonisolated enum MirrorPaths {
         anchor: String,
         outsideFolders: [WorkspaceMirrorPlan.ExternalFolder]
     ) -> String {
-        if let place = place(pattern, in: anchor) { return place }
-        // One outside folder may lie in another, whose copy then doesn't hold it: the inner one first.
-        let innermostFirst = outsideFolders.sorted { $0.original.path.count > $1.original.path.count }
-        let copied = innermostFirst.lazy.compactMap { folder in
+        if let place = place(pattern, in: anchor) {
+            guard !MirrorRegions.isInside(unprivate(pattern), anchor) else { return place }
+            return ["..", MirrorScope.containerPattern, place].filter { !$0.isEmpty }.joined(separator: "/")
+        }
+        // One outside folder may lie in another, whose copy then doesn't hold it: the inner one first. Where
+        // the disk tells names apart by case, two may differ in case only: the one spelled as here first.
+        let holders = outsideFolders
+            .filter { place(pattern, in: $0.original.path) != nil }
+            .sorted { $0.original.path.count > $1.original.path.count }
+        let spelled = holders.first { MirrorRegions.isInside(unprivate(pattern), $0.original.path) }
+        let copied = (spelled ?? holders.first).flatMap { folder in
             place(pattern, in: folder.original.path).map { below in
                 [folder.path, below].filter { !$0.isEmpty }.joined(separator: "/")
             }
-        }.first
+        }
         return copied ?? "\(MirrorScope.outsideFolderName)/\(MirrorScope.absentFolderName)" + unprivate(pattern)
     }
 
@@ -280,12 +300,11 @@ nonisolated enum MirrorPaths {
         return false
     }
 
-    /// `path` split before its first component holding a glob: the folder that part names, and
-    /// the rest.
-    private static func split(_ path: String) -> (literal: String, rest: String) {
-        let components = path.split(separator: "/").map(String.init)
+    /// The components of the absolute `pattern`, without a `/private` that ``unprivate(_:)`` drops, split
+    /// before the first that holds a glob.
+    private static func split(_ pattern: String) -> (literal: [String], rest: [String]) {
+        let components = unprivate(pattern).split(separator: "/").map(String.init)
         let globAt = components.firstIndex(where: MirrorLinkReach.hasGlob) ?? components.count
-        let literal = "/" + components[..<globAt].joined(separator: "/")
-        return (literal, components[globAt...].joined(separator: "/"))
+        return (Array(components[..<globAt]), Array(components[globAt...]))
     }
 }

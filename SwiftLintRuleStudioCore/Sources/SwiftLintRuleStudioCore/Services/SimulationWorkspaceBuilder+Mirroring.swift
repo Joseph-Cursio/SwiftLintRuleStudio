@@ -39,7 +39,7 @@ extension SimulationWorkspaceBuilder {
         let scope = try MirrorScope.make(workspaceRoot: workspaceRoot, rootConfig: rootConfig)
         let parent = try mirrorsFolder(for: scope, fileManager: fileManager)
         MirrorWriter.sweepAbandonedContainers(in: parent, fileManager: fileManager)
-        let made = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let made = parent.appendingPathComponent(MirrorScope.newContainerName(), isDirectory: true)
         try fileManager.createDirectory(at: made, withIntermediateDirectories: true)
         let container = realFolder(at: made)
         let lock: MirrorLock
