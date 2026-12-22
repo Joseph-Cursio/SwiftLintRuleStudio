@@ -87,6 +87,31 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                                                                                              |
         | Sources's config doesn't apply here — SwiftLint applies only the root config and the nearest nested config, Legacy. |
 
+    # SwiftLint reads analyzer_rules as another opt_in_rules, so it turns the rule back on. Until issue 179 was fixed, the
+    # Config Map showed such a rule as off.
+    Scenario: The nearest file's analyzer_rules turn back on a rule the root turns off
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [unused_import, unused_declaration]
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        analyzer_rules: [unused_import]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        analyzer_rules: [unused_import]
+        disabled_rules: [unused_import]
+        """
+      Then the Config Map shows these settings for Sources:
+        | rule               | state          | detail | set by  |
+        | unused_declaration | off (disabled) |        | root    |
+        | unused_import      | analyzer       |        | Sources |
+      And the Config Map shows these settings for Tests:
+        | rule               | state          | detail | set by |
+        | unused_declaration | off (disabled) |        | root   |
+        | unused_import      | off (disabled) |        | Tests  |
+
     Scenario: Without a root, the nearest file applies alone
       Given the file Sources/.swiftlint.yml:
         """yaml

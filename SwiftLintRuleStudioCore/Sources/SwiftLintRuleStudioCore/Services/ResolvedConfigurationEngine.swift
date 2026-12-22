@@ -241,7 +241,9 @@ public struct ResolvedConfigurationEngine {
     }
 
     /// disabled_rules / opt_in_rules accumulate symmetrically (opting a rule in
-    /// removes it from disabled and vice versa); analyzer_rules accumulate.
+    /// removes it from disabled and vice versa). SwiftLint reads a config's
+    /// analyzer_rules as opt-ins (`RulesMode.init`), whatever the kind of the rules
+    /// in them, so they accumulate the same way, in a set of their own.
     ///
     /// A single config that lists the same rule in *both* keys is contradicting
     /// itself, and SwiftLint resolves that in favour of `disabled_rules` — the
@@ -250,8 +252,9 @@ public struct ResolvedConfigurationEngine {
     /// violates it, while the same file under `opt_in_rules` alone reports it;
     /// a default rule (`todo`) behaves the same way. No warning is emitted, so
     /// the contradiction is resolved silently rather than rejected. Dropping the
-    /// opt-in side up front is what keeps a rule from landing in both resolved
-    /// sets — the mutual-exclusion invariant the property laws pin.
+    /// opt-in side up front, analyzer_rules included, is what keeps a rule from
+    /// landing in both resolved sets — the mutual-exclusion invariant the property
+    /// laws pin.
     ///
     /// SwiftLint maps each config's lists through the rules' aliases before it
     /// merges them (`RulesMode.applied(aliasResolver:)`), so a layer can opt in or
@@ -263,9 +266,7 @@ public struct ResolvedConfigurationEngine {
     /// Beneath a layer that declares `only_rules`, the same lists edit the
     /// whitelist instead, as SwiftLint merges a child in default mode beneath an
     /// only-mode parent (`RulesWrapper.mergeDefaultMode`): the whitelist becomes
-    /// `(childOptIn ∪ childAnalyzer ∪ parentOnly) − childDisabled`. SwiftLint
-    /// reads a config's `analyzer_rules` as opt-ins (`RulesMode.init`), so they
-    /// join the whitelist too, unless the same layer disables them.
+    /// `(childOptIn ∪ childAnalyzer ∪ parentOnly) − childDisabled`.
     private static func mergeMembership(
         config: YAMLConfig,
         layer: ConfigLayer,
@@ -274,19 +275,20 @@ public struct ResolvedConfigurationEngine {
         let childDisabled = currentNames(config.disabledRules)
         let disabledHere = Set(childDisabled)
         let childOptIn = currentNames(config.optInRules).filter { !disabledHere.contains($0) }
-        let childAnalyzer = currentNames(config.analyzerRules)
+        let childAnalyzer = currentNames(config.analyzerRules).filter { !disabledHere.contains($0) }
 
-        for rule in childOptIn { accumulator.disabled.remove(rule) }
-        for rule in childDisabled { accumulator.optIn.remove(rule) }
-        for rule in childDisabled { accumulator.disabled.insert(rule, setBy: layer) }
+        for rule in childOptIn + childAnalyzer { accumulator.disabled.remove(rule) }
+        for rule in childDisabled {
+            accumulator.optIn.remove(rule)
+            accumulator.analyzer.remove(rule)
+            accumulator.disabled.insert(rule, setBy: layer)
+        }
         for rule in childOptIn { accumulator.optIn.insert(rule, setBy: layer) }
         for rule in childAnalyzer { accumulator.analyzer.insert(rule, setBy: layer) }
 
         if var only = accumulator.only {
             for rule in childDisabled { only.rules.remove(rule) }
-            for rule in childOptIn + childAnalyzer where !disabledHere.contains(rule) {
-                only.rules.insert(rule, setBy: layer)
-            }
+            for rule in childOptIn + childAnalyzer { only.rules.insert(rule, setBy: layer) }
             accumulator.only = only
         }
     }

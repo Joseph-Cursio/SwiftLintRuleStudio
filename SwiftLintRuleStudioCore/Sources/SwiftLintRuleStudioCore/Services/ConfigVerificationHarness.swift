@@ -97,7 +97,11 @@ public struct ConfigVerificationHarness: Sendable {
     /// - `only_rules` mode: active iff the rule is in the whitelist, as the layers
     ///   beneath the declaring one edited it.
     /// - otherwise: a disabled rule is inactive; an opt-in rule is active only
-    ///   when opted in; a default-on rule is active unless disabled.
+    ///   when opted in, by `opt_in_rules` or `analyzer_rules`, which SwiftLint reads
+    ///   as one list; a default-on rule is active unless disabled.
+    ///
+    /// For an analyzer rule this is whether SwiftLint turns it on. A lint can't probe
+    /// one: only `swiftlint analyze` runs it.
     nonisolated static func engineClaimsRuleActive(
         _ probe: RuleProbe,
         in resolved: ResolvedConfiguration
@@ -109,7 +113,7 @@ public struct ConfigVerificationHarness: Sendable {
             return false
         }
         if probe.isOptIn {
-            return resolved.optInRules.contains { $0.identifier == probe.ruleIdentifier }
+            return (resolved.optInRules + resolved.analyzerRules).contains { $0.identifier == probe.ruleIdentifier }
         }
         return true
     }
