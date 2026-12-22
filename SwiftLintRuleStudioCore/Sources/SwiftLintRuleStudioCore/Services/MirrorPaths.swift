@@ -172,6 +172,17 @@ nonisolated enum MirrorPaths {
         }
     }
 
+    /// Whether two absolute paths' components lead to one item on disk. A link isn't what it leads to.
+    static func isSameItem(_ first: ArraySlice<String>, _ second: ArraySlice<String>) -> Bool {
+        func identity(_ components: ArraySlice<String>) -> [UInt64]? {
+            var info = stat()
+            guard lstat("/" + components.dropFirst().joined(separator: "/"), &info) == 0 else { return nil }
+            return [UInt64(bitPattern: Int64(info.st_dev)), info.st_ino]
+        }
+        guard let item = identity(first) else { return false }
+        return item == identity(second)
+    }
+
     /// Whether `folder` holds `workspace` and isn't it.
     private static func holds(_ folder: String, _ workspace: String) -> Bool {
         folder != workspace && MirrorRegions.isInside(workspace, folder)
