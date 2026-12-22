@@ -207,6 +207,8 @@ public struct ResolvedConfigurationEngine {
             attribution[rule] = layer
         }
 
+        func contains(_ rule: String) -> Bool { members.contains(rule) }
+
         mutating func remove(_ rule: String) {
             members.remove(rule)
             attribution[rule] = nil
@@ -284,7 +286,11 @@ public struct ResolvedConfigurationEngine {
             accumulator.disabled.insert(rule, setBy: layer)
         }
         for rule in childOptIn { accumulator.optIn.insert(rule, setBy: layer) }
-        for rule in childAnalyzer { accumulator.analyzer.insert(rule, setBy: layer) }
+        for rule in childAnalyzer {
+            accumulator.analyzer.insert(rule, setBy: layer)
+            // A rule an earlier layer opted in is now this layer's to turn on.
+            if accumulator.optIn.contains(rule) { accumulator.optIn.insert(rule, setBy: layer) }
+        }
 
         if var only = accumulator.only {
             for rule in childDisabled { only.rules.remove(rule) }

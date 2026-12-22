@@ -43,6 +43,20 @@ extension ResolvedConfigurationEngineTests {
         #expect(resolved.analyzerRules.map(\.setBy.displayName) == ["child.yml"])
     }
 
+    @Test("the last config to turn a rule on is the one that set it, in whichever list")
+    @MainActor
+    func testLastListToTurnRuleOnIsAttributed() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("opt_in_rules:\n  - unused_import\n", at: "", in: root)
+        try writeConfig(Self.lists, at: "Sub", in: root)
+
+        let atSub = resolve(at: "Sub", in: root)
+        #expect(atSub.optInRules.map(\.setBy.displayName) == ["Sub"])
+        #expect(atSub.analyzerRules.map(\.setBy.displayName) == ["Sub"])
+        #expect(resolve(at: "", in: root).analyzerRules.isEmpty)
+    }
+
     @Test("a rule one config both disables and lists under analyzer_rules stays off")
     @MainActor
     func testSameConfigDisablesItsAnalyzerRule() throws {
