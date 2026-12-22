@@ -112,7 +112,7 @@ struct LinkedConfigRuleTests {
             #expect(viewModel.bulkDiff?.changes?.turnedOn == ["identifier_name"])
             #expect(viewModel.bulkNote == nil)
 
-            try viewModel.saveBulkChanges(yamlEngine: engine)
+            try viewModel.saveBulkChanges()
             #expect(try Self.isOn(Self.identifierName, in: config))
         }
     }

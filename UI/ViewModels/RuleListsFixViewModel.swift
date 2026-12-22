@@ -52,17 +52,22 @@ final class RuleListsFixViewModel {
 
     /// Writes the reviewed repair, backing the file up first, and announces the change.
     func applyFix() {
-        guard let repaired else { return }
         do {
-            try YAMLConfigurationEngine.save(repaired, to: configPath)
-            cancel()
-            announceChange()
+            try writeFix()
         } catch {
             // Close the preview first: its presenter shows the alert, which can't appear
             // over the sheet.
             cancel()
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// Writes the reviewed repair. One that can't be written stays under review.
+    func writeFix() throws {
+        guard let repaired else { return }
+        try YAMLConfigurationEngine.save(repaired, to: configPath)
+        cancel()
+        announceChange()
     }
 
     func cancel() {

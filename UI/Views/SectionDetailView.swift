@@ -20,6 +20,12 @@ struct SectionDetailView: View {
     @Environment(\.ruleRegistry) private var ruleRegistry: RuleRegistry
     @Environment(\.dependencies) private var dependencies: DependencyContainer
 
+    /// The identity of the screens that change a configuration they are given once: opening another workspace
+    /// has to replace them, or they go on changing the last one's.
+    private var workspaceFolder: URL? {
+        dependencies.workspaceManager.currentWorkspace?.path
+    }
+
     @ViewBuilder
     var body: some View {
         switch selection {
@@ -54,6 +60,7 @@ struct SectionDetailView: View {
                 service: dependencies.configVersionHistoryService,
                 configPath: dependencies.workspaceManager.currentWorkspace?.configPath
             )
+            .id(workspaceFolder)
 
         case .compareConfigs:
             ConfigComparisonView(
@@ -67,12 +74,14 @@ struct SectionDetailView: View {
                 swiftLintCLI: dependencies.swiftLintCLI,
                 configPath: dependencies.workspaceManager.currentWorkspace?.configPath
             )
+            .id(workspaceFolder)
 
         case .importConfig:
             ConfigImportView(
                 importService: dependencies.configImportService,
                 configPath: dependencies.workspaceManager.currentWorkspace?.configPath
             )
+            .id(workspaceFolder)
 
         case .branchDiff:
             GitBranchDiffView(
@@ -86,6 +95,7 @@ struct SectionDetailView: View {
                 swiftLintCLI: dependencies.swiftLintCLI,
                 configPath: dependencies.workspaceManager.currentWorkspace?.configPath
             )
+            .id(workspaceFolder)
 
         case .configMap:
             ConfigMapView(

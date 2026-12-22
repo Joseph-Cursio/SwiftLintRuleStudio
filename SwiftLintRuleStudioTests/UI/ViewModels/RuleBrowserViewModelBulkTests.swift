@@ -261,7 +261,7 @@ struct RuleBrowserViewModelBulkTests {
             let viewModel = Self.createTestViewModelWithMixedRules()
             viewModel.selectedRuleIds = Set(["force_cast", "explicit_init", "unused_declaration"])
             viewModel.enableSelectedRules(yamlEngine: yamlEngine)
-            try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+            try viewModel.saveBulkChanges()
         }
 
         let lists = try await MainActor.run { () -> RuleListSnapshot in
@@ -305,7 +305,7 @@ struct RuleBrowserViewModelBulkTests {
             let viewModel = Self.createTestViewModel()
             viewModel.selectedRuleIds = Set(["force_cast"])
             viewModel.setSeverityForSelected(.error, yamlEngine: yamlEngine)
-            try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+            try viewModel.saveBulkChanges()
 
             // Diff cleared after save
             #expect(viewModel.bulkDiff == nil)

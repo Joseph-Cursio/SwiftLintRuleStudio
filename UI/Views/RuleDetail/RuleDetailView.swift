@@ -145,6 +145,7 @@ struct RuleDetailView: View {
         scrollContent
             .navigationTitle(rule.name)
             .onAppear { loadWorkspaceConfiguration() }
+            .holdsUnsavedChange(viewModel)
             .task { await fetchRuleDetailsAndBuildString() }
             .task(id: violationCountKey) { await loadViolationCount() }
             .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) { analysesFinished += 1 }

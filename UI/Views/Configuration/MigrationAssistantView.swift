@@ -34,6 +34,7 @@ struct MigrationAssistantView: View {
             .padding()
         }
         .navigationTitle("Migration Assistant")
+        .holdsUnsavedChange(viewModel)
     }
 
     // MARK: - Sections

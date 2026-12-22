@@ -76,6 +76,9 @@ public class WorkspaceManager {
     /// anything. Refreshed by `checkConfigRuleLists()`.
     public var configRuleListsProblem: ConfigRuleListsProblem?
 
+    /// The changes ``openWorkspace(at:)`` asks about before it leaves the open workspace.
+    public let unsavedChanges = UnsavedChanges()
+
     /// UserDefaults key for persisting recent workspaces
     public let recentWorkspacesKey = "SwiftLintRuleStudio.recentWorkspaces"
     /// Maximum number of recent workspaces to persist
@@ -155,7 +158,8 @@ public class WorkspaceManager {
 
     // MARK: - Workspace Selection
 
-    /// Open a workspace from a file URL
+    /// Open a workspace from a file URL. The open one stays if the user has unsaved changes there and, when
+    /// asked, would rather keep it open.
     public func openWorkspace(at url: URL) throws {
         // Resolve sandbox access first (regain via bookmark for a recents reopen,
         // or persist one for a fresh pick), because validating reads the folder.
@@ -181,6 +185,14 @@ public class WorkspaceManager {
                 securityScopes.release(newScope)
             }
             throw error
+        }
+
+        // Asked only now, so that a folder that can't be opened costs nobody their changes.
+        if let currentWorkspace, currentWorkspace.path != url, !unsavedChanges.canLeave(currentWorkspace) {
+            if let newScope {
+                securityScopes.release(newScope)
+            }
+            return
         }
         endAccess()
         activeScope = newScope

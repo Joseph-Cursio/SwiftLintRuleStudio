@@ -94,6 +94,8 @@ class RuleBrowserViewModel {
     var isMultiSelectMode: Bool = false
     var selectedRuleIds: Set<String> = Set()
     var bulkDiff: YAMLConfigurationEngine.ConfigDiff?
+    /// The configuration `bulkDiff` changes.
+    private(set) var previewedEngine: (any YAMLConfigurationEngineProtocol)?
     /// User-facing message when a bulk operation can't proceed (e.g. the
     /// `.swiftlint.yml` failed to load). `nil` when the last operation was clean.
     var bulkOperationError: String?
@@ -310,7 +312,7 @@ class RuleBrowserViewModel {
 
         guard canSave(config) else { return }
         bulkNote = note
-        bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
+        showPreview(of: config, in: yamlEngine)
     }
 
     func disableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
@@ -357,7 +359,7 @@ class RuleBrowserViewModel {
         }
 
         bulkNote = skipped.isEmpty ? nil : SkippedRulesMessage.someSkipped(skipped)
-        bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
+        showPreview(of: config, in: yamlEngine)
     }
 
     /// Toggle a single rule's enabled/disabled state and show a diff preview.
@@ -373,23 +375,11 @@ class RuleBrowserViewModel {
         selectedRuleIds = previousSelection
     }
 
-    func saveBulkChanges(yamlEngine: any YAMLConfigurationEngineProtocol) throws {
-        try yamlEngine.load()
-        guard let diff = bulkDiff else { return }
-
-        // Reconstruct the proposed config by parsing the diff's after YAML
-        // We rebuild from scratch since ConfigDiff stores the serialized form
-        // `ConfigDiff` stores the serialized form, so the proposed config is rebuilt by
-        // parsing it. That used to mean a temporary directory, a write and a read back.
-        let proposedConfig = try YAMLConfigurationEngine.parse(diff.after)
-
-        try yamlEngine.save(config: proposedConfig, createBackup: true)
-        bulkDiff = nil
-
-        NotificationCenter.default.post(
-            name: .ruleConfigurationDidChange,
-            object: nil,
-            userInfo: ["bulkChange": true]
-        )
+    private func showPreview(
+        of config: YAMLConfigurationEngine.YAMLConfig,
+        in yamlEngine: any YAMLConfigurationEngineProtocol
+    ) {
+        previewedEngine = yamlEngine
+        bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
     }
 }

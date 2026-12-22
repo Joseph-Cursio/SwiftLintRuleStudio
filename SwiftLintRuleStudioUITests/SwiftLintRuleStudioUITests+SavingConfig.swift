@@ -18,6 +18,12 @@ extension SwiftLintRuleStudioUITests {
 
     """
 
+    private static let withoutForceCast = """
+    disabled_rules:
+      - force_cast
+
+    """
+
     /// Turns on one opt-in rule, and leaves out the project's `disabled_rules`.
     private static let importedConfig = """
     opt_in_rules:
@@ -99,6 +105,78 @@ extension SwiftLintRuleStudioUITests {
             wait(for: openForceCast(in: window), toMatch: "value == 1"),
             "force_cast should be on again in the restored file"
         )
+    }
+
+    // MARK: - Opening another workspace
+
+    /// Opens `folder` with File > Open Workspace.
+    private func open(_ folder: URL, in app: XCUIApplication) {
+        app.typeKey("o", modifierFlags: .command)
+        let panel = app.sheets.firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 10), "Open Workspace should ask for a folder")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        let path = app.textFields["PathTextField"].firstMatch
+        XCTAssertTrue(path.waitForExistence(timeout: 10), "The panel should take a path")
+        path.typeText(folder.path + "\r")
+        XCTAssertTrue(path.waitForNonExistence(timeout: 10), "The panel should go to the folder")
+        panel.buttons["Open"].firstMatch.click()
+    }
+
+    /// A folder the app can open, whose configuration turns force_cast off.
+    private func makeWorkspaceWithoutForceCast() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Other-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try "let value = 1\n".write(to: folder.appendingPathComponent("File.swift"), atomically: true, encoding: .utf8)
+        try Self.withoutForceCast.write(
+            to: folder.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8
+        )
+        return folder
+    }
+
+    @MainActor
+    func testOpeningAnotherWorkspaceAsksAboutUnsavedChanges() throws {
+        let second = try makeWorkspaceWithoutForceCast()
+        let third = try makeWorkspaceWithoutForceCast()
+        guard let (app, window) = launchAppWithSidebar(swiftLintYML: Self.projectConfig) else {
+            XCTFail("No main window"); return
+        }
+        let toggle = openForceCast(in: window)
+        XCTAssertTrue(wait(for: toggle, toMatch: "value == 1"), "force_cast is on until it's turned off")
+        toggle.click()
+        let save = findElement(in: window, identifier: "RuleDetailSaveButton")
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == true"), "Turning the rule off should offer Save")
+
+        // Cancel leaves the workspace open, and the change as it was.
+        open(second, in: app)
+        let question = app.dialogs.firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "The app should ask about the change")
+        question.buttons["Cancel"].click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Cancel should close the question")
+        XCTAssertTrue(save.isEnabled, "The change should still be there to save")
+
+        // Don't Save opens the other one. The rule is off there too, but with nothing to save.
+        open(second, in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "The app should ask again")
+        question.buttons["Don't Save"].click()
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == false"), "Nothing should be unsaved there")
+        XCTAssertTrue(wait(for: toggle, toMatch: "value == 0"), "The pane should show the other workspace's setting")
+
+        // Save writes the change to the workspace it was made in, and not to the next one.
+        toggle.click()
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == true"), "Turning the rule on should offer Save")
+        open(third, in: app)
+        XCTAssertTrue(question.waitForExistence(timeout: 10), "The app should ask about this change too")
+        question.buttons["Save"].click()
+        XCTAssertTrue(wait(for: save, toMatch: "enabled == false"), "The change should be saved")
+        XCTAssertTrue(wait(for: toggle, toMatch: "value == 0"), "The rule should be off in the third workspace")
+        let saved = try configuration(of: second)
+        XCTAssertFalse(saved.contains("disabled_rules"), "The rule should be on in the second workspace: \(saved)")
+        XCTAssertEqual(try configuration(of: third), Self.withoutForceCast, "The third shouldn't have changed")
+    }
+
+    private func configuration(of folder: URL) throws -> String {
+        try String(contentsOf: folder.appendingPathComponent(".swiftlint.yml"), encoding: .utf8)
     }
 
     // MARK: - Importing

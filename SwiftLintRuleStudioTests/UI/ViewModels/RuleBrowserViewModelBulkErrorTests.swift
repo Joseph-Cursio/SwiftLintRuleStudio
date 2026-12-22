@@ -56,7 +56,7 @@ struct RuleBrowserViewModelBulkErrorTests {
         viewModel.selectedRuleIds = ["force_cast"]
         viewModel.disableSelectedRules(yamlEngine: yamlEngine)
         #expect(viewModel.bulkOperationError == nil)
-        try viewModel.saveBulkChanges(yamlEngine: yamlEngine)
+        try viewModel.saveBulkChanges()
 
         let saved = try String(contentsOf: configPath, encoding: .utf8)
         #expect(saved == "# Nothing here yet\n\ndisabled_rules:\n  - force_cast\n")

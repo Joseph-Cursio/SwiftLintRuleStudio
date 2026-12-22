@@ -15,12 +15,16 @@ import SwiftUI
 /// search field, neither of which changes which rule is selected.
 private struct RuleBrowserDetailPanel: View {
     let rule: Rule?
+    /// The open workspace's folder. Another one gets another pane, as the pane edits the configuration it
+    /// loaded when it appeared.
+    let workspace: URL?
 
     var body: some View {
         Group {
             if let rule {
                 RuleDetailView(rule: rule)
                     .id(rule.id)
+                    .id(workspace)
             } else {
                 Color.clear
             }
@@ -71,7 +75,8 @@ struct RuleBrowserView: View {
             RuleBrowserDetailPanel(
                 rule: selectedRuleId.flatMap { identifier in
                     ruleRegistry.rules.first { $0.id == identifier }
-                }
+                },
+                workspace: dependencies.workspaceManager.currentWorkspace?.path
             )
         }
         .searchable(text: Bindable(viewModel).searchText, prompt: "Search rules")
@@ -135,6 +140,9 @@ struct RuleBrowserView: View {
             viewModel.searchText = external.wrappedValue
         }
         syncEnabledStatesFromConfig()
+        // First, because the preview is a whole configuration. Watched for good: the view model outlives this
+        // screen, and its preview comes back with it.
+        dependencies.workspaceManager.unsavedChanges.watch(viewModel, savedFirst: true)
     }
 
     private func handleExternalSearchChange(_: String, _ newValue: String) {
