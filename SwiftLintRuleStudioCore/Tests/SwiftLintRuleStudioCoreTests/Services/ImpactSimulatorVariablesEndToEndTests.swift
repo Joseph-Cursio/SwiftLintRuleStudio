@@ -145,6 +145,15 @@ nonisolated struct VariableLayout: Sendable, CustomTestStringConvertible {
             ],
             violations: ["Sources/A.swift"]
         ),
+        // The exclusion drops the inclusion, so the whole workspace is linted (#206).
+        Self(
+            testDescription: "child_config that excludes its own folder from ${HOME}, which the workspace includes",
+            configs: [
+                ".swiftlint.yml": "child_config: ../Kit/k.yml\nincluded: [../Kit]\nexcluded: [Nope]\n",
+                "../Kit/k.yml": "line_length: 40\nexcluded:\n  - ${HOME}/<base>/Kit\n",
+            ],
+            violations: sources
+        ),
         // It follows a link past a `..` in an absolute path, but not in a relative one.
         Self(
             testDescription: "included from ${HOME} by a link past a `..`",
