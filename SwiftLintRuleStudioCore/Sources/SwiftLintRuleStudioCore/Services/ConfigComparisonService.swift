@@ -255,8 +255,8 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         let second = list2 ?? []
         let onlyFirst = first.filter { !second.contains($0) }
         let onlySecond = second.filter { !first.contains($0) }
-        return (onlyFirst.isEmpty ? [] : ["\(noun) only in \(label1): \(onlyFirst.joined(separator: ", "))"])
-            + (onlySecond.isEmpty ? [] : ["\(noun) only in \(label2): \(onlySecond.joined(separator: ", "))"])
+        return (onlyFirst.isEmpty ? [] : ["\(noun) only in \(label1): \(ConfigChangeSummary.listed(onlyFirst))"])
+            + (onlySecond.isEmpty ? [] : ["\(noun) only in \(label2): \(ConfigChangeSummary.listed(onlySecond))"])
     }
 
     /// `included` limits linting to its paths; without it every path is linted, so a config
@@ -274,10 +274,10 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
             return []
 
         case (false, true):
-            return ["\(label1) lints only \(first.joined(separator: ", ")); \(label2) lints every path"]
+            return ["\(label1) lints only \(ConfigChangeSummary.listed(first)); \(label2) lints every path"]
 
         case (true, false):
-            return ["\(label2) lints only \(second.joined(separator: ", ")); \(label1) lints every path"]
+            return ["\(label2) lints only \(ConfigChangeSummary.listed(second)); \(label1) lints every path"]
 
         case (false, false):
             return listDifferences(first, second, noun: "Included", label1, label2)

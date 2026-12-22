@@ -197,13 +197,18 @@ public struct ConfigChangeSummary: Equatable, Sendable {
 
     // MARK: - Paths
 
+    /// `paths` in one line, an empty one as `""`: SwiftLint takes it for the config's own folder.
+    static func listed(_ paths: [String]) -> String {
+        paths.map { $0.isEmpty ? "\"\"" : $0 }.joined(separator: ", ")
+    }
+
     private static func excludedChanges(_ before: [String]?, _ after: [String]?) -> [String] {
         let old = before ?? []
         let new = after ?? []
         let added = new.filter { !old.contains($0) }
         let removed = old.filter { !new.contains($0) }
-        return (added.isEmpty ? [] : ["Now excluded: \(added.joined(separator: ", "))"])
-            + (removed.isEmpty ? [] : ["No longer excluded: \(removed.joined(separator: ", "))"])
+        return (added.isEmpty ? [] : ["Now excluded: \(listed(added))"])
+            + (removed.isEmpty ? [] : ["No longer excluded: \(listed(removed))"])
     }
 
     /// `included` limits linting to its paths; without it — or with an empty list — every
@@ -216,7 +221,7 @@ public struct ConfigChangeSummary: Equatable, Sendable {
             return []
 
         case (true, false):
-            return ["Only these paths are linted now: \(new.joined(separator: ", "))"]
+            return ["Only these paths are linted now: \(listed(new))"]
 
         case (false, true):
             return ["included removed: every path is linted again"]
@@ -224,8 +229,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         case (false, false):
             let added = new.filter { !old.contains($0) }
             let removed = old.filter { !new.contains($0) }
-            return (added.isEmpty ? [] : ["Now included: \(added.joined(separator: ", "))"])
-                + (removed.isEmpty ? [] : ["No longer included: \(removed.joined(separator: ", "))"])
+            return (added.isEmpty ? [] : ["Now included: \(listed(added))"])
+                + (removed.isEmpty ? [] : ["No longer included: \(listed(removed))"])
         }
     }
 

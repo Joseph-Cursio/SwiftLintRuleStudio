@@ -50,12 +50,6 @@ public class ConfigurationValidator: ConfigurationValidatorProtocol {
         // Validate rule configurations
         validateRules(config.rules, knownRuleIds: knownRuleIds, errors: &errors, warnings: &warnings)
 
-        // Validate included paths
-        validatePaths(config.included, isIncluded: true, errors: &errors)
-
-        // Validate excluded paths
-        validatePaths(config.excluded, isIncluded: false, errors: &errors)
-
         // Validate disabled_rules
         validateRuleList(
             config.disabledRules,
@@ -154,34 +148,6 @@ public class ConfigurationValidator: ConfigurationValidatorProtocol {
                 message: "Empty string parameter",
                 suggestion: "Consider removing or providing a value"
             ))
-        }
-    }
-
-    private func validatePaths(
-        _ paths: [String]?,
-        isIncluded: Bool,
-        errors: inout [ValidationResult.ValidationError]
-    ) {
-        guard let paths else { return }
-
-        for (index, path) in paths.enumerated() {
-            let field: ValidationResult.ConfigField = isIncluded
-                ? .includedPath(index)
-                : .excludedPath(index)
-
-            if path.isEmpty {
-                errors.append(ValidationResult.ValidationError(
-                    field: field,
-                    message: "Empty path",
-                    suggestion: "Provide a valid path or remove this entry"
-                ))
-            }
-
-            // Check for potentially problematic patterns
-            if path.hasPrefix("/"), !FileManager.default.fileExists(atPath: path) {
-                // Only warn for absolute paths that don't exist
-                // Relative paths are expected to be resolved against workspace
-            }
         }
     }
 

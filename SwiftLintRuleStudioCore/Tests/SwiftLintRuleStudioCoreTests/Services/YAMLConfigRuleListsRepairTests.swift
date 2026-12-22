@@ -160,6 +160,24 @@ struct YAMLConfigRuleListsRepairTests {
         #expect(saved.excluded == ["Pods"])
     }
 
+    @Test("a list written as a single string stays one until it has another entry")
+    func singleStringListsKeepTheirForm() throws {
+        let yaml = "excluded: Pods # not ours\ndisabled_rules: '2024'\nanalyzer_rules: unused_import\n"
+        var config = try YAMLConfigurationEngine.parse(yaml)
+        #expect(try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml) == yaml)
+        let anew = "excluded: Pods\ndisabled_rules: '2024'\nanalyzer_rules: unused_import\n"
+        #expect(try YAMLConfigurationEngine.serialize(config) == anew)
+
+        config.excluded?.append("Gen")
+        config.disabledRules = nil
+        config.analyzerRules = []
+        #expect(try YAMLConfigurationEngine.serialize(config)
+            == "excluded:\n  - Pods\n  - Gen\nanalyzer_rules: []\n")
+
+        let renamed = try YAMLConfigurationEngine.parse("enabled_rules: empty_count\n")
+        #expect(try YAMLConfigurationEngine.serialize(renamed) == "opt_in_rules: empty_count\n")
+    }
+
     @Test("enabled_rules is read as opt_in_rules and written back under that name")
     func enabledRulesAlias() throws {
         let yaml = """

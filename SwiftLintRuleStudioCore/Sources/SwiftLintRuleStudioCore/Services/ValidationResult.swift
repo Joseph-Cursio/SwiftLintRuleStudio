@@ -52,8 +52,6 @@ public struct ValidationResult: Sendable {
         case rule(String)
         case ruleSeverity(String)
         case ruleParameter(String, String)
-        case includedPath(Int)
-        case excludedPath(Int)
         case disabledRules
         case optInRules
         case onlyRules
@@ -70,12 +68,6 @@ public struct ValidationResult: Sendable {
 
             case let .ruleParameter(ruleId, param):
                 return "Parameter '\(param)' for: \(ruleId)"
-
-            case .includedPath(let index):
-                return "Included path #\(index + 1)"
-
-            case .excludedPath(let index):
-                return "Excluded path #\(index + 1)"
 
             case .disabledRules:
                 return "disabled_rules"

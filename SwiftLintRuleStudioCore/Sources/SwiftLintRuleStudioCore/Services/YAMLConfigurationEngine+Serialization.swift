@@ -154,20 +154,29 @@ extension YAMLConfigurationEngine {
         return pairs
     }
 
+    /// The lists the config has, by their keys: each a sequence, or one string where the file has it so
+    /// (see ``YAMLConfig/singleStringLists``).
+    private static func listNodes(of config: YAMLConfig) throws -> [String: Node] {
+        let lists = [
+            "included": config.included,
+            "excluded": config.excluded,
+            "disabled_rules": config.disabledRules?.isEmpty == true ? nil : config.disabledRules,
+            "opt_in_rules": config.optInRules,
+            "analyzer_rules": config.analyzerRules,
+            "only_rules": config.onlyRules,
+        ]
+        return try lists.compactMapValues(\.self).reduce(into: [:]) { nodes, list in
+            let node = try Node(list.value)
+            let isSingle = list.value.count == 1 && config.singleStringLists.contains(list.key)
+            nodes[list.key] = isSingle ? node.sequence?.first ?? node : node
+        }
+    }
+
     /// Collect every top-level YAML key the config wants to emit, mapped to
     /// its already-serialized Node value.
     private static func collectTopLevelKeyValues(from config: YAMLConfig) throws -> [String: Node] {
-        var result: [String: Node] = [:]
-
-        if let included = config.included { result["included"] = try Node(included) }
-        if let excluded = config.excluded { result["excluded"] = try Node(excluded) }
+        var result = try listNodes(of: config)
         if let reporter = config.reporter { result["reporter"] = Node(reporter) }
-        if let disabledRules = config.disabledRules, !disabledRules.isEmpty {
-            result["disabled_rules"] = try Node(disabledRules)
-        }
-        if let optInRules = config.optInRules { result["opt_in_rules"] = try Node(optInRules) }
-        if let analyzerRules = config.analyzerRules { result["analyzer_rules"] = try Node(analyzerRules) }
-        if let onlyRules = config.onlyRules { result["only_rules"] = try Node(onlyRules) }
 
         // A disabled rule is expressed only via `disabled_rules`, never as a config
         // mapping. Verified against SwiftLint 0.65.0: a config carrying both emits

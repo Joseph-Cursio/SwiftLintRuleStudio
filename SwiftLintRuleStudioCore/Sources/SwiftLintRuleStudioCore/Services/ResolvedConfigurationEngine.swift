@@ -173,8 +173,9 @@ public struct ResolvedConfigurationEngine {
     /// the path SwiftLint compares it by.
     private struct PathEntry {
         let entry: AttributedValue<String>
-        /// Absolute and standardized, with the entry's trailing `/` kept: SwiftLint
-        /// compares entries as URLs, which tell `Pods/` from `Pods`.
+        /// Absolute and standardized, with a trailing `/` if the entry is written as a folder:
+        /// SwiftLint compares entries as URLs, which tell `Pods/` from `Pods`, and `.`, or an
+        /// empty one, from `../Foo`.
         let path: String
 
         init(written: String, folder: URL, layer: ConfigLayer, workspaceRoot: URL) {
@@ -187,7 +188,7 @@ public struct ResolvedConfigurationEngine {
             let url = isAbsolute
                 ? LinkedConfigPath.file(relative, in: base, workspaceRoot: workspaceRoot)
                 : base.standardizedFileURL.appendingPathComponent(relative)
-            let trailing = relative.hasSuffix("/") ? "/" : ""
+            let trailing = MirrorPaths.namesFolder(filled) ? "/" : ""
             path = url.standardizedFileURL.path + trailing
             entry = AttributedValue(
                 value: isAbsolute ? relative : ConfigTreeDiscovery.path(of: url, from: workspaceRoot),

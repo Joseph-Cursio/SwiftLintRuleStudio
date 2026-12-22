@@ -52,6 +52,7 @@ extension YAMLConfigurationEngine {
                 .union(config.unreadNodes.keys)
             config.passthroughNodes = Self.passthroughNodes(from: node, modeledKeys: modeledKeys)
             config.scalarShorthandRules = Self.scalarShorthandRuleKeys(in: dict)
+            config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
 
             // Layout, recovered from the raw text rather than the tree.
             config.comments = Self.comments(in: yaml)
@@ -60,6 +61,7 @@ extension YAMLConfigurationEngine {
                 // `opt_in_rules` takes the place of the `enabled_rules` it was read from.
                 config.keyOrder = config.keyOrder.map { $0 == "enabled_rules" ? "opt_in_rules" : $0 }
                 config.comments["opt_in_rules"] = config.comments.removeValue(forKey: "enabled_rules")
+                if dict["enabled_rules"] is String { config.singleStringLists.insert("opt_in_rules") }
             }
 
             return config
@@ -149,8 +151,8 @@ extension YAMLConfigurationEngine {
     }
 
     private static func parseReservedFields(from dict: [String: Any], into config: inout SwiftLintConfiguration) {
-        config.included = pathList(dict["included"])
-        config.excluded = pathList(dict["excluded"])
+        config.included = stringList(dict["included"])
+        config.excluded = stringList(dict["excluded"])
         config.reporter = dict["reporter"] as? String
         config.disabledRules = stringList(dict["disabled_rules"])
         // SwiftLint reads the deprecated `enabled_rules` when `opt_in_rules` is absent
@@ -177,12 +179,6 @@ extension YAMLConfigurationEngine {
     /// one with anything but text in it: a number, `true`, a date or an empty item.
     private static func stringList(_ value: Any?) -> [String]? {
         (value as? [String]) ?? (value as? String).map { [$0] }
-    }
-
-    /// A list of paths, read like any other. A lone `""` SwiftLint takes as the config's own folder,
-    /// but no save may write an empty path, so it counts as unread and stays as written.
-    private static func pathList(_ value: Any?) -> [String]? {
-        (value as? String)?.isEmpty == true ? nil : stringList(value)
     }
 
     /// The nodes of the lists, and the reporter, that the file has a value for but `parsed` has
@@ -291,6 +287,11 @@ extension YAMLConfigurationEngine {
     static let modeledReservedKeys: Set<String> = [
         "rules", "included", "excluded", "reporter",
         "disabled_rules", "opt_in_rules", "analyzer_rules", "only_rules",
+    ]
+
+    /// The keys the engine models as a list of strings.
+    private static let listKeys: Set<String> = [
+        "included", "excluded", "disabled_rules", "opt_in_rules", "analyzer_rules", "only_rules",
     ]
 
     /// Captures the parsed YAML nodes for top-level keys the engine does not
