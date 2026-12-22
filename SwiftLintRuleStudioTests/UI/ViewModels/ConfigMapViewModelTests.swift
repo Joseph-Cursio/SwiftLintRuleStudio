@@ -36,6 +36,13 @@ struct ConfigMapViewModelTests {
         return configPath
     }
 
+    private static func kinds(standard: [String] = [], optIn: [String] = []) -> RuleKinds {
+        func rule(_ identifier: String, isOptIn: Bool) -> Rule {
+            Rule(id: identifier, name: identifier, description: "", category: .lint, isOptIn: isOptIn)
+        }
+        return RuleKinds(standard.map { rule($0, isOptIn: false) } + optIn.map { rule($0, isOptIn: true) })
+    }
+
     private func cleanup(_ root: URL) {
         try? FileManager.default.removeItem(at: root)
     }
@@ -82,6 +89,40 @@ struct ConfigMapViewModelTests {
         #expect(forceUnwrapping?.setBy == "Tests")
     }
 
+    @Test("rules that finish loading after the map opens change the selected folder's settings")
+    func testRulesLoadedLater() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("disabled_rules: [empty_count]\n", at: "", in: root)
+        try writeConfig(
+            "opt_in_rules: [all]\ncustom_rules:\n  force_cast:\n    regex: cast\n",
+            at: "Sub",
+            in: root
+        )
+
+        let viewModel = ConfigMapViewModel(workspacePath: root)
+        viewModel.load()
+        let subRow = try #require(viewModel.treeRows.first { $0.displayName == "Sub" })
+        viewModel.select(rowID: subRow.id)
+        #expect(viewModel.resolvedDisplay?.unknownRulesNotice != nil)
+        #expect(viewModel.conflicts.isEmpty)
+
+        viewModel.update(ruleKinds: Self.kinds(standard: ["force_cast"], optIn: ["empty_count"]))
+
+        #expect(viewModel.selectedRowID == subRow.id)
+        let display = try #require(viewModel.resolvedDisplay)
+        #expect(display.unknownRulesNotice == nil)
+        #expect(display.ruleRows.map { "\($0.id): \($0.state), \($0.setBy)" } == ["empty_count: on (opt-in), Sub"])
+        #expect(viewModel.conflicts.map(\.ruleIdentifier) == ["force_cast"])
+
+        // With the list's selection cleared, the folder is still on show.
+        viewModel.selectedRowID = nil
+        viewModel.update(ruleKinds: .unknown)
+        #expect(viewModel.selectedRowID == nil)
+        #expect(viewModel.resolvedDisplay?.targetLabel == "Sub")
+        #expect(viewModel.resolvedDisplay?.unknownRulesNotice != nil)
+    }
+
     @Test("a custom rule shadowing a built-in is flagged on the selected config")
     func testCustomRuleConflictDetected() throws {
         let root = try makeWorkspace()
@@ -98,7 +139,7 @@ struct ConfigMapViewModelTests {
 
         let viewModel = ConfigMapViewModel(
             workspacePath: root,
-            builtInRuleIdentifiers: ["leading_whitespace", "force_cast"]
+            ruleKinds: Self.kinds(standard: ["leading_whitespace", "force_cast"])
         )
         viewModel.load()
 
@@ -118,7 +159,7 @@ struct ConfigMapViewModelTests {
 
         let viewModel = ConfigMapViewModel(
             workspacePath: root,
-            builtInRuleIdentifiers: ["leading_whitespace"]
+            ruleKinds: Self.kinds(standard: ["leading_whitespace"])
         )
         viewModel.load()
 

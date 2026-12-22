@@ -29,7 +29,8 @@ class ConfigMapViewModel {
     var hasWorkspace: Bool { workspacePath != nil }
 
     private let workspacePath: URL?
-    private let builtInRuleIdentifiers: Set<String>
+    /// SwiftLint's rules, which are still loading when the map opens early.
+    private(set) var ruleKinds: RuleKinds
     private let discovery = ConfigTreeDiscovery()
     // No stored properties at all — `nonisolated public init() {}` and a `resolve` that is a
     // function of its arguments. There is nothing to inject and nothing a test could
@@ -40,10 +41,20 @@ class ConfigMapViewModel {
     private let presenter = ConfigMapPresenter()
     private let conflictDetector = CustomRuleConflictDetector()
     private var tree: ConfigTree?
+    /// The row the inspector shows. It stays on show when the list's selection is cleared.
+    private var shownRowID: URL?
 
-    init(workspacePath: URL?, builtInRuleIdentifiers: Set<String> = []) {
+    init(workspacePath: URL?, ruleKinds: RuleKinds = .unknown) {
         self.workspacePath = workspacePath
-        self.builtInRuleIdentifiers = builtInRuleIdentifiers
+        self.ruleKinds = ruleKinds
+    }
+
+    /// Works out the folder on show again for the rules SwiftLint turns out to have.
+    func update(ruleKinds: RuleKinds) {
+        self.ruleKinds = ruleKinds
+        if let shownRowID {
+            show(rowID: shownRowID)
+        }
     }
 
     /// Discovers the config tree and selects the root config (if any).
@@ -54,6 +65,7 @@ class ConfigMapViewModel {
             resolvedDisplay = nil
             conflicts = []
             selectedRowID = nil
+            shownRowID = nil
             return
         }
         isLoading = true
@@ -66,6 +78,7 @@ class ConfigMapViewModel {
             select(rowID: initialRow.id)
         } else {
             selectedRowID = nil
+            shownRowID = nil
             resolvedDisplay = nil
         }
     }
@@ -74,19 +87,24 @@ class ConfigMapViewModel {
     /// and computes any advisories for that config.
     func select(rowID: URL) {
         selectedRowID = rowID
+        show(rowID: rowID)
+    }
+
+    private func show(rowID: URL) {
+        shownRowID = rowID
         guard let tree,
               let config = tree.configs.first(where: { $0.id == rowID }) else {
             resolvedDisplay = nil
             conflicts = []
             return
         }
-        let resolved = engine.resolve(at: config.directoryPath, in: tree)
+        let resolved = engine.resolve(at: config.directoryPath, in: tree, ruleKinds: ruleKinds)
         resolvedDisplay = presenter.display(for: resolved, in: tree)
 
         if let parsed = config.config {
             conflicts = conflictDetector.conflicts(
                 in: parsed,
-                builtInRuleIdentifiers: builtInRuleIdentifiers
+                builtInRuleIdentifiers: ruleKinds.identifiers
             )
         } else {
             conflicts = []

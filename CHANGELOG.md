@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- The Config Map reads `all` in `opt_in_rules` and `analyzer_rules` as every rule of that kind, as SwiftLint does, not as a rule called `all`. An opt-in or analyzer rule that has settings but that no list turns on now shows as "off (not opted in)", not with its severity. If the map opens before SwiftLint's rules have loaded, it says what it can't tell yet, then corrects itself (#255)
 - An opt-in or analyzer rule listed in `disabled_rules` as well as `opt_in_rules` or `analyzer_rules` now shows as off, as SwiftLint runs it. The rule browser, Rule Detail, the dashboard's counts, the health score and Rule Audit showed it as on, while the change summary and Compare Configs already said `disabled_rules` wins.
 - The health score's "No Deprecated Rules" part counts the renamed, deprecated and removed rules the configuration names, 25 points off for each. It always scored 100 before, so the overall score of a configuration with such rules drops by up to 10 points. An old name the installed SwiftLint still has as a rule doesn't count (#119)
 - Rule Detail's "Current Violations" says "Not analyzed yet" until the workspace's first analysis finishes, instead of a green 0 that looked the same as a clean workspace (#122)

@@ -7,20 +7,21 @@
 //  attribution) for the selected folder on the right.
 //
 
+import SwiftLintRuleStudioCore
 import SwiftUI
 
 struct ConfigMapView: View {
     @State private var viewModel: ConfigMapViewModel
+    private let ruleKinds: RuleKinds
 
-    init(workspacePath: URL?, builtInRuleIdentifiers: Set<String> = []) {
-        _viewModel = State(initialValue: ConfigMapViewModel(
-            workspacePath: workspacePath,
-            builtInRuleIdentifiers: builtInRuleIdentifiers
-        ))
+    init(workspacePath: URL?, ruleKinds: RuleKinds) {
+        self.ruleKinds = ruleKinds
+        _viewModel = State(initialValue: ConfigMapViewModel(workspacePath: workspacePath, ruleKinds: ruleKinds))
     }
 
     // Test seam: inject a pre-built view model.
-    init(viewModel: ConfigMapViewModel) {
+    init(viewModel: ConfigMapViewModel, ruleKinds: RuleKinds = .unknown) {
+        self.ruleKinds = ruleKinds
         _viewModel = State(initialValue: viewModel)
     }
 
@@ -37,6 +38,10 @@ struct ConfigMapView: View {
                 }
             }
             .onAppear { viewModel.load() }
+            // The view model is made once, and the rules can finish loading after it.
+            .onChange(of: ruleKinds) { _, newValue in
+                viewModel.update(ruleKinds: newValue)
+            }
     }
 
     @ViewBuilder

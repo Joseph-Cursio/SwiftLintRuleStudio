@@ -340,14 +340,16 @@ public struct ConfigTreeDiscovery {
 
     private static func summarize(_ config: YAMLConfig) -> ConfigSummary {
         ConfigSummary(
-            disabledRuleCount: config.disabledRules?.count ?? 0,
+            disabledRuleCount: RuleKinds.named(in: config.disabledRules).count,
             optInRuleCount: config.optInRules?.count ?? 0,
             analyzerRuleCount: config.analyzerRules?.count ?? 0,
             configuredRuleCount: config.ruleSettings.count,
             onlyRules: config.usesOnlyRules ? config.onlyRules : nil,
             setsExcluded: !(config.excluded?.isEmpty ?? true),
             setsIncluded: !(config.included?.isEmpty ?? true),
-            setsReporter: config.reporter != nil
+            setsReporter: config.reporter != nil,
+            optsInEveryRule: RuleKinds.namesAll(config.optInRules),
+            turnsOnEveryAnalyzerRule: RuleKinds.namesAll(config.analyzerRules)
         )
     }
 }

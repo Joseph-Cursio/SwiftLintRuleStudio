@@ -81,7 +81,10 @@ public struct ConfigMapPresenter {
             inheritsNotice: Self.inheritsNotice(for: resolved, in: tree),
             skippedNotice: Self.skippedNotice(for: resolved),
             unreadNotice: Self.unreadNotice(for: resolved, in: tree),
-            ignoredRootNotice: Self.ignoredRootNotice(in: tree)
+            ignoredRootNotice: Self.ignoredRootNotice(in: tree),
+            unknownRulesNotice: resolved.lacksRuleKinds
+                ? "SwiftLint's rules aren't loaded, so this may be wrong about which opt-in and analyzer rules are on."
+                : nil
         )
     }
 
@@ -116,14 +119,22 @@ public struct ConfigMapPresenter {
         if summary.declaresOnlyRules {
             // Rules, not entries, as SwiftLint reads the list and the inspector's notice
             // counts it: an alias beside its rule's current name is one rule.
-            let count = Set((summary.onlyRules ?? []).map(SwiftLintDeprecations.currentName(of:))).count
+            let count = Set(RuleKinds.named(in: summary.onlyRules)).count
             return "only \(count) rule\(count == 1 ? "" : "s")"
         }
         var parts: [String] = []
         if summary.disabledRuleCount > 0 { parts.append("-\(summary.disabledRuleCount) disabled") }
-        if summary.optInRuleCount > 0 { parts.append("+\(summary.optInRuleCount) opt-in") }
+        if summary.optsInEveryRule {
+            parts.append("+all opt-in")
+        } else if summary.optInRuleCount > 0 {
+            parts.append("+\(summary.optInRuleCount) opt-in")
+        }
         if summary.configuredRuleCount > 0 { parts.append("\(summary.configuredRuleCount) configured") }
-        if summary.analyzerRuleCount > 0 { parts.append("\(summary.analyzerRuleCount) analyzer") }
+        if summary.turnsOnEveryAnalyzerRule {
+            parts.append("all analyzer")
+        } else if summary.analyzerRuleCount > 0 {
+            parts.append("\(summary.analyzerRuleCount) analyzer")
+        }
         if parts.isEmpty {
             return summary.declaresNoChanges ? "no rule changes" : "config only"
         }
@@ -150,10 +161,9 @@ public struct ConfigMapPresenter {
             )
         }
         for configuration in resolved.ruleConfigurations where rowsByRule[configuration.identifier] == nil {
-            let runs = resolved.onlyRules?.contains(configuration.identifier) ?? true
             rowsByRule[configuration.identifier] = ResolvedRuleRow(
                 id: configuration.identifier,
-                state: runs ? state(for: configuration.configuration) : "off (not in only_rules)",
+                state: state(for: configuration, in: resolved),
                 setBy: configuration.setBy.displayName,
                 detail: configuration.overridesAncestor
                     ? "overrides \(configuration.previousSetBy?.displayName ?? "ancestor")"
@@ -169,7 +179,14 @@ public struct ConfigMapPresenter {
         return rowsByRule.values.sorted { $0.id < $1.id }
     }
 
-    private static func state(for configuration: RuleConfiguration) -> String {
+    /// The state of a rule that has settings and is in none of the lists but `only_rules`.
+    private static func state(
+        for rule: ResolvedRuleConfiguration,
+        in resolved: ResolvedConfiguration
+    ) -> String {
+        if resolved.onlyRules?.contains(rule.identifier) == false { return "off (not in only_rules)" }
+        if resolved.notOptedInRules.contains(rule.identifier) { return "off (not opted in)" }
+        let configuration = rule.configuration
         if let severity = configuration.severity { return severity.rawValue }
         if configuration.enabled == false { return "off (disabled)" }
         if configuration.parameters?.isEmpty == false { return "configured" }

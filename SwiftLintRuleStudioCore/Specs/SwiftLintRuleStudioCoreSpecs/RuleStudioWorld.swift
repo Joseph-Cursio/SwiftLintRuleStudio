@@ -12,7 +12,7 @@ final class RuleStudioWorld {
     /// The file as it was before the last change to it, for the change summary.
     private(set) var previous: YAMLConfigurationEngine.YAMLConfig?
     /// The rules the app knows, from `Given SwiftLint has these rules:`.
-    private var knownRules: [SwiftLintRuleStudioCore.Rule] = []
+    private(set) var knownRules: [SwiftLintRuleStudioCore.Rule] = []
     /// The projects Compare Configs is given, left one first.
     private var projects: [(name: String, yaml: String)] = []
     /// The SwiftLint the app finds on this Mac, from `Given SwiftLint … is installed`.

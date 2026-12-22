@@ -14,7 +14,7 @@ extension RuleStudioWorld {
     func configMap(for folder: String) throws -> ResolvedConfigDisplay {
         let tree = try configTree()
         let directory = folder == "root" ? files.project : files.project.appendingPathComponent(folder)
-        let resolved = ResolvedConfigurationEngine().resolve(at: directory, in: tree)
+        let resolved = ResolvedConfigurationEngine().resolve(at: directory, in: tree, ruleKinds: RuleKinds(knownRules))
         return ConfigMapPresenter().display(for: resolved, in: tree)
     }
 

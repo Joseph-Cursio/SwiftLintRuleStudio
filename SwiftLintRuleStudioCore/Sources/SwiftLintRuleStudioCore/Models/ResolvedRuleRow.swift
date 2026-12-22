@@ -7,8 +7,8 @@
 public struct ResolvedRuleRow: Identifiable, Sendable {
     /// The rule identifier (also the row id).
     nonisolated public let id: String
-    /// Human-readable state: `off (disabled)`, `on (opt-in)`, `warning`, `error`,
-    /// `configured`, `analyzer`.
+    /// Human-readable state: `off (disabled)`, `off (not opted in)`, `off (not in only_rules)`,
+    /// `on (opt-in)`, `on (only_rules)`, `warning`, `error`, `configured`, `enabled`, `analyzer`.
     nonisolated public let state: String
     /// The layer that set this state (`root`, `Tests`).
     nonisolated public let setBy: String

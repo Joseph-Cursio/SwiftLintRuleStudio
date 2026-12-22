@@ -50,6 +50,8 @@ struct ConfigVerificationHarnessTests {
                 )
             },
             ruleConfigurations: [],
+            notOptedInRules: [],
+            lacksRuleKinds: false,
             excluded: [],
             included: [],
             reporter: nil

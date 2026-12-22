@@ -20,7 +20,7 @@ public typealias YAMLConfig = YAMLConfigurationEngine.YAMLConfig
 /// resolved/merged view (that is the resolved-config inspector's job). Drives
 /// the per-node "what it changes" badge in the Config Tree.
 public struct ConfigSummary: Sendable {
-    /// Count of entries under `disabled_rules`.
+    /// Count of entries under `disabled_rules`, leaving out `all`, which names no rule there.
     nonisolated public let disabledRuleCount: Int
     /// Count of entries under `opt_in_rules`.
     nonisolated public let optInRuleCount: Int
@@ -37,6 +37,10 @@ public struct ConfigSummary: Sendable {
     nonisolated public let setsIncluded: Bool
     /// Whether the config sets `reporter:`.
     nonisolated public let setsReporter: Bool
+    /// Whether `opt_in_rules` has `all`, for every opt-in rule, among its entries.
+    nonisolated public let optsInEveryRule: Bool
+    /// Whether `analyzer_rules` has `all`, for every analyzer rule, among its entries.
+    nonisolated public let turnsOnEveryAnalyzerRule: Bool
 
     nonisolated public init(
         disabledRuleCount: Int,
@@ -46,7 +50,9 @@ public struct ConfigSummary: Sendable {
         onlyRules: [String]?,
         setsExcluded: Bool,
         setsIncluded: Bool,
-        setsReporter: Bool
+        setsReporter: Bool,
+        optsInEveryRule: Bool = false,
+        turnsOnEveryAnalyzerRule: Bool = false
     ) {
         self.disabledRuleCount = disabledRuleCount
         self.optInRuleCount = optInRuleCount
@@ -56,6 +62,8 @@ public struct ConfigSummary: Sendable {
         self.setsExcluded = setsExcluded
         self.setsIncluded = setsIncluded
         self.setsReporter = setsReporter
+        self.optsInEveryRule = optsInEveryRule
+        self.turnsOnEveryAnalyzerRule = turnsOnEveryAnalyzerRule
     }
 
     /// An empty summary — used when a config could not be parsed.

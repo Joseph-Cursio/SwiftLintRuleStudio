@@ -59,6 +59,7 @@ extension RuleStudioSteps {
     private static func notices(in display: ResolvedConfigDisplay) -> [String] {
         [
             display.ignoredRootNotice,
+            display.unknownRulesNotice,
             display.inheritsNotice,
             display.skippedNotice,
             display.unreadNotice,

@@ -8,9 +8,26 @@
 
 import Foundation
 @testable import SwiftLintRuleStudio
+import SwiftLintRuleStudioCore
 import SwiftUI
 import Testing
 import ViewInspector
+
+/// The rules the app has loaded so far.
+@Observable
+@MainActor
+private final class LoadedRules {
+    var kinds = RuleKinds.unknown
+}
+
+private struct ConfigMapScreen: View {
+    let viewModel: ConfigMapViewModel
+    let rules: LoadedRules
+
+    var body: some View {
+        ConfigMapView(viewModel: viewModel, ruleKinds: rules.kinds)
+    }
+}
 
 @MainActor
 struct ConfigMapViewTests {
@@ -60,6 +77,23 @@ struct ConfigMapViewTests {
         // Each side says what it lists.
         #expect(rendered.contains("Folders with .swiftlint.yml"))
         #expect(rendered.contains("Settings in effect here"))
+    }
+
+    @Test("the map on screen takes in rules that finish loading after it opened", .timeLimit(.minutes(1)))
+    func testTakesInRulesLoadedLater() async throws {
+        let root = try makeWorkspace()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let viewModel = ConfigMapViewModel(workspacePath: root)
+        let rules = LoadedRules()
+        ViewHosting.host(view: ConfigMapScreen(viewModel: viewModel, rules: rules))
+        defer { ViewHosting.expel() }
+
+        let rule = Rule(id: "todo", name: "Todo", description: "", category: .lint, isOptIn: false)
+        rules.kinds = RuleKinds([rule])
+        while viewModel.ruleKinds != rules.kinds, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(viewModel.ruleKinds == rules.kinds)
     }
 
     @Test("renders the no-configs empty state for a workspace without .swiftlint.yml")

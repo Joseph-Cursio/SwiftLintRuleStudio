@@ -31,6 +31,8 @@ public struct ResolvedConfigDisplay: Sendable {
     /// Set when SwiftLint fails on the root config or one it pulls in, and so uses its
     /// default configuration in place of them all.
     nonisolated public let ignoredRootNotice: String?
+    /// Set when SwiftLint's rules aren't loaded and what's shown depends on their kinds.
+    nonisolated public let unknownRulesNotice: String?
 
     nonisolated public init(
         targetLabel: String,
@@ -41,7 +43,8 @@ public struct ResolvedConfigDisplay: Sendable {
         inheritsNotice: String?,
         skippedNotice: String?,
         unreadNotice: String?,
-        ignoredRootNotice: String?
+        ignoredRootNotice: String?,
+        unknownRulesNotice: String?
     ) {
         self.targetLabel = targetLabel
         self.layerChainLabels = layerChainLabels
@@ -52,5 +55,6 @@ public struct ResolvedConfigDisplay: Sendable {
         self.skippedNotice = skippedNotice
         self.unreadNotice = unreadNotice
         self.ignoredRootNotice = ignoredRootNotice
+        self.unknownRulesNotice = unknownRulesNotice
     }
 }

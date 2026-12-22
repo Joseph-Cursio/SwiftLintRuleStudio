@@ -37,7 +37,8 @@ struct ResolvedConfigInspectorViewTests {
             inheritsNotice: nil,
             skippedNotice: nil,
             unreadNotice: nil,
-            ignoredRootNotice: nil
+            ignoredRootNotice: nil,
+            unknownRulesNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -63,7 +64,8 @@ struct ResolvedConfigInspectorViewTests {
             inheritsNotice: "No config in this folder — it inherits from root.",
             skippedNotice: nil,
             unreadNotice: nil,
-            ignoredRootNotice: nil
+            ignoredRootNotice: nil,
+            unknownRulesNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -85,7 +87,8 @@ struct ResolvedConfigInspectorViewTests {
             inheritsNotice: nil,
             skippedNotice: notice,
             unreadNotice: nil,
-            ignoredRootNotice: nil
+            ignoredRootNotice: nil,
+            unknownRulesNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
@@ -106,13 +109,35 @@ struct ResolvedConfigInspectorViewTests {
             inheritsNotice: nil,
             skippedNotice: nil,
             unreadNotice: notice,
-            ignoredRootNotice: nil
+            ignoredRootNotice: nil,
+            unknownRulesNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))
 
         #expect(rendered.contains("Layer chain: root ▸ https://example.com/strict.yml"))
         #expect(rendered.contains(notice))
+    }
+
+    @Test("renders the notice that SwiftLint's rules aren't loaded")
+    func testUnknownRulesNotice() throws {
+        let notice = "SwiftLint's rules aren't loaded."
+        let display = ResolvedConfigDisplay(
+            targetLabel: "root",
+            layerChainLabels: ["root"],
+            ruleRows: [],
+            onlyRulesNotice: nil,
+            excludedNotice: nil,
+            inheritsNotice: nil,
+            skippedNotice: nil,
+            unreadNotice: nil,
+            ignoredRootNotice: nil,
+            unknownRulesNotice: notice
+        )
+
+        let rendered = try texts(ResolvedConfigInspectorView(display: display))
+        #expect(rendered.contains(notice))
+        #expect(!rendered.contains("No rule changes from the SwiftLint defaults in this folder."))
     }
 
     @Test("renders the notice that SwiftLint ignores the root config and those it pulls in")
@@ -127,7 +152,8 @@ struct ResolvedConfigInspectorViewTests {
             inheritsNotice: nil,
             skippedNotice: nil,
             unreadNotice: nil,
-            ignoredRootNotice: notice
+            ignoredRootNotice: notice,
+            unknownRulesNotice: nil
         )
 
         let rendered = try texts(ResolvedConfigInspectorView(display: display))

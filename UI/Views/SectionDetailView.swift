@@ -100,7 +100,7 @@ struct SectionDetailView: View {
         case .configMap:
             ConfigMapView(
                 workspacePath: dependencies.workspaceManager.currentWorkspace?.path,
-                builtInRuleIdentifiers: Set(ruleRegistry.rules.map(\.id))
+                ruleKinds: RuleKinds(ruleRegistry.rules)
             )
 
         case .none:
