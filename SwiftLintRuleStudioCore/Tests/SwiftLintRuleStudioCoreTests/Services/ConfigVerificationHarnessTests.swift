@@ -31,6 +31,7 @@ struct ConfigVerificationHarnessTests {
     private func resolved(
         disabled: [String] = [],
         optIn: [String] = [],
+        analyzer: [String] = [],
         onlyRules: [String]? = nil
     ) -> ResolvedConfiguration {
         let rootLayer = layer("root", isRoot: true)
@@ -41,7 +42,7 @@ struct ConfigVerificationHarnessTests {
             ignoredRootLayers: [],
             disabledRules: disabled.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) },
             optInRules: optIn.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) },
-            analyzerRules: [],
+            analyzerRules: analyzer.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) },
             onlyRules: onlyRules.map { rules in
                 ResolvedOnlyRules(
                     declaredBy: rootLayer,
@@ -77,6 +78,17 @@ struct ConfigVerificationHarnessTests {
         #expect(ConfigVerificationHarness.engineClaimsRuleActive(
             forceUnwrapping, in: resolved(optIn: ["force_unwrapping"])
         ))
+    }
+
+    @Test("opt-in rule is active when analyzer_rules lists it, as SwiftLint reads that list as opt-ins")
+    func testOptInRuleUnderAnalyzerRules() throws {
+        let emptyCount = try probe("empty_count")
+        #expect(ConfigVerificationHarness.engineClaimsRuleActive(
+            emptyCount, in: resolved(analyzer: ["empty_count"])
+        ))
+        #expect(ConfigVerificationHarness.engineClaimsRuleActive(
+            emptyCount, in: resolved(disabled: ["empty_count"], analyzer: ["empty_count"])
+        ) == false)
     }
 
     @Test("disabled overrides opt-in")

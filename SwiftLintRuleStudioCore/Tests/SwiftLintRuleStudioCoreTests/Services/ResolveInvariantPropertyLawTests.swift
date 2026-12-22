@@ -8,7 +8,8 @@
 //  treats the root specially, so `(a⊕b)⊕c` vs `a⊕(b⊕c)` is not the right frame
 //  and associativity is not chased here. What the fold owes is an *invariant*:
 //  `mergeMembership` removes a rule from the opposite set before inserting it,
-//  so a rule must never end up both disabled and opted in.
+//  so a rule must never end up both disabled and opted in, by `opt_in_rules` or
+//  by `analyzer_rules`, which SwiftLint reads as opt-ins too.
 //
 //  Generators build a linear three-layer tree (/ws → /ws/a → /ws/a/b) and pick
 //  one of its folders to resolve. SwiftLint applies to a folder the root config
@@ -21,7 +22,7 @@
 //  shallower one, and a wide alphabet would almost never produce that.
 //
 //  Layers are allowed to contradict *themselves* too — a rule can be generated
-//  into both `disabled_rules` and `opt_in_rules` of the same config — so the
+//  into `disabled_rules` and the other lists of the same config — so the
 //  invariant below is unconditional rather than true only of well-formed input.
 //  SwiftLint resolves that contradiction in favour of disabled (verified against
 //  0.65.0; see `mergeMembership`), and `sameLayerContradictionResolvesToDisabled`
@@ -37,9 +38,9 @@ import Testing
 /// boundary — `YAMLConfig` is main-actor-isolated and cannot be built inside a
 /// `Sendable` closure.
 struct LayerSpec: Sendable {
-    /// Per rule: 0 = unmentioned, 1 = disabled, 2 = opted in, 3 = listed in BOTH
-    /// keys of the same config — the self-contradiction SwiftLint resolves as
-    /// disabled.
+    /// Per rule, the lists that name it, added up: 1 = `disabled_rules`,
+    /// 2 = `opt_in_rules`, 4 = `analyzer_rules`. One in `disabled_rules` and another
+    /// is the self-contradiction SwiftLint resolves as disabled.
     let membership: [Int]
     /// Per rule: 0 = not configured, 1 = warning, 2 = error.
     let configures: [Int]
@@ -63,10 +64,10 @@ struct ResolveInvariantPropertyLawTests {
 
     nonisolated static func layerSpecsGenerator()
     -> Generator<[LayerSpec], some SendableSequenceType> {
-        // Membership spans 0...3 so a layer can list a rule in both keys;
+        // Membership spans 0...7 so a layer can list a rule in any of the three keys;
         // `configures` only needs 0...2 (unset / warning / error).
         let spec = zip(
-            Gen<Int>.int(in: 0...3).array(of: ruleNames.count ... ruleNames.count),
+            Gen<Int>.int(in: 0...7).array(of: ruleNames.count ... ruleNames.count),
             Gen<Int>.int(in: 0...2).array(of: ruleNames.count ... ruleNames.count),
             Gen<Bool>.bool
         ).map { membership, configures, setsRootOnlyKeys in
@@ -79,26 +80,21 @@ struct ResolveInvariantPropertyLawTests {
 
     private func makeConfig(from spec: LayerSpec) -> YAMLConfigurationEngine.YAMLConfig {
         var config = YAMLConfigurationEngine.YAMLConfig()
-        var disabled: [String] = []
-        var optIn: [String] = []
-
-        for (index, name) in Self.ruleNames.enumerated() {
-            switch spec.membership[index] {
-            case 1: disabled.append(name)
-            case 2: optIn.append(name)
-            case 3: disabled.append(name); optIn.append(name)
-            default: break
-            }
-            if spec.configures[index] != 0 {
-                config.rules[name] = RuleConfiguration(
-                    enabled: true,
-                    severity: spec.configures[index] == 1 ? .warning : .error
-                )
-            }
+        func names(listedIn list: Int) -> [String]? {
+            let listed = zip(Self.ruleNames, spec.membership).filter { $0.1 & list != 0 }.map(\.0)
+            return listed.isEmpty ? nil : listed
         }
 
-        config.disabledRules = disabled.isEmpty ? nil : disabled
-        config.optInRules = optIn.isEmpty ? nil : optIn
+        for (index, name) in Self.ruleNames.enumerated() where spec.configures[index] != 0 {
+            config.rules[name] = RuleConfiguration(
+                enabled: true,
+                severity: spec.configures[index] == 1 ? .warning : .error
+            )
+        }
+
+        config.disabledRules = names(listedIn: 1)
+        config.optInRules = names(listedIn: 2)
+        config.analyzerRules = names(listedIn: 4)
         if spec.setsRootOnlyKeys {
             config.excluded = ["Pods"]
             config.included = ["Sources"]
@@ -163,6 +159,7 @@ struct ResolveInvariantPropertyLawTests {
             let disabled = Set(resolved.disabledRules.map(\.identifier))
             let optedIn = Set(resolved.optInRules.map(\.identifier))
             #expect(disabled.isDisjoint(with: optedIn))
+            #expect(disabled.isDisjoint(with: resolved.analyzerRules.map(\.identifier)))
         }
     }
 
@@ -180,24 +177,29 @@ struct ResolveInvariantPropertyLawTests {
                 uniqueKeysWithValues: resolved.optInRules.map { ($0.identifier, $0.setBy) }
             )
 
+            let analyzer = Dictionary(
+                uniqueKeysWithValues: resolved.analyzerRules.map { ($0.identifier, $0.setBy) }
+            )
+
             for (index, name) in Self.ruleNames.enumerated() {
                 let deepest = Self.deepestLayer(specs, among: Self.appliedLayers(at: target)) {
                     $0.membership[index]
                 }
                 guard let deepest else {
-                    // Unmentioned by every applied layer ⇒ absent from both sets.
-                    #expect(disabled[name] == nil)
-                    #expect(optedIn[name] == nil)
+                    // Unmentioned by every applied layer ⇒ absent from every set.
+                    #expect(disabled[name] == nil && optedIn[name] == nil && analyzer[name] == nil)
                     continue
                 }
-                // 1 = disabled, 3 = listed in both and therefore disabled;
-                // 2 = opted in.
-                if specs[deepest].membership[index] == 2 {
-                    #expect(optedIn[name]?.depth == deepest)
-                    #expect(disabled[name] == nil)
-                } else {
+                // Disabled there, whatever else lists it there, or else turned on by
+                // each list that names it.
+                let lists = specs[deepest].membership[index]
+                if lists & 1 != 0 {
                     #expect(disabled[name]?.depth == deepest)
-                    #expect(optedIn[name] == nil)
+                    #expect(optedIn[name] == nil && analyzer[name] == nil)
+                } else {
+                    #expect(disabled[name] == nil)
+                    #expect(lists & 2 == 0 || optedIn[name]?.depth == deepest)
+                    #expect(lists & 4 == 0 || analyzer[name]?.depth == deepest)
                 }
             }
         }

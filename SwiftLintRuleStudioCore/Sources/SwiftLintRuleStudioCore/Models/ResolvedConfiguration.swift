@@ -168,7 +168,8 @@ public struct ResolvedConfiguration: Sendable {
     nonisolated public let disabledRules: [ResolvedRuleDecision]
     /// Effective `opt_in_rules`, each attributed to the layer that opted it in.
     nonisolated public let optInRules: [ResolvedRuleDecision]
-    /// Effective `analyzer_rules`, each attributed to the layer that added it.
+    /// Effective `analyzer_rules`, each attributed to the layer that added it. SwiftLint
+    /// reads these as opt-ins, so none of them is in ``disabledRules``.
     nonisolated public let analyzerRules: [ResolvedRuleDecision]
     /// The `only_rules` whitelist, if any layer declares one. When present, only
     /// these rules run here, and ``disabledRules``, ``optInRules`` and
