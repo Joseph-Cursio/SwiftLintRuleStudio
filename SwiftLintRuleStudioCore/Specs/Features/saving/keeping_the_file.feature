@@ -92,6 +92,21 @@ Feature: What a save changes in the file, and what it leaves as it was
           severity: error
         """
 
+    Scenario: Lists of one, written without a list
+      Given the .swiftlint.yml:
+        """yaml
+        excluded: Pods # not our code
+        disabled_rules: 'todo'
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        excluded: Pods # not our code
+        disabled_rules: 'todo'
+        force_cast:
+          severity: error
+        """
+
   Rule: In a rule's settings, only the lines that change are written again
 
     Scenario: A setting changes, one is added, and one goes back to its default

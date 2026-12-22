@@ -64,6 +64,10 @@ public class YAMLConfigurationEngine {
         /// re-emits the scalar form instead of expanding it to a mapping.
         var scalarShorthandRules: Set<String> = []
 
+        /// The lists written as one string (`excluded: Pods`), which SwiftLint reads as a list of one. A
+        /// save writes each that way again, as long as it has one entry.
+        var singleStringLists: Set<String> = []
+
         /// The names of the custom rules that the configs this file pulls in define, which its lists can
         /// name as they can its own. Not in the file itself, so a parse leaves it empty, and nothing writes
         /// it: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)`` fills it in.
