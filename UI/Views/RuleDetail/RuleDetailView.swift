@@ -20,12 +20,7 @@ private struct RuleDetailEventHandlers: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Whichever rule changed: most changes don't say, and one rule's can affect another.
-            .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
-                try? viewModel.loadConfiguration()
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .configurationDidRestore)) { _ in
-                try? viewModel.loadConfiguration()
-            }
+            .onConfigurationChange { try? viewModel.loadConfiguration() }
             .onReceive(NotificationCenter.default.publisher(for: .saveConfigurationRequested)) { _ in
                 guard viewModel.pendingChanges != nil else { return }
                 saveAction()

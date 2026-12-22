@@ -72,7 +72,7 @@ struct DashboardView: View {
                 }
             }
             .task(id: reloadKey) { await reload() }
-            .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
+            .onConfigurationChange {
                 Task { await reload() }
             }
             .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) {

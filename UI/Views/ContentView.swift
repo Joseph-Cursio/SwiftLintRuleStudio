@@ -92,17 +92,8 @@ struct ContentView: View {
             dependencies.workspaceManager.checkConfigRuleLists()
         }
         .onAppear(perform: handleOnAppear)
-        // The rule-lists banner follows the file: after the app saves it, after a backup is
-        // restored over it, and on returning to the app, which covers edits made elsewhere.
-        .onReceive(NotificationCenter.default.publisher(for: .ruleConfigurationDidChange)) { _ in
-            followConfigurationChange()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .configurationDidRestore)) { _ in
-            followConfigurationChange()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            dependencies.workspaceManager.checkConfigRuleLists()
-        }
+        // The banners, and the edits no pane shows, follow the file on every screen.
+        .onConfigurationChange(perform: followConfigurationChange)
         .alert("Error Loading Rules", isPresented: TestGuard.alertBinding($showError)) {
             errorAlertActions
         } message: {
@@ -242,6 +233,7 @@ struct ContentView: View {
     }
 
     private func followConfigurationChange() {
+        dependencies.workspaceManager.checkConfigFileExists()
         dependencies.workspaceManager.checkConfigRuleLists()
         dependencies.workspaceManager.unsavedChanges.reloadKeptRules()
     }
