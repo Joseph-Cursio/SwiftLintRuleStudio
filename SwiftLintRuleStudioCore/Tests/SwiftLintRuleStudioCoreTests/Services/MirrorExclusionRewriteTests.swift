@@ -27,7 +27,11 @@ struct MirrorExclusionRewriteTests {
         Rewrite(testDescription: "climbing, but not past the anchor", entry: "../kit/G", written: "../kit/G"),
         Rewrite(testDescription: "relative, through `./`", entry: "./Gen", written: "./Gen"),
         Rewrite(testDescription: "relative, down and back up", entry: "Sources/../Gen", written: "Sources/../Gen"),
+        // The second `..` takes the empty component away, so this climbs one folder.
+        Rewrite(testDescription: "through a doubled slash", entry: "..//../ws/Gen", written: "..//../ws/Gen"),
         Rewrite(testDescription: "absolute", entry: "/a/ws/Gen", written: "../ws/Gen"),
+        Rewrite(testDescription: "absolute, ending in `/.`", entry: "/a/ws/Gen/.", written: "../ws/Gen/"),
+        Rewrite(testDescription: "absolute, ending in `/..`", entry: "/a/ws/Gen/Sub/..", written: "../ws/Gen/"),
         Rewrite(testDescription: "absolute, beside the workspace", entry: "/a/kit/G", written: "../kit/G"),
         Rewrite(testDescription: "absolute glob", entry: "/a/ws/G*", written: "../ws/G*"),
         Rewrite(testDescription: "absolute, the workspace itself", entry: "/a/ws", written: "../ws"),
@@ -55,7 +59,16 @@ struct MirrorExclusionRewriteTests {
             entry: "/opt/kit/G",
             written: "../.swiftlint-rule-studio-outside/0/tree/G"
         ),
-        Rewrite(testDescription: "naming nothing the mirror holds", entry: "/opt/other/G", written: "/opt/other/G"),
+        Rewrite(
+            testDescription: "naming nothing the mirror holds",
+            entry: "/opt/other/G",
+            written: "../.swiftlint-rule-studio-outside/absent/opt/other/G"
+        ),
+        Rewrite(
+            testDescription: "climbing to something the mirror doesn't hold",
+            entry: "../../opt/other/G/",
+            written: "../.swiftlint-rule-studio-outside/absent/opt/other/G/"
+        ),
         Rewrite(testDescription: "from the folder SwiftLint runs in", entry: "${PWD}/Gen", written: "${PWD}/Gen"),
     ]
 
@@ -76,6 +89,17 @@ struct MirrorExclusionRewriteTests {
             outsideFolders: Self.outside
         )
         #expect(written == rewrite.written)
+
+        // An inclusion of the same path has to name the same place, to cancel it or be cancelled.
+        let included = MirrorPaths.mirroredInclusion(
+            rewrite.entry,
+            base: rewrite.base,
+            workspaceRoot: URL(fileURLWithPath: "/a/ws"),
+            anchor: "/a",
+            outsideFolders: Self.outside
+        )
+        let isFromWorkingDirectory = rewrite.entry.hasPrefix("${PWD}")
+        #expect(included == (isFromWorkingDirectory ? "../ws/Gen" : rewrite.written))
     }
 
     @Test("an entry in an outside folder inside another is written for the inner one's copy, in either order",
@@ -108,7 +132,7 @@ struct MirrorExclusionRewriteTests {
         #expect(written == "../../../a/ws/Gen")
         let root = URL(fileURLWithPath: "/a/ws")
         let included = ["/a/ws/Gen", "/tmp/kit/Sub", "/tmp/kit"].map {
-            MirrorPaths.fromFolder($0, base: base, workspaceRoot: root, anchor: "/")
+            MirrorPaths.mirroredInclusion($0, base: base, workspaceRoot: root, anchor: "/", outsideFolders: [])
         }
         #expect(included == ["../../../a/ws/Gen", "Sub", "../kit"])
     }
@@ -120,10 +144,11 @@ struct MirrorExclusionRewriteTests {
         #expect(MirrorPaths.absolute("~", base: "/x") == "/x/~")
     }
 
-    @Test("`.` and empty components drop out of a path, and `..` never climbs above `/`")
+    @Test("`.` and empty components drop out of a path, `..` takes an empty one, and never climbs above `/`")
     func standardizing() {
         #expect(MirrorPaths.absolute("./Gen", base: "/a/ws") == "/a/ws/Gen")
         #expect(MirrorPaths.absolute("../../../Gen", base: "/a/ws") == "/Gen")
+        #expect(MirrorPaths.absolute("..//../Gen", base: "/a/ws") == "/a/Gen")
         #expect(MirrorPaths.standardized(["/", "a", "", ".", "b"]) == ["/", "a", "b"])
     }
 

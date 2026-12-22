@@ -137,17 +137,22 @@ extension SimulationWorkspaceBuilder {
     ) throws {
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
         let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
-        func placed(_ written: String, anchor: String? = nil) -> String {
-            let filled = ConfigPathVariables.fill(written, workspaceRoot: root)
-            return MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root, anchor: anchor)
-        }
         for key in ["parent_config", "child_config"] {
             guard let reference = config.passthroughNodes[key]?.string else { continue }
-            let path = placed(reference)
+            let filled = ConfigPathVariables.fill(reference, workspaceRoot: root)
+            let path = MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root)
             // Quoted, as a variable's value may be one YAML takes for a number or a date.
             if path != reference { config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted) }
         }
-        config.included = config.included?.map { placed($0, anchor: plan.anchor) }
+        config.included = config.included?.map { written in
+            MirrorPaths.mirroredInclusion(
+                ConfigPathVariables.fill(written, workspaceRoot: root),
+                base: base,
+                workspaceRoot: root,
+                anchor: plan.anchor,
+                outsideFolders: plan.externalFolders
+            )
+        }
         keepMissingReferencesMissing(in: &config, pulledIn: pulledIn, plan: plan)
         try mirrorExclusions(in: &config, pulledIn: pulledIn, plan: plan)
     }

@@ -23,6 +23,9 @@ nonisolated struct MirrorScope: Sendable {
     /// Where the mirrors of folders outside the workspace that links point into are kept, in
     /// the container. Not a name a workspace's neighbour is likely to have.
     static let outsideFolderName = ".swiftlint-rule-studio-outside"
+    /// The folder in that one for what the mirror doesn't hold; it is never made. The others there have
+    /// numbers for names.
+    static let absentFolderName = "absent"
     /// The lock a live mirror holds; see ``MirrorLock``.
     static let lockFileName = ".swiftlint-rule-studio.lock"
     /// How many folders above the workspace a config may reach — a monorepo package opened
