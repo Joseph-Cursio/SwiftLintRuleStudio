@@ -6,9 +6,11 @@
 //  rendered from a loaded view model.
 //
 
+import AppKit
 import Foundation
 @testable import SwiftLintRuleStudio
 import SwiftLintRuleStudioCore
+import SwiftLintRuleStudioCoreTestSupport
 import SwiftUI
 import Testing
 import ViewInspector
@@ -94,6 +96,52 @@ struct ConfigMapViewTests {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(viewModel.ruleKinds == rules.kinds)
+    }
+
+    /// How many rows the first list in `view` has.
+    private func listedRows(in view: NSView?) -> Int? {
+        guard let view else { return nil }
+        if let table = view as? NSTableView { return table.numberOfRows }
+        return view.subviews.lazy.compactMap { listedRows(in: $0) }.first
+    }
+
+    @Test("the map on screen shows the workspace opened after it", .timeLimit(.minutes(1)))
+    func testFollowsTheWorkspace() async throws {
+        let first = try makeWorkspace()
+        let second = try makeWorkspace()
+        defer { [first, second].forEach { try? FileManager.default.removeItem(at: $0) } }
+        for workspace in [first, second] {
+            // A folder with no Swift in it isn't opened.
+            let file = workspace.appendingPathComponent("File.swift")
+            try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        }
+        // The second has one folder with a config, and the first two.
+        try FileManager.default.removeItem(at: second.appendingPathComponent("Tests"))
+
+        let container = DependencyContainer.createForTesting()
+        try container.workspaceManager.openWorkspace(at: first)
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SectionDetailView(
+            selection: .constant(.configMap),
+            searchText: .constant(""),
+            selectedRuleId: .constant(nil),
+            ruleBrowserViewModel: nil
+        )
+        .environment(\.ruleRegistry, container.ruleRegistry)
+        .environment(\.dependencies, container)
+        .frame(width: 900, height: 600)))
+        defer { window.close() }
+        window.isReleasedWhenClosed = false
+
+        // Each list has a row for its title too.
+        func waitForRows(_ count: Int) async {
+            while listedRows(in: window.contentView) != count, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(listedRows(in: window.contentView) == count)
+        }
+        await waitForRows(3)
+        try container.workspaceManager.openWorkspace(at: second)
+        await waitForRows(2)
     }
 
     @Test("renders the no-configs empty state for a workspace without .swiftlint.yml")

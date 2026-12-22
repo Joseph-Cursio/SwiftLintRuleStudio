@@ -20,8 +20,8 @@ struct SectionDetailView: View {
     @Environment(\.ruleRegistry) private var ruleRegistry: RuleRegistry
     @Environment(\.dependencies) private var dependencies: DependencyContainer
 
-    /// The identity of the screens that change a configuration they are given once: opening another workspace
-    /// has to replace them, or they go on changing the last one's.
+    /// The identity of the screens that are given a workspace or its configuration once: opening another workspace
+    /// has to replace them, or they go on showing, or changing, the last one's.
     private var workspaceFolder: URL? {
         dependencies.workspaceManager.currentWorkspace?.path
     }
@@ -102,6 +102,7 @@ struct SectionDetailView: View {
                 workspacePath: dependencies.workspaceManager.currentWorkspace?.path,
                 ruleKinds: RuleKinds(ruleRegistry.rules)
             )
+            .id(workspaceFolder)
 
         case .none:
             Text("Select a section")
