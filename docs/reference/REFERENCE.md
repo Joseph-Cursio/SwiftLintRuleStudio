@@ -478,7 +478,7 @@ The Git Branch Diff panel compares the current workspace's `.swiftlint.yml` agai
 
 **Available refs:** The panel lists all local branches and all tags. The current branch is identified separately.
 
-**Comparison:** Fetches the `.swiftlint.yml` content from the selected ref using `git show <ref>:<path>` and compares it with the current file the way [Compare Configs](#compare-configs) does, with Current and the branch name in place of Left and Right. If the config file does not exist on the selected ref, an error is shown.
+**Comparison:** Fetches the `.swiftlint.yml` content from the selected ref using `git show <ref>:<path>` and compares it with the current file the way [Compare Configs](#compare-configs) does, with Current and the branch name in place of Left and Right. If the config file does not exist on the selected ref, an error is shown. Choosing another ref clears the last comparison.
 
 ### Template Library
 
