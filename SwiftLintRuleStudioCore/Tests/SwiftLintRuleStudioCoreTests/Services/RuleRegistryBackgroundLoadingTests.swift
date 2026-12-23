@@ -27,21 +27,34 @@ private actor UpdateRecorder {
     }
 }
 
-/// Actor that records how many CLI calls were in flight simultaneously.
+/// Holds every CLI call until `expected` of them are in flight at once.
 ///
-/// Concurrency is what "runs in parallel" actually means, and unlike elapsed
-/// time it does not depend on how busy the machine is. Every handler brackets
-/// its work with `enter()` / `leave()`; `peak` is the high-water mark.
-private actor ConcurrencyTracker {
+/// That is what "runs in parallel" means, and unlike a fixed delay it doesn't depend on how busy the machine is:
+/// calls that are slow to start only make the others wait longer.
+private actor ConcurrencyGate {
+    private let expected: Int
     private var inFlight = 0
+    private var isOpen = false
+    /// The most calls that were in flight at once.
     private(set) var peak = 0
 
-    func enter() {
-        inFlight += 1
-        peak = max(peak, inFlight)
+    init(expected: Int) {
+        self.expected = expected
     }
 
-    func leave() {
+    /// Returns once `expected` calls are waiting here, or once a waiting call is cancelled, as `fetchDetailedRule`
+    /// does after 30 seconds. After that nothing waits, so calls made one after another don't take 30 seconds each.
+    func pass() async {
+        inFlight += 1
+        peak = max(peak, inFlight)
+        if inFlight == expected { isOpen = true }
+        while !isOpen {
+            do {
+                try await Task.sleep(for: .milliseconds(5))
+            } catch {
+                isOpen = true
+            }
+        }
         inFlight -= 1
     }
 }
@@ -169,24 +182,14 @@ struct RuleRegistryBackgroundLoadingTests {
         #expect(count == 0)
     }
 
-    @Test("loadBatch runs its rules concurrently, not one after another")
+    // The time limit bounds a hang, if fetching a rule no longer had a timeout to end the wait.
+    @Test("loadBatch runs its rules concurrently, not one after another", .timeLimit(.minutes(1)))
     func loadBatchRunsInParallel() async throws {
-        // This used to assert `elapsed < 5 × the per-call delay`, which made a
-        // structural property depend on how loaded the machine was — it failed at
-        // 1.16s against a 1.0s budget while another build was running, and would
-        // be worse on a shared CI runner. Elapsed time was only ever a proxy;
-        // the property is that the calls OVERLAP, so measure that directly.
         let mockCLI = MockSwiftLintCLIActor()
-        let tracker = ConcurrencyTracker()
+        let gate = ConcurrencyGate(expected: 10)
         await mockCLI.setGenerateDocsHandler { ruleId in emptyDocs(forRuleId: ruleId) }
         await mockCLI.setRuleDetailCommandHandler { ruleId in
-            await tracker.enter()
-            // Hold the slot long enough that every sibling call has started
-            // before any of them finishes. This is not a timing assertion: the
-            // sleep only has to outlast spawning ten tasks, which is microseconds,
-            // so the margin here is ~1000× rather than the old 5×.
-            try? await Task.sleep(nanoseconds: 50_000_000) // 50ms
-            await tracker.leave()
+            await gate.pass()
             return Data(makeDetailsBody(ruleId: ruleId).utf8)
         }
 
@@ -206,7 +209,7 @@ struct RuleRegistryBackgroundLoadingTests {
         // in flight together. Sequential execution would peak at 1. If a
         // concurrency cap is ever introduced deliberately, this is the test that
         // should be updated to the new bound.
-        let peak = await tracker.peak
+        let peak = await gate.peak
         #expect(peak == 10, "Expected all ten calls in flight at once; peak was \(peak)")
     }
 
