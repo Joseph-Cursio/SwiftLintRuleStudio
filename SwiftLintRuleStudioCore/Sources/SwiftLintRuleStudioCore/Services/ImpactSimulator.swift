@@ -151,10 +151,15 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
         // mirror's (rule-enabled) root and nested configs itself. `configPath` is
         // deliberately nil — passing `--config` would disable nested resolution.
         // The rule runs alone wherever that counts the same, sparing a lint of every rule.
-        let lintData = try await swiftLintCLI.executeSimulationLintCommand(
-            workspacePath: shadow.root,
-            onlyRule: shadow.onlyRule(for: ruleId)
-        )
+        let lintData: Data
+        do {
+            lintData = try await swiftLintCLI.executeSimulationLintCommand(
+                workspacePath: shadow.root,
+                onlyRule: shadow.onlyRule(for: ruleId)
+            )
+        } catch {
+            throw shadow.unusableConfigError(explaining: error) ?? error
+        }
 
         // Paths come back rooted at the mirror; stripping that prefix yields the
         // same workspace-relative paths the real workspace would produce. A file
@@ -201,14 +206,14 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
         // that can't be mirrored fails each rule that needed a lint, with the reason, rather
         // than the whole batch, so the rules linting can't measure are still told apart.
         let shadow: SimulationWorkspace?
-        var mirrorFailure: String?
+        var workspaceFailure: String?
         do {
             shadow = try await workspaceBuilder.makeWorkspace(for: workspace, baseConfigPath: baseConfigPath)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             shadow = nil
-            mirrorFailure = error.localizedDescription
+            workspaceFailure = error.localizedDescription
         }
         defer {
             if let shadow { release(shadow) }
@@ -231,8 +236,8 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
                 continue
             }
 
-            guard let shadow else {
-                results.append(.failed(ruleId: ruleId, reason: mirrorFailure))
+            guard let shadow, workspaceFailure == nil else {
+                results.append(.failed(ruleId: ruleId, reason: workspaceFailure))
                 continue
             }
 
@@ -248,16 +253,16 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
                 throw CancellationError()
             } catch {
                 // One rule failing must not sink the batch, but it must not pass for a clean
-                // run either: record the failure and why, so the audit can show it as one.
+                // run either: record the failure and why, so the audit can show it as one. Where
+                // SwiftLint stops whichever rule is on, the rest needn't be tried.
+                if error is UnusableNestedConfigError { workspaceFailure = error.localizedDescription }
                 results.append(.failed(ruleId: ruleId, reason: error.localizedDescription))
             }
         }
 
-        let duration = now().timeIntervalSince(startTime)
-
         return BatchSimulationResult(
             results: results,
-            totalDuration: duration,
+            totalDuration: now().timeIntervalSince(startTime),
             completedAt: now()
         )
     }

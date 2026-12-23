@@ -105,14 +105,21 @@ struct SimulationWorkspaceOnlyRuleTests {
         #expect(try nested().onlyRules == ["line_length"])
     }
 
-    @Test("a nested only_rules SwiftLint rejects keeps every rule running, as written")
+    @Test("a rule is linted alone beside a nested only_rules SwiftLint rejects, which is kept as written")
     func rejectedNestedOnlyRules() throws {
         let (shadow, workspace) = try makeShadow([
             "Sub/.swiftlint.yml": "only_rules:\n  - line_length\ndisabled_rules:\n  - todo\n"
         ])
         defer { shadow.cleanup(); try? FileManager.default.removeItem(at: workspace) }
 
-        #expect(shadow.onlyRule(for: "force_cast") == nil)
+        // SwiftLint stops on it, or never reads it, with `--only-rule` too.
+        #expect(shadow.onlyRule(for: "force_cast") == "force_cast")
+        try shadow.applyRule("force_cast", isOptIn: false, isAnalyzer: false, parameterOverrides: nil)
+        let nested = "Sub/.swiftlint.yml"
+        #expect(
+            try Data(contentsOf: shadow.root.appendingPathComponent(nested))
+                == Data(contentsOf: workspace.appendingPathComponent(nested))
+        )
     }
 
     @Test("a nested only_rules listing the rule, by any name, leaves it linted alone")
