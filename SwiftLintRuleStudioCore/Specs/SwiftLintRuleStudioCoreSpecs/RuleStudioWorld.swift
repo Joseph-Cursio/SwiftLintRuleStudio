@@ -33,6 +33,8 @@ final class RuleStudioWorld {
     let settings: UserDefaults = ScenarioSettings()
     /// The app, once a step about the violations it keeps needs it running.
     var runningApp: RunningApp?
+    /// The git repository the project is in, for Branch Diff. Without a step that makes one, there is none.
+    var repository: ScenarioRepository?
     /// What became of the projects and unsaved changes the user left.
     var leaving = Leaving()
 
