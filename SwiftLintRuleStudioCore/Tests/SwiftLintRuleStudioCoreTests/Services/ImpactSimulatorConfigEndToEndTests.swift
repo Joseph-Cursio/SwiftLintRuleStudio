@@ -127,6 +127,34 @@ struct ImpactSimulatorConfigEndToEndTests {
         #expect(result.violationCount == 2)
     }
 
+    @Test("the configuration applies where a parent and a child config in one folder are both missing",
+          arguments: [nil, "parent_config: ws/base.yml\n"])
+    func bothReferencesMissing(team: String?) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        // The workspace's own config names the missing parent, or the one it has does.
+        if let team { try write(team, to: base.appendingPathComponent("team.yml")) }
+        let parent = team == nil ? "base.yml" : "../team.yml"
+        try write(
+            "included:\n  - ../kit\nparent_config: \(parent)\nchild_config: local.yml\n",
+            to: base.appendingPathComponent("ws/.swiftlint.yml")
+        )
+        for file in ["ws/Sources/A.swift", "ws/Sources/Sub/B.swift", "kit/K.swift"] {
+            try write("let x = 1\n", to: base.appendingPathComponent(file))
+        }
+        let workspace = base.appendingPathComponent("ws")
+        let data = try await makeCLI().executeLintCommand(configPath: nil, workspacePath: workspace)
+        let report = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let real = report.filter { $0["rule_id"] as? String == "identifier_name" }
+
+        let result = try await simulate("identifier_name", in: workspace)
+
+        #expect(real.compactMap { ($0["file"] as? String).map { URL(fileURLWithPath: $0).lastPathComponent } }
+            == ["K.swift"])
+        #expect(result.affectedFiles.map { URL(fileURLWithPath: $0).lastPathComponent } == ["K.swift"])
+    }
+
     @Test("a baseline filters the simulated rule as it filters the real one, and write_baseline is never written")
     func baselines() async throws {
         guard isSwiftLintAvailable() else { return }

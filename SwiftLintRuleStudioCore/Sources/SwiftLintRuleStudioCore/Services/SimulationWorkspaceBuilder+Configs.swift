@@ -15,8 +15,14 @@ extension SimulationWorkspaceBuilder {
         let customRuleIds: Set<String>
     }
 
-    /// The name a mirrored config gives a file that isn't there.
-    nonisolated static let missingConfigName = ".swiftlint-rule-studio-missing.yml"
+    /// The name a mirrored config gives a file that isn't there, which it names under `key`.
+    ///
+    /// Each key has its own, as SwiftLint takes one file named as both parent and child for a cycle. No more
+    /// are needed: a missing file names no other, so of all the configs SwiftLint puts in a line only the
+    /// first can be a missing parent, and only the last a missing child.
+    nonisolated static func missingConfigName(for key: String) -> String {
+        ".swiftlint-rule-studio-missing-\(key).yml"
+    }
 
     /// Loads the root and every nested `.swiftlint.yml`, paired with its path in the
     /// mirror — including configs reached through a symlinked folder, which SwiftLint
@@ -179,7 +185,7 @@ extension SimulationWorkspaceBuilder {
             let file = LinkedConfigPath.file(reference, in: folder, workspaceRoot: root)
             guard !FileManager.default.fileExists(atPath: file.path) else { continue }
             let folders = reference.split(separator: "/").dropLast().map(String.init)
-            config.passthroughNodes[key] = Node((folders + [Self.missingConfigName]).joined(separator: "/"))
+            config.passthroughNodes[key] = Node((folders + [Self.missingConfigName(for: key)]).joined(separator: "/"))
         }
     }
 

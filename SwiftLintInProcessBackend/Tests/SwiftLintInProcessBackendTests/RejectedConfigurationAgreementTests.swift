@@ -16,13 +16,15 @@ struct RejectedConfigurationAgreementTests {
     /// What a config names, by the config's path from the folder holding the workspace `ws`.
     private typealias References = [String: String]
 
-    nonisolated private static let files = ["ws/.swiftlint.yml", "base.yml", "ws/last.yml"]
+    /// The configs that are there: the workspace's own, and one beside it.
+    nonisolated private static let files = ["ws/.swiftlint.yml", "base.yml"]
+    /// Two that aren't, in one folder.
+    nonisolated private static let missing = ["ws/gone.yml", "ws/lost.yml"]
 
-    /// Every way for the workspace's own config and one beside it to name each other, a third config that is
-    /// there, or nothing.
+    /// Every way for the two configs to name themselves, each other, the missing ones, or nothing.
     nonisolated private static let everyPair: [References] = {
         func references(in file: String) -> [String] {
-            let names = files.map { target in
+            let names = (files + missing).map { target in
                 file.hasPrefix("ws/")
                     ? (target.hasPrefix("ws/") ? String(target.dropFirst(3)) : "../" + target)
                     : target
@@ -32,7 +34,12 @@ struct RejectedConfigurationAgreementTests {
             return parents.flatMap { parent in children.map { parent + $0 } }
         }
         return references(in: files[0]).flatMap { root in
-            references(in: files[1]).map { [files[0]: root, files[1]: $0, files[2]: ""] }
+            references(in: files[1]).map { [files[0]: root, files[1]: $0] }
+        }
+        .filter { pair in
+            // The missing ones differ in name alone, so the second is of use only beside the first.
+            let written = pair.values.joined()
+            return written.contains("gone.yml") || !written.contains("lost.yml")
         }
     }()
 
@@ -40,7 +47,10 @@ struct RejectedConfigurationAgreementTests {
         let workspace = base.appending(path: "ws", directoryHint: .isDirectory)
         let sources = workspace.appending(path: "Sources", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
-        try "struct Thing {}\n".write(to: sources.appending(path: "A.swift"), atomically: true, encoding: .utf8)
+        // The second isn't included, and counts only where a copy's configuration is dropped.
+        for file in [sources.appending(path: "A.swift"), workspace.appending(path: "B.swift")] {
+            try "struct Thing {}\n".write(to: file, atomically: true, encoding: .utf8)
+        }
         for (path, content) in references {
             // SwiftLint's defaults include nothing, so what it includes tells whether it took the chain.
             let config = content + (path == Self.files[0] ? "included: [Sources]\n" : "")
@@ -74,7 +84,7 @@ struct RejectedConfigurationAgreementTests {
                 #expect(reason?.hasPrefix("SwiftLint rejects this workspace's configuration") == true)
             } else {
                 #expect(!isDropped, "\(references)")
-                #expect(result.violationCount == 1)
+                #expect(result.violationCount == 1, "\(references)")
             }
         }
         #expect(dropped > 0 && dropped < Self.everyPair.count)
