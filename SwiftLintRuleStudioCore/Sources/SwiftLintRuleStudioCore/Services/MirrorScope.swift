@@ -14,7 +14,8 @@ import Foundation
 /// The mirror's container stands for a folder holding the workspace — its anchor: the
 /// workspace's parent, or the ancestor as far up as a config climbs, up to
 /// ``maximumClimb`` levels, or above a folder holding the workspace that a link leads to
-/// (``withPlaces(for:)``). The lint root is the path from the anchor down to the workspace,
+/// (``withPlaces(for:)``) or that an exclusion takes or matches anything in, as that would match the
+/// container's outside folder too. The lint root is the path from the anchor down to the workspace,
 /// by the folders' own names, so a path climbing out of the workspace — `included:
 /// [../Shared]`, `parent_config: ../../.swiftlint.yml` — lands in the container just as it lands
 /// beside the real workspace. An absolute path is written that way in the mirror. Anything it can't

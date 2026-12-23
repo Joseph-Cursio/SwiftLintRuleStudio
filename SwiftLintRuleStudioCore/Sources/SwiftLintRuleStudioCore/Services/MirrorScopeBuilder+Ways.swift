@@ -59,7 +59,7 @@ nonisolated extension MirrorScopeBuilder {
     /// link, not to the one above. The container must then stand for the next folder up: the config
     /// from above goes in its top, where the link must not lead.
     func isHolderShort(ofConfigAbove climb: Int) -> Bool {
-        let folder = "/" + rootComponents.dropLast(climb).dropFirst().joined(separator: "/")
+        let folder = folder(above: climb)
         let isLedTo = includedTargets.contains { target in
             guard case .through(let route) = way(to: target) else { return false }
             return route.holders.contains { $0.target == folder }
@@ -76,6 +76,42 @@ nonisolated extension MirrorScopeBuilder {
     func isReferencedConfig(above climb: Int) -> Bool {
         let folder = rootComponents.dropLast(climb).dropFirst() + [ConfigTreeDiscovery.configFileName]
         return configGraph.contains("/" + folder.joined(separator: "/"))
+    }
+
+    /// The folder `climb` levels above the workspace.
+    func folder(above climb: Int) -> String {
+        "/" + rootComponents.dropLast(climb).dropFirst().joined(separator: "/")
+    }
+
+    /// Refuses a configuration whose entries can't be written for a mirror whose container stands for `folder`.
+    func checkPatterns(from folder: String) throws {
+        // SwiftLint makes each entry a pattern starting with its config's path, where `[` starts a
+        // set of characters; the container, elsewhere, takes the folder's path away.
+        if folder.contains("["), excludesAnything || !includedTargets.isEmpty {
+            throw MirrorUnsupportedSetupError(
+                reason: "The workspace is in \(folder), whose path holds a `[`. SwiftLint reads the "
+                    + "configuration's `included` and `excluded` entries as patterns starting with that path, where "
+                    + "`[` starts a set of characters, so they don't name the folders they're written for."
+            )
+        }
+        // The mirror writes each `excluded` entry to name its place in the container (see
+        // ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``); one
+        // starting above the folder the container stands for has none.
+        if let above = excludedPatterns.first(where: { MirrorPaths.startsAbove($0, folder) }) {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration's `excluded` has \(above), which starts above \(folder), the folder a copy "
+                    + "of the workspace stands for."
+            )
+        }
+    }
+
+    /// Whether an exclusion takes the whole of `folder`, or may match anything right in it, as `../.*` does in
+    /// the folder holding the workspace.
+    func isExcludedInto(_ folder: String) -> Bool {
+        excludedPatterns.contains { pattern in
+            guard let place = MirrorPaths.place(pattern, in: folder) else { return false }
+            return place.split(separator: "/").first.map { MirrorLinkReach.hasGlob(String($0)) } ?? true
+        }
     }
 
     /// `components`, an absolute path's, as ``MirrorLinkReach`` holds an entry.

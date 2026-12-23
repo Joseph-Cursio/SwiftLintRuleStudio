@@ -198,7 +198,8 @@ nonisolated struct MirrorScopeBuilder {
     /// and above `holder`, when there is one — and places every path there.
     ///
     /// With `pastReferenced` it isn't a folder whose config the configuration pulls in: SwiftLint looking up
-    /// from the workspace's files passes over that one, and the container's top is where it must stop.
+    /// from the workspace's files passes over that one, and the container's top is where it must stop. Nor is it
+    /// one an exclusion takes, or matches anything in: that would match the outside folder too.
     func place(below holder: String? = nil, climbing least: Int = 1, pastReferenced: Bool = false) throws -> Placed {
         var climb = least
         let climbs = includedTargets.map { ($0, climbThroughLinks(to: $0)) } + referencedTargets.map { ($0.target, 0) }
@@ -219,28 +220,12 @@ nonisolated struct MirrorScopeBuilder {
         if isHolderShort(ofConfigAbove: climb) { climb += 1 }
         while pastReferenced, climb < rootComponents.count - 1, isReferencedConfig(above: climb) { climb += 1 }
         climb = min(climb, rootComponents.count - 1)
+        try checkPatterns(from: folder(above: climb))
+        if climb < rootComponents.count - 1, isExcludedInto(folder(above: climb)) { climb += 1 }
         let anchorCount = rootComponents.count - climb
-        let anchor = "/" + rootComponents.prefix(anchorCount).dropFirst().joined(separator: "/")
+        let anchor = folder(above: climb)
         let lintRoot = rootComponents.dropFirst(anchorCount).joined(separator: "/")
         try checkReserved(lintRoot, written: lintRoot, config: "the workspace")
-        // SwiftLint makes each entry a pattern starting with its config's path, where `[` starts a
-        // set of characters; the container, elsewhere, takes the anchor's path away.
-        if anchor.contains("["), excludesAnything || !includedTargets.isEmpty {
-            throw MirrorUnsupportedSetupError(
-                reason: "The workspace is in \(anchor), whose path holds a `[`. SwiftLint reads the "
-                    + "configuration's `included` and `excluded` entries as patterns starting with that path, where "
-                    + "`[` starts a set of characters, so they don't name the folders they're written for."
-            )
-        }
-        // The mirror writes each `excluded` entry to name its place in the container (see
-        // ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``); one
-        // starting above the folder the container stands for has none.
-        if let above = excludedPatterns.first(where: { MirrorPaths.startsAbove($0, anchor) }) {
-            throw MirrorUnsupportedSetupError(
-                reason: "The configuration's `excluded` has \(above), which starts above \(anchor), the folder a copy "
-                    + "of the workspace stands for."
-            )
-        }
         let included = try placeIncluded(anchorCount: anchorCount)
 
         let referenced = try referencedTargets.map { target, file in
