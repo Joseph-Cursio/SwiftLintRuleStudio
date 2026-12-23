@@ -111,6 +111,18 @@ struct CustomRulesToggleTests {
         #expect(config.ruleListSequence.customRulesThatRun == ["no_print"])
     }
 
+    @Test("The change summary counts the custom rules that run, not custom_rules or one SwiftLint rejects", arguments: [
+        ("force_cast, custom_rules", 2), ("force_cast, no_dump", 1), ("force_cast, no_print, no_dump, custom_rules", 2),
+    ])
+    func countInSummary(listed: String, count: Int) throws {
+        let after = try YAMLConfigurationEngine.parse(
+            "only_rules: [\(listed)]\ncustom_rules:\n  no_print: {regex: print}\n  no_dump: {message: No regex}\n"
+        )
+        let changes = ConfigChangeSummary(from: .init(), to: after)
+        let rules = count == 1 ? "1 rule" : "\(count) rules"
+        #expect(changes.otherChanges.contains("only_rules added: only the \(rules) it lists run now"))
+    }
+
     @Test("Turning custom_rules on leaves off the custom rules a parent config turns off by name", arguments: [
         ("disabled_rules: [custom_rules, no_dump]\n", ["custom_rules"]),
         ("only_rules: [force_cast]\n", ["custom_rules", "no_dump", "no_print"]),

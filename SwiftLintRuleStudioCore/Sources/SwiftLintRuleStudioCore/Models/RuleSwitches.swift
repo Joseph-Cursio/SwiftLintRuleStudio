@@ -52,9 +52,18 @@ struct RuleSwitches {
     /// `analyzer_rules` as well.
     var onlyRulesText: String? {
         guard only != nil else { return nil }
-        let count = lists.namedAndRun.count
+        let count = countOfRules(lists.namedAndRun)
         let listNames = analyzer.isEmpty ? "only_rules lists" : "only_rules and analyzer_rules list"
         return "the \(count) rule\(count == 1 ? "" : "s") that \(listNames)"
+    }
+
+    /// How many rules run because `only_rules` lists them, or nil without one.
+    var onlyRulesCount: Int? { only.map(countOfRules) }
+
+    /// `custom_rules` is no rule itself, but stands for the custom rules that run.
+    private func countOfRules(_ listed: Set<String>) -> Int {
+        let notCounted = lists.rejectedCustomRules.union([RuleLists.customRulesId])
+        return listed.subtracting(notCounted).union(lists.customRulesThatRun).count
     }
 
     /// Whether SwiftLint runs `ruleId`, by its precedence: `only_rules` (with `analyzer_rules`)
