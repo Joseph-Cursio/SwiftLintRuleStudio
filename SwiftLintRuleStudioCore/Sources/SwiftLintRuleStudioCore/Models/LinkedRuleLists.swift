@@ -222,6 +222,7 @@ extension YAMLConfigurationEngine.YAMLConfig {
         var knowing = self
         knowing.linkedCustomRuleIds = other.linkedCustomRuleIds
         knowing.linkedRules = other.linkedRules
+        knowing.linkedSettings = other.linkedSettings
         return knowing
     }
 

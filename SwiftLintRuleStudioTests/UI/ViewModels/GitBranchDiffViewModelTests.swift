@@ -89,6 +89,23 @@ private final class GatedGitBranchDiffService: GitBranchDiffServiceProtocol, @un
     }
 }
 
+/// Holds the first comparison back until its gate opens.
+private struct GatedCompareService: GitBranchDiffServiceProtocol {
+    let gate: SupersededTaskGate
+    let result: ConfigComparisonResult
+
+    func listAvailableRefs(at _: URL) throws -> GitRefs {
+        GitRefs(currentBranch: "main", branches: ["main"], tags: [])
+    }
+
+    func compareConfigWithBranch(
+        repoPath _: URL, branch _: String, configRelativePath _: String
+    ) async throws -> ConfigComparisonResult {
+        await gate.arrive()
+        return result
+    }
+}
+
 @MainActor
 struct GitBranchDiffViewModelTests {
 
@@ -288,6 +305,49 @@ struct GitBranchDiffViewModelTests {
         try await Task.sleep(nanoseconds: 50_000_000)
 
         #expect(viewModel.error != nil)
+        #expect(viewModel.comparisonResult == nil)
+        #expect(viewModel.isLoading == false)
+    }
+
+    // MARK: - Choosing another branch
+
+    @Test("Choosing another branch takes the last comparison away", arguments: [false, true])
+    func testAnotherBranchClearsTheComparison(fails: Bool) async {
+        let service = SpyGitBranchDiffService(
+            comparisonResultToReturn: makeComparisonResult(),
+            compareErrorToThrow: fails ? NSError(domain: "SpyError", code: 1, userInfo: nil) : nil
+        )
+        let viewModel = GitBranchDiffViewModel(service: service, workspacePath: Self.workspacePath)
+        viewModel.selectedRef = "develop"
+        viewModel.compareWithSelected()
+        await viewModel.compareTask?.value
+        #expect((viewModel.comparisonResult == nil) == fails)
+
+        // Choosing the same one again changes nothing.
+        viewModel.selectedRefString = "develop"
+        #expect((viewModel.comparisonResult == nil) == fails)
+        #expect((viewModel.error != nil) == fails)
+
+        viewModel.selectedRefString = "main"
+        #expect(viewModel.comparisonResult == nil)
+        #expect(viewModel.error == nil)
+    }
+
+    @Test("A comparison still under way when another branch is chosen isn't shown")
+    func testAnotherBranchCancelsTheComparison() async {
+        let gate = SupersededTaskGate()
+        let service = GatedCompareService(gate: gate, result: makeComparisonResult())
+        let viewModel = GitBranchDiffViewModel(service: service, workspacePath: Self.workspacePath)
+        viewModel.selectedRef = "develop"
+        viewModel.compareWithSelected()
+        let task = viewModel.compareTask
+        await gate.awaitFirstEntered()
+
+        viewModel.selectedRef = "main"
+        #expect(viewModel.isLoading == false, "Compare is disabled while it loads")
+        await gate.release()
+        await task?.value
+
         #expect(viewModel.comparisonResult == nil)
         #expect(viewModel.isLoading == false)
     }

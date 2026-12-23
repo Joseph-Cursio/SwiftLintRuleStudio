@@ -189,6 +189,8 @@ public struct ConfigTreeDiscovery {
         var positions: [String: Int] = [:]
         /// See ``ConfigTree/referencedConfigs``.
         var referenced: [DiscoveredConfig] = []
+        /// The local files looked for, found or not.
+        var files: [URL] = []
     }
 
     /// A config on the walk of the root's chain, as the walk needs it.
@@ -200,9 +202,20 @@ public struct ConfigTreeDiscovery {
     }
 
     /// The configs `config`, the root config read from `configPath`, pulls in, without a walk of the workspace.
-    static func linkedConfigs(of config: YAMLConfig, at configPath: URL) -> [DiscoveredConfig] {
+    /// `copies` has those of another version of the project.
+    static func linkedConfigs(
+        of config: YAMLConfig,
+        at configPath: URL,
+        copies: ConfigFileCopies = ConfigFileCopies()
+    ) -> [DiscoveredConfig] {
         let workspaceRoot = configPath.deletingLastPathComponent()
-        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot).referenced
+        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot, copies: copies).referenced
+    }
+
+    /// The local files `config` pulls in, as far as they can be followed, with the ones that aren't there.
+    static func linkedFiles(of config: YAMLConfig, at configPath: URL, copies: ConfigFileCopies) -> [URL] {
+        let workspaceRoot = configPath.deletingLastPathComponent()
+        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot, copies: copies).files
     }
 
     /// Follows the `parent_config` and `child_config` references of `config`, the root config, read
@@ -227,7 +240,8 @@ public struct ConfigTreeDiscovery {
         of config: YAMLConfig?,
         at configPath: URL,
         among pendings: [PendingConfig],
-        workspaceRoot: URL
+        workspaceRoot: URL,
+        copies: ConfigFileCopies = ConfigFileCopies()
     ) -> RootGraph {
         let byPath = Dictionary(pendings.map { ($0.configPath.standardizedFileURL.path, $0) }) { first, _ in first }
 
@@ -260,8 +274,14 @@ public struct ConfigTreeDiscovery {
                     graph.positions[file.path] = position
                     current = GraphNode(config: discovered.config, folder: discovered.directoryPath, isRemote: false)
                 } else {
-                    guard FileManager.default.fileExists(atPath: file.path) else { break }
-                    let referenced = referencedFile(at: file, position: position, workspaceRoot: workspaceRoot)
+                    graph.files.append(file)
+                    guard let loaded = copies.read(file) else { break }
+                    let referenced = referencedFile(
+                        at: file,
+                        loaded: loaded,
+                        position: position,
+                        workspaceRoot: workspaceRoot
+                    )
                     graph.referenced.append(referenced)
                     current = GraphNode(config: referenced.config, folder: referenced.directoryPath, isRemote: false)
                 }
@@ -269,54 +289,6 @@ public struct ConfigTreeDiscovery {
         }
         graph.referenced.sort { ($0.rootGraphPosition ?? 0) < ($1.rootGraphPosition ?? 0) }
         return graph
-    }
-
-    /// A file the root config pulls in that isn't one of the workspace's own
-    /// `.swiftlint.yml` files.
-    private static func referencedFile(at file: URL, position: Int, workspaceRoot: URL) -> DiscoveredConfig {
-        let loaded = LoadedConfig.read(file)
-        return DiscoveredConfig(
-            configPath: file,
-            directoryPath: file.deletingLastPathComponent(),
-            relativePath: path(of: file, from: workspaceRoot),
-            depth: 0,
-            isRoot: false,
-            parentID: nil,
-            config: loaded.config,
-            parseError: loaded.parseError,
-            summary: loaded.config.map(summarize) ?? .empty,
-            rootGraphPosition: position,
-            origin: .referencedFile,
-            failsInSwiftLint: loaded.failsInSwiftLint
-        )
-    }
-
-    /// A remote config the root config pulls in, as SwiftLint last fetched it into
-    /// the workspace; with no config when it hasn't yet. It is shown as `written`.
-    private static func remoteConfig(
-        at url: URL,
-        written: String,
-        cachedAt cached: URL,
-        pulledInFrom folder: URL,
-        position: Int
-    ) -> DiscoveredConfig {
-        let loaded = FileManager.default.fileExists(atPath: cached.path)
-            ? LoadedConfig.read(cached)
-            : .absent
-        return DiscoveredConfig(
-            configPath: url,
-            directoryPath: folder,
-            relativePath: written,
-            depth: 0,
-            isRoot: false,
-            parentID: nil,
-            config: loaded.config,
-            parseError: loaded.parseError,
-            summary: loaded.config.map(summarize) ?? .empty,
-            rootGraphPosition: position,
-            origin: .remote,
-            failsInSwiftLint: loaded.failsInSwiftLint
-        )
     }
 
     /// `url`'s path from the folder `base`, climbing out of it with `..` where it
@@ -328,20 +300,5 @@ public struct ConfigTreeDiscovery {
         let common = zip(baseComponents, components).prefix { $0 == $1 }.count
         let path = Array(repeating: "..", count: baseComponents.count - common) + components.dropFirst(common)
         return path.isEmpty ? "." : path.joined(separator: "/")
-    }
-
-    private static func summarize(_ config: YAMLConfig) -> ConfigSummary {
-        ConfigSummary(
-            disabledRuleCount: RuleKinds.named(in: config.disabledRules).count,
-            optInRuleCount: config.optInRules?.count ?? 0,
-            analyzerRuleCount: config.analyzerRules?.count ?? 0,
-            configuredRuleCount: config.ruleSettings.count,
-            onlyRules: config.usesOnlyRules ? config.onlyRules : nil,
-            setsExcluded: !(config.excluded?.isEmpty ?? true),
-            setsIncluded: !(config.included?.isEmpty ?? true),
-            setsReporter: config.reporter != nil,
-            optsInEveryRule: RuleKinds.namesAll(config.optInRules),
-            turnsOnEveryAnalyzerRule: RuleKinds.namesAll(config.analyzerRules)
-        )
     }
 }

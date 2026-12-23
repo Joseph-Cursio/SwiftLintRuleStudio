@@ -2,7 +2,7 @@
 //  ConfigTreeDiscovery+LinkedRules.swift
 //  SwiftLintRuleStudio
 //
-//  The workspace's own config with what the configs it pulls in say about rules
+//  The workspace's own config with what the configs it pulls in say
 //
 
 import Foundation
@@ -16,16 +16,23 @@ public extension ConfigTreeDiscovery {
 
     /// `config`, the workspace's own, read from `configPath`, with the names of the custom rules defined by
     /// the configs it pulls in with `parent_config` and `child_config`, and by those they pull in, and with
-    /// their rule lists. SwiftLint merges them all, so an entry in one's lists can name a custom rule of
-    /// another, and one can turn off a rule this file never mentions.
+    /// their rule lists and settings. SwiftLint merges them all, so an entry in one's lists can name a custom
+    /// rule of another, and one can turn off, or set, a rule this file never mentions.
     ///
     /// This reads only those files, not the whole workspace. The rules of a remote config SwiftLint hasn't
     /// fetched yet, or of a file the app can't read, stay unknown.
-    static func knowingLinkedRules(_ config: YAMLConfig, at configPath: URL) -> YAMLConfig {
+    ///
+    /// `copies` has the files of another version of the project.
+    static func knowingLinkedRules(
+        _ config: YAMLConfig,
+        at configPath: URL,
+        copies: ConfigFileCopies = ConfigFileCopies()
+    ) -> YAMLConfig {
         var knowing = config
-        let linked = linkedConfigs(of: config, at: configPath)
+        let linked = linkedConfigs(of: config, at: configPath, copies: copies)
         knowing.linkedCustomRuleIds = Set(linked.flatMap { $0.config?.customRuleIds ?? [] })
         knowing.linkedRules = LinkedRuleLists(linked)
+        knowing.linkedSettings = LinkedSettings(linked, workspaceRoot: configPath.deletingLastPathComponent())
         return knowing
     }
 }

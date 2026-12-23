@@ -18,7 +18,8 @@ struct RuleSwitches {
     let analyzer: Set<String>
     /// Rules with `enabled: false` in their settings block.
     let switchedOff: Set<String>
-    let rules: [String: RuleConfiguration]
+    /// What SwiftLint goes by besides the lists.
+    let settings: MergedSettings
     /// `all` under `opt_in_rules` or `analyzer_rules` turns on every rule of that kind.
     let allOptIn: Bool
     let allAnalyzer: Bool
@@ -39,13 +40,13 @@ struct RuleSwitches {
         } else {
             only = lists.isBeneathOnlyRules ? lists.namedAndRun : nil
         }
-        rules = config.ruleSettings
-        switchedOff = Set(rules.filter { !$0.value.enabled }.keys)
+        settings = config.linkedSettings.around(config)
+        switchedOff = Set(config.ruleSettings.filter { !$0.value.enabled }.keys)
     }
 
     /// Every rule this configuration names.
     var named: Set<String> {
-        lists.named.union(rules.keys)
+        lists.named.union(settings.rules.keys)
     }
 
     /// The rules that run beneath an `only_rules`, counted, or nil without one: SwiftLint runs those of

@@ -63,6 +63,12 @@ enum SwiftLintConfigurationProbe {
         /// `excluded`, each entry absolute and standardized.
         let excluded: [String]
         let reporter: String?
+        let warningThreshold: Int?
+        let strict: Bool
+        /// As in ``Accepted/settings``.
+        let settings: [String: String]
+        /// Each custom rule as SwiftLint describes it to its cache, sorted.
+        let customRules: [String]
     }
 
     /// Every rule the in-process SwiftLint has registered.
@@ -77,6 +83,12 @@ enum SwiftLintConfigurationProbe {
                 )
             }
             .sorted { $0.id < $1.id }
+    }
+
+    /// The rules that can read `settings`, such as `NSNull()` for `line_length:` with no value.
+    static func rulesReading(_ settings: Any) -> Set<String> {
+        SwiftLintInProcessActor.prepare()
+        return Set(RuleRegistry.shared.list.list.filter { (try? $0.value.init(configuration: settings)) != nil }.keys)
     }
 
     /// Writes `yaml` as the `.swiftlint.yml` of a fresh workspace and loads it the way an
@@ -134,16 +146,19 @@ enum SwiftLintConfigurationProbe {
         in workspace: URL
     ) throws -> (rules: Set<String>, customRules: Set<String>) {
         let rules = try rules(for: file, in: workspace)
-        let description = rules.first { type(of: $0).identifier == "custom_rules" }
-            .flatMap { ($0 as? any CacheDescriptionProvider)?.cacheDescription } ?? ""
-        // `default_execution_mode` comes first, on a line of its own that isn't JSON.
-        let lines = description.split(separator: "\n").filter { !$0.hasPrefix("default_execution_mode:") }
-        let customRules = try lines.map { line in
+        let customRules = try customRuleDescriptions(in: rules).map { line in
             let fields = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any]
             guard let identifier = fields?.first as? String else { throw CocoaError(.coderReadCorrupt) }
             return identifier
         }
         return (Set(rules.map { type(of: $0).identifier }), Set(customRules))
+    }
+
+    private static func customRuleDescriptions(in rules: [any Rule]) -> [String] {
+        let description = rules.first { type(of: $0).identifier == "custom_rules" }
+            .flatMap { ($0 as? any CacheDescriptionProvider)?.cacheDescription } ?? ""
+        // `default_execution_mode` comes first, on a line of its own that isn't JSON.
+        return description.split(separator: "\n").map(String.init).filter { !$0.hasPrefix("default_execution_mode:") }
     }
 
     private static func rules(for file: String, in workspace: URL) throws -> [any Rule] {
@@ -176,7 +191,13 @@ enum SwiftLintConfigurationProbe {
             return RootSettings(
                 included: root.includedPaths.map(\.standardizedFileURL.path),
                 excluded: root.excludedPaths.map(\.standardizedFileURL.path),
-                reporter: root.reporter
+                reporter: root.reporter,
+                warningThreshold: root.warningThreshold,
+                strict: root.strict,
+                settings: Dictionary(uniqueKeysWithValues: root.rules.map { rule in
+                    (type(of: rule).identifier, rule.createConfigurationDescription().oneLiner())
+                }),
+                customRules: customRuleDescriptions(in: root.rules).sorted()
             )
         }
     }

@@ -326,6 +326,32 @@ Feature: What the app says changes between two versions of a .swiftlint.yml, or 
         | section          | rule       | line |
         | Rules turned off | force_cast |      |
 
+  Rule: What a parent_config sets counts where the file doesn't say otherwise
+
+    Scenario: Taking a rule's settings out leaves the parent's
+      Given the file team.yml:
+        """yaml
+        line_length: 160
+        excluded:
+          - Pods
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        line_length: 120
+        excluded:
+          - Pods
+          - Generated
+        """
+      When the .swiftlint.yml becomes:
+        """yaml
+        parent_config: team.yml
+        """
+      Then the change summary shows:
+        | section          | rule        | line                          |
+        | Settings changed | line_length | warning: 120 → 160            |
+        | Paths            |             | No longer excluded: Generated |
+
   Rule: Paths are compared by what SwiftLint looks at
 
     Scenario: Paths that join or leave a list

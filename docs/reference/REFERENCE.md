@@ -476,9 +476,9 @@ The Git Branch Diff panel compares the current workspace's `.swiftlint.yml` agai
 
 **Prerequisites:** The workspace must be inside a git repository. If it is not, an error "The workspace is not a git repository" is shown.
 
-**Available refs:** The panel lists all local branches and all tags. The current branch is identified separately.
+**Available refs:** The panel lists all local branches and all tags. The current branch is identified separately; with a tag or a single commit checked out, the panel says that no branch is.
 
-**Comparison:** Fetches the `.swiftlint.yml` content from the selected ref using `git show <ref>:<path>` and compares it with the current file the way [Compare Configs](#compare-configs) does, with Current and the branch name in place of Left and Right. If the config file does not exist on the selected ref, an error is shown.
+**Comparison:** Reads the `.swiftlint.yml` in the workspace's folder on the selected ref, without checking it out, and compares it with the current file the way [Compare Configs](#compare-configs) does, with Current and the branch name in place of Left and Right. The files a `parent_config` or `child_config` names are read from the ref too, and links are followed. A file git doesn't track, or one outside the repository, is read from disk for both sides. If the config file does not exist on the selected ref, an error is shown. Choosing another ref clears the last comparison.
 
 ### Template Library
 
@@ -520,7 +520,7 @@ Auto-applicable steps can be applied in bulk. Manual steps are flagged for human
 
 The Compare Configs panel compares two configurations, typically from two projects. The left side starts as the open workspace's `.swiftlint.yml`. **Browse…** accepts either a project folder, whose `.swiftlint.yml` is used, or the YAML file itself; hidden files are shown so `.swiftlint.yml` can be picked directly.
 
-The comparison is by what SwiftLint does with each config, counting `opt_in_rules`, `disabled_rules`, `analyzer_rules` and `only_rules`, not just per-rule settings blocks:
+The comparison is by what SwiftLint does with each config, counting `opt_in_rules`, `disabled_rules`, `analyzer_rules` and `only_rules`, not just per-rule settings blocks. What a `parent_config` or `child_config` sets counts as well, the way SwiftLint merges it:
 
 | Section | Content |
 |---------|---------|

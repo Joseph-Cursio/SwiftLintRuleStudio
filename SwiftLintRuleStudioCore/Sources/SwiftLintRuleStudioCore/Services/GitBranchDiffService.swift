@@ -11,12 +11,18 @@ import LintStudioCore
 // MARK: - Types
 
 public struct GitRefs: Sendable {
-    public let currentBranch: String
+    /// Nil while a tag or a single commit is checked out.
+    public let currentBranch: String?
     public let branches: [String]
     public let tags: [String]
 
+    /// The branches there are to compare with: every one but the current.
+    public var otherBranches: [String] {
+        branches.filter { $0 != currentBranch }
+    }
+
     public init(
-        currentBranch: String,
+        currentBranch: String?,
         branches: [String],
         tags: [String]
     ) {
@@ -69,6 +75,7 @@ public enum GitBranchDiffError: LocalizedError, Sendable {
 
 public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable {
     private let gitService: GitServiceProtocol
+    private let reader = GitRepositoryReader()
     private let _comparisonService: ConfigComparisonServiceProtocol?
 
     public init(
@@ -90,10 +97,11 @@ public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable 
         guard isRepo else { throw GitBranchDiffError.notGitRepo }
 
         let currentBranch = try await gitService.getCurrentBranch(at: repoPath)
-        let branches = try await gitService.listBranches(at: repoPath)
+        let branches = try await reader.branches(at: repoPath)
         let tags = try await gitService.listTags(at: repoPath)
 
-        return GitRefs(currentBranch: currentBranch, branches: branches, tags: tags)
+        // Git's name for what is checked out, where that isn't a branch.
+        return GitRefs(currentBranch: currentBranch == "HEAD" ? nil : currentBranch, branches: branches, tags: tags)
     }
 
     public func compareConfigWithBranch(
@@ -115,33 +123,29 @@ public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable 
         configRelativePath: String,
         knownRules: [Rule]
     ) async throws -> ConfigComparisonResult {
-        // Get config content from the selected branch
-        let branchContent: String
-        do {
-            branchContent = try await gitService.showFile(
-                at: repoPath, branch: branch, filePath: configRelativePath
-            )
-        } catch {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("GitBranchDiff-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let configPath = repoPath.appendingPathComponent(configRelativePath)
+        var files = BranchConfigFiles(
+            branch: branch,
+            top: try await reader.top(of: repoPath),
+            folder: folder,
+            reader: reader
+        )
+        guard let branchConfig = try await files.copyConfig(at: configPath) else {
             throw GitBranchDiffError.configNotFoundOnBranch(branch: branch)
         }
+        try await files.copyConfigsLinked(
+            from: YAMLConfigurationEngine.loadConfig(at: branchConfig),
+            at: configPath
+        )
 
-        // Write to temp file for comparison
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("GitBranchDiff-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let branchConfigFile = tempDir.appendingPathComponent(".swiftlint.yml")
-        try branchContent.write(to: branchConfigFile, atomically: true, encoding: .utf8)
-
-        let currentConfigPath = repoPath.appendingPathComponent(configRelativePath)
-
-        let svc = resolvedComparisonService
-        // The branch's file is compared with the configs it pulls in as the project has them now, since only that
-        // file is read from the branch.
-        return try svc.compare(
-            ComparedConfig(file: currentConfigPath, label: "Current"),
-            with: ComparedConfig(file: branchConfigFile, label: branch, path: currentConfigPath),
+        return try resolvedComparisonService.compare(
+            ComparedConfig(file: configPath, label: "Current"),
+            with: ComparedConfig(file: branchConfig, label: branch, path: configPath, linkedFiles: files.copies),
             knownRules: knownRules
         )
     }

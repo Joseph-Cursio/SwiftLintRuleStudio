@@ -88,6 +88,7 @@ struct SectionDetailView: View {
                 service: dependencies.gitBranchDiffService,
                 workspacePath: dependencies.workspaceManager.currentWorkspace?.path
             )
+            .id(workspaceFolder)
 
         case .migration:
             MigrationAssistantView(

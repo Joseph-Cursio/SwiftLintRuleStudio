@@ -242,7 +242,7 @@ Merge is more nuanced. It unions your existing config with the imported one: `di
 
 This feature solves a problem that comes up regularly on multi-developer teams: you're on your feature branch and you want to know whether your `.swiftlint.yml` has diverged from `main`. Or you're doing a code review and you want to quickly check whether the PR includes config changes without reading the raw YAML diff in GitHub.
 
-The Git Branch Diff panel lists all your local branches and tags, and when you select one, it fetches the `.swiftlint.yml` from that branch using `git show` and compares it with your current config the same way Compare Configs does, below. It's a fast way to see "what would change if I merged main into my branch" from a linting perspective.
+The Git Branch Diff panel lists all your local branches and tags, and when you select one, it reads the `.swiftlint.yml` from that branch, with any config it pulls in, and compares it with your current config the same way Compare Configs does, below. It's a fast way to see "what would change if I merged main into my branch" from a linting perspective.
 
 ### Compare Configs
 

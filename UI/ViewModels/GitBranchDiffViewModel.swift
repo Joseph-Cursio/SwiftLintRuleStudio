@@ -13,7 +13,12 @@ import SwiftLintRuleStudioCore
 @Observable
 class GitBranchDiffViewModel {
     var availableRefs: GitRefs?
-    var selectedRef: String?
+    /// Choosing another takes the last comparison away, which would show under the new name.
+    var selectedRef: String? {
+        didSet {
+            if selectedRef != oldValue { clearComparison() }
+        }
+    }
     var selectedRefString: String {
         get { selectedRef ?? "" }
         set { selectedRef = newValue.isEmpty ? nil : newValue }
@@ -72,6 +77,16 @@ class GitBranchDiffViewModel {
         }
     }
 
+    private func clearComparison() {
+        if let compareTask {
+            compareTask.cancel()
+            self.compareTask = nil
+            isLoading = false
+        }
+        comparisonResult = nil
+        error = nil
+    }
+
     /// `knownRules` is the rule catalog, which says for certain which rules are opt-in.
     func compareWithSelected(knownRules: [Rule] = []) {
         guard let workspacePath,
@@ -99,6 +114,7 @@ class GitBranchDiffViewModel {
             }
             guard !Task.isCancelled else { return }
             isLoading = false
+            compareTask = nil
         }
     }
 }

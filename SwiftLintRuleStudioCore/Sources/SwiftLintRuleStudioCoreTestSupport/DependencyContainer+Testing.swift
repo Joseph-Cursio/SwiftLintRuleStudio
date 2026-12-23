@@ -18,7 +18,8 @@ public extension DependencyContainer {
         violationStorage: ViolationStorageProtocol? = nil,
         workspaceManager: WorkspaceManager? = nil,
         onboardingManager: OnboardingManager? = nil,
-        impactSimulator: (any ImpactSimulatorProtocol)? = nil
+        impactSimulator: (any ImpactSimulatorProtocol)? = nil,
+        gitBranchDiffService: GitBranchDiffServiceProtocol? = nil
     ) -> DependencyContainer {
         // Create isolated UserDefaults if not provided
         let testUserDefaults = userDefaults
@@ -38,6 +39,7 @@ public extension DependencyContainer {
             workspaceManager: workspaceManager,
             onboardingManager: testOnboardingManager,
             impactSimulator: impactSimulator,
+            gitBranchDiffService: gitBranchDiffService,
             userDefaults: testUserDefaults
         )
     }

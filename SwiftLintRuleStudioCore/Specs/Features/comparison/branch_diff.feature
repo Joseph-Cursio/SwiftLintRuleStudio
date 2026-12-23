@@ -35,17 +35,15 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | Branches | release      |
         | Tags     | 1.0          |
 
-    # The app also offers "(HEAD detached at 1.0)", as if it were a branch, and shows HEAD as the current one:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/294
-    @wip
-    Scenario: With a tag checked out, every branch is offered
+    Scenario: With a tag checked out, no branch is current, and every one is offered
       Given the project is a git repository, on the branch main
       And the tag 1.0 has this .swiftlint.yml:
         """yaml
         line_length: 100
         """
       And the tag 1.0 is checked out
-      Then Branch Diff offers:
+      Then Branch Diff says no branch is checked out
+      And Branch Diff offers:
         | section  | name |
         | Branches | main |
         | Tags     | 1.0  |
@@ -178,9 +176,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
 
   Rule: The branch's file is the one in the project's folder, with the files it pulls in
 
-    # The app takes the file at the top of the repository:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
     Scenario: A project in a folder of the repository has a file of its own there
       Given the project is a folder in a git repository, on the branch main
       And the .swiftlint.yml:
@@ -231,9 +226,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | section              | rule | line |
         | Runs Only on release | todo |      |
 
-    # The app takes only the .swiftlint.yml from the branch, and the files it pulls in from the project's folder:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
     Scenario: A parent_config that the branch has changed counts as the branch has it
       Given the project is a git repository, on the branch main
       And the file team.yml:
@@ -259,9 +251,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | Runs Only on the Current Branch | force_cast |      |
         | Runs Only on release            | todo       |      |
 
-    # The app compares only the settings in the .swiftlint.yml itself:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/296
-    @wip
     Scenario: A rule's settings can come from a parent_config
       Given the project is a git repository, on the branch main
       And the file team.yml:
@@ -285,9 +274,54 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | section            | rule        | line                              |
         | Different Settings | line_length | warning: Current 120, release 160 |
 
-    # The app takes the link's path for the file's content, which it can't read:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
+    Scenario: Paths and other options can come from a parent_config
+      Given the project is a git repository, on the branch main
+      And the file team.yml:
+        """yaml
+        reporter: json
+        excluded:
+          - Pods
+        """
+      And the branch release has this team.yml:
+        """yaml
+        warning_threshold: 10
+        excluded:
+          - Pods
+          - Generated
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And the branch release has this .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      Then Branch Diff with release shows:
+        | section                            | rule | line                                |
+        | Paths                              |      | Excluded only in release: Generated |
+        | Other Settings (Current → release) |      | reporter: json → default            |
+        | Other Settings (Current → release) |      | warning_threshold added             |
+
+    Scenario: A file git doesn't track is there on every branch
+      Given the project is a git repository, on the branch main
+      And the file team.yml:
+        """yaml
+        line_length: 160
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        line_length: 120
+        """
+      And the branch release has this .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      Then Branch Diff with release shows:
+        | section            | rule        | line                              |
+        | Different Settings | line_length | warning: Current 120, release 160 |
+
     Scenario: A .swiftlint.yml that is a link stands for the file it leads to
       Given the project is a git repository, on the branch main
       And the .swiftlint.yml:

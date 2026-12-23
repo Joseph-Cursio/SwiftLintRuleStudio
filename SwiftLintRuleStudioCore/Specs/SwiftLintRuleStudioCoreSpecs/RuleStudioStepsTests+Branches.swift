@@ -50,6 +50,12 @@ extension RuleStudioStepsTests {
             message: "The current branch"
         ),
         FailingCase(
+            testDescription: "a branch checked out, said not to be",
+            steps: repository + "    Then Branch Diff says no branch is checked out\n",
+            failingStep: "Branch Diff says no branch is checked out",
+            message: "Branch Diff shows the current branch, main."
+        ),
+        FailingCase(
             testDescription: "a project in git, said not to be",
             steps: repository + "    Then \(notInGit)\n",
             failingStep: notInGit,
