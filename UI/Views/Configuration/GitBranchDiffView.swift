@@ -89,12 +89,17 @@ struct GitBranchDiffView: View {
                     Image(systemName: "arrow.triangle.branch")
                         .foregroundStyle(.blue)
                         .accessibilityHidden(true)
-                    Text("Current branch: ")
-                        .font(.headline)
-                    Text(refs.currentBranch)
-                        .font(.headline)
-                        .fontWeight(.bold)
-                        .foregroundStyle(.blue)
+                    if let currentBranch = refs.currentBranch {
+                        Text("Current branch: ")
+                            .font(.headline)
+                        Text(currentBranch)
+                            .font(.headline)
+                            .fontWeight(.bold)
+                            .foregroundStyle(.blue)
+                    } else {
+                        Text("No branch is checked out")
+                            .font(.headline)
+                    }
                 }
 
                 HStack {
@@ -223,9 +228,9 @@ struct GitBranchDiffView: View {
         Picker("Branch", selection: Bindable(viewModel).selectedRefString) {
             Text("Select a branch...").tag("")
 
-            if refs.branches.count > 1 {
+            if !refs.otherBranches.isEmpty {
                 SwiftUI.Section("Branches") {
-                    ForEach(refs.branches.filter { $0 != refs.currentBranch }, id: \.self) { branch in
+                    ForEach(refs.otherBranches, id: \.self) { branch in
                         Text(branch).tag(branch)
                     }
                 }

@@ -33,14 +33,11 @@ extension RuleStudioWorld {
         try await GitBranchDiffService().listAvailableRefs(at: files.project)
     }
 
-    /// The menu under **Compare with**, as `GitBranchDiffView` fills it: every branch but the current one, unless git
-    /// lists only one, then the tags.
+    /// The menu under **Compare with**, as `GitBranchDiffView` fills it: every branch but the current one, then the
+    /// tags.
     func offeredReferences() async throws -> [(section: String, name: String)] {
         let references = try await gitReferences()
-        let others = references.branches.count > 1
-            ? references.branches.filter { $0 != references.currentBranch }
-            : []
-        return others.map { ("Branches", $0) } + references.tags.map { ("Tags", $0) }
+        return references.otherBranches.map { ("Branches", $0) } + references.tags.map { ("Tags", $0) }
     }
 
     /// What Branch Diff says once the user has chosen `name` and clicked **Compare**.

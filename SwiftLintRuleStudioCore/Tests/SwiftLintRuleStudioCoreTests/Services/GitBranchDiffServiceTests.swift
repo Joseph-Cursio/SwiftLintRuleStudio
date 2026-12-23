@@ -76,8 +76,24 @@ struct GitBranchDiffServiceTests {
         let service = GitBranchDiffService(gitService: GitServiceActor())
         let refs = try await service.listAvailableRefs(at: repoDir)
 
-        #expect(refs.currentBranch.isEmpty == false)
-        #expect(refs.branches.contains("feature-a"))
+        let current = try #require(refs.currentBranch)
+        #expect(refs.branches.sorted() == [current, "feature-a"].sorted())
+        #expect(refs.otherBranches == ["feature-a"])
+    }
+
+    @Test("With a commit checked out, only the branches are listed, and none is current")
+    func testListRefsWithoutABranch() async throws {
+        let repoDir = try createTempGitRepo(initialConfig: "line_length: 120\n")
+        defer { cleanup(repoDir) }
+        try createBranch(at: repoDir, name: "feature-a", config: "line_length: 140\n")
+        try shellExec("/usr/bin/git", args: ["checkout", "--detach"], at: repoDir)
+
+        let refs = try await GitBranchDiffService(gitService: GitServiceActor()).listAvailableRefs(at: repoDir)
+
+        #expect(refs.currentBranch == nil)
+        #expect(refs.branches.count == 2)
+        #expect(refs.otherBranches == refs.branches)
+        #expect(refs.otherBranches.contains("feature-a"))
     }
 
     @Test("Compares config between branches")

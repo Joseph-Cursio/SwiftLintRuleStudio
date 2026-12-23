@@ -43,12 +43,17 @@ extension RuleStudioSteps {
         }
         try registry.define("Branch Diff shows {word} as the current branch") { @MainActor world, context in
             let current = try await world.gitReferences().currentBranch
-            try expectEqual(current, context.arguments[0].text, what: "The current branch")
+            try expectEqual(current ?? "none", context.arguments[0].text, what: "The current branch")
+        }
+        try registry.define("Branch Diff says no branch is checked out") { @MainActor world, _ in
+            if let current = try await world.gitReferences().currentBranch {
+                throw StepFailure("Branch Diff shows the current branch, \(current).")
+            }
         }
         try registry.define("Branch Diff says the project is not in a git repository") { @MainActor world, _ in
             do {
                 let current = try await world.gitReferences().currentBranch
-                throw StepFailure("Branch Diff shows the current branch, \(current).")
+                throw StepFailure("Branch Diff shows the current branch, \(current ?? "none").")
             } catch GitBranchDiffError.notGitRepo {
                 // As the step says.
             }

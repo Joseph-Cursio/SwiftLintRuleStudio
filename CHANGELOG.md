@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Branch Diff says that no branch is checked out while a tag or a single commit is, and offers every branch (#294). It listed "(HEAD detached at …)" as a branch
 - Branch Diff clears the comparison when another branch is chosen (#295). The old one stayed, under the new branch's name
 - Branch Diff follows the workspace when another one is opened with it on screen (#293). It went on showing the one before
 - A Swift project inside a folder named `Build`, `Pods`, `Carthage`, `DerivedData` or `node_modules` can be opened (#288). Before, the app said it wasn't a Swift project unless it had a Swift file, a package or an Xcode project at its top, and Rule Audit left out how many files it had checked. In `/tmp` and `/var` the app now looks for Swift files as deep as elsewhere

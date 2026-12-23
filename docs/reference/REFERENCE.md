@@ -476,7 +476,7 @@ The Git Branch Diff panel compares the current workspace's `.swiftlint.yml` agai
 
 **Prerequisites:** The workspace must be inside a git repository. If it is not, an error "The workspace is not a git repository" is shown.
 
-**Available refs:** The panel lists all local branches and all tags. The current branch is identified separately.
+**Available refs:** The panel lists all local branches and all tags. The current branch is identified separately; with a tag or a single commit checked out, the panel says that no branch is.
 
 **Comparison:** Fetches the `.swiftlint.yml` content from the selected ref using `git show <ref>:<path>` and compares it with the current file the way [Compare Configs](#compare-configs) does, with Current and the branch name in place of Left and Right. If the config file does not exist on the selected ref, an error is shown. Choosing another ref clears the last comparison.
 

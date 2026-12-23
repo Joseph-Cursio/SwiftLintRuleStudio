@@ -11,12 +11,18 @@ import LintStudioCore
 // MARK: - Types
 
 public struct GitRefs: Sendable {
-    public let currentBranch: String
+    /// Nil while a tag or a single commit is checked out.
+    public let currentBranch: String?
     public let branches: [String]
     public let tags: [String]
 
+    /// The branches there are to compare with: every one but the current.
+    public var otherBranches: [String] {
+        branches.filter { $0 != currentBranch }
+    }
+
     public init(
-        currentBranch: String,
+        currentBranch: String?,
         branches: [String],
         tags: [String]
     ) {
@@ -69,6 +75,7 @@ public enum GitBranchDiffError: LocalizedError, Sendable {
 
 public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable {
     private let gitService: GitServiceProtocol
+    private let reader = GitRepositoryReader()
     private let _comparisonService: ConfigComparisonServiceProtocol?
 
     public init(
@@ -90,10 +97,11 @@ public final class GitBranchDiffService: GitBranchDiffServiceProtocol, Sendable 
         guard isRepo else { throw GitBranchDiffError.notGitRepo }
 
         let currentBranch = try await gitService.getCurrentBranch(at: repoPath)
-        let branches = try await gitService.listBranches(at: repoPath)
+        let branches = try await reader.branches(at: repoPath)
         let tags = try await gitService.listTags(at: repoPath)
 
-        return GitRefs(currentBranch: currentBranch, branches: branches, tags: tags)
+        // Git's name for what is checked out, where that isn't a branch.
+        return GitRefs(currentBranch: currentBranch == "HEAD" ? nil : currentBranch, branches: branches, tags: tags)
     }
 
     public func compareConfigWithBranch(

@@ -35,17 +35,15 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | Branches | release      |
         | Tags     | 1.0          |
 
-    # The app also offers "(HEAD detached at 1.0)", as if it were a branch, and shows HEAD as the current one:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/294
-    @wip
-    Scenario: With a tag checked out, every branch is offered
+    Scenario: With a tag checked out, no branch is current, and every one is offered
       Given the project is a git repository, on the branch main
       And the tag 1.0 has this .swiftlint.yml:
         """yaml
         line_length: 100
         """
       And the tag 1.0 is checked out
-      Then Branch Diff offers:
+      Then Branch Diff says no branch is checked out
+      And Branch Diff offers:
         | section  | name |
         | Branches | main |
         | Tags     | 1.0  |
