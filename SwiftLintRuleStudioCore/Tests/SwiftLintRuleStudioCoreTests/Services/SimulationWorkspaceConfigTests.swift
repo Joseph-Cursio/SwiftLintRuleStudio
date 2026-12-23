@@ -108,15 +108,27 @@ struct SimulationWorkspaceConfigTests {
         #expect(error?.reason.contains("falls back to its default configuration") == true)
     }
 
-    @Test("a root config SwiftLint can't read is replaced by the defaults, as SwiftLint replaces it")
-    func unreadableRootConfigFallsBack() throws {
-        let layout = try makeLayout(config: "line_length: [\n")
+    @Test("a root config that is a list is read as empty, as SwiftLint reads it")
+    func rootConfigWithoutMappingIsEmpty() throws {
+        let layout = try makeLayout(config: "- todo\n")
         defer { layout.remove() }
 
         let shadow = try makeShadow(layout)
         defer { shadow.cleanup() }
 
         #expect(try loadConfig(at: shadow.root.appendingPathComponent(".swiftlint.yml")).disabledRules == nil)
+    }
+
+    @Test("a root config SwiftLint can't read fails the simulation and leaves no container")
+    func unreadableRootConfigFails() throws {
+        let layout = try makeLayout(config: "line_length: [\n")
+        defer { layout.remove() }
+
+        // SwiftLint lints with its defaults, whatever is turned on here.
+        #expect(throws: RejectedConfigurationError.self) {
+            _ = try makeShadow(layout)
+        }
+        #expect(layout.containers.isEmpty)
     }
 
     @Test(
