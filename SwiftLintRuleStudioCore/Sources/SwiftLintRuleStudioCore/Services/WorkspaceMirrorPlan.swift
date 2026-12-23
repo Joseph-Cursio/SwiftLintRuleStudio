@@ -82,7 +82,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// through a link, and there takes it for a nested config.
     var repeatedConfigPaths: Set<String> = []
     /// Where a config with nothing in it goes, relative to the container: above each copy in the outside
-    /// folder that has none. See ``stopLookups(from:)``.
+    /// folder that has none (see ``stopLookups(from:)``), and in the container itself, outside `/private`, where
+    /// SwiftLint would go on past it.
     private(set) var emptyConfigPaths: [String] = []
     /// Whether SwiftLint, looking for some file's nested config, may climb out of the mirror's
     /// container — and so find a config above it that nothing in the workspace sees.
@@ -187,6 +188,11 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
         stopLookups(from: regions)
         climbsPastContainer = canClimbPastContainer(regions, scope: scope)
+        if climbsPastContainer, !scope.isUnderPrivate, !scope.referencedConfigs.contains(where: Self.isAtTop) {
+            // No config is above the workspace, or one would be here.
+            emptyConfigPaths.append(ConfigTreeDiscovery.configFileName)
+            climbsPastContainer = false
+        }
         var seen: Set<String> = []
         configs = configs.filter { seen.insert($0.path).inserted }.sorted { $0.path < $1.path }
         settleRootConfiguration()
@@ -239,7 +245,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         guard Self.reachesBeside(regions, scope: scope) || scope.isUnderPrivate,
               let above = Self.nearestConfig(from: anchorURL, fileManager: fileManager, skipping: graph)
         else { return }
-        if let referenced = configs.first(where: { $0.path == ConfigTreeDiscovery.configFileName }) {
+        if let referenced = configs.first(where: Self.isAtTop) {
             throw MirrorUnsupportedSetupError(
                 reason: "The configuration pulls in \(referenced.source.path), and SwiftLint also applies "
                     + "\(above.path) to the files beside the workspace; one copy can't hold both."
@@ -263,10 +269,13 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
     }
 
+    /// Whether `config` is the one in the container itself.
+    private static func isAtTop(_ config: File) -> Bool { config.path == ConfigTreeDiscovery.configFileName }
+
     /// Whether a lookup can get out of the container without meeting a config that stops it — one the
     /// configuration doesn't already include.
     private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
-        let atContainer = configs.first { $0.path == ConfigTreeDiscovery.configFileName }
+        let atContainer = configs.first(where: Self.isAtTop)
         if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
         return scope.isUnderPrivate || Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
     }

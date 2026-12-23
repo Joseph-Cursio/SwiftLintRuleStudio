@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A `.swiftlint.yml` in the home folder no longer stops the audit of a workspace elsewhere whose configuration reaches folders beside it
 - Turning `custom_rules` on or off works beneath an `only_rules`, in a `parent_config` or in the file itself (#221). SwiftLint goes by each custom rule's own name there, so the app now writes those names too. Beneath a parent's `only_rules`, turning it off used to leave the custom rules running, and turning it on started none, though the app showed the change as made. Rule Audit counts the custom rules that turning it on would start
 - `custom_rules` shows as on when `only_rules` names a custom rule but not `custom_rules`, as SwiftLint runs that rule (#128)
 - The change summary and Compare Configs list a custom rule that starts or stops while others go on running, or that only one project's `parent_config` defines

@@ -167,8 +167,8 @@ struct WorkspaceMirrorPlanTests {
         #expect(!plan.climbsPastContainer, "the config at the container stops lookups there")
     }
 
-    @Test("outside /private, with no config above to stop them, lookups from beside the workspace climb out")
-    func besideLinkWithNothingAboveClimbs() throws {
+    @Test("outside /private, with no config above, an empty one stops lookups from beside the workspace")
+    func besideLinkWithNothingAboveIsStopped() throws {
         let layout = try makeLayout()
         defer { try? FileManager.default.removeItem(at: layout.base) }
         try requireNoConfigAbove(layout.base)
@@ -176,7 +176,8 @@ struct WorkspaceMirrorPlanTests {
 
         let plan = try WorkspaceMirrorPlan.make(for: scope(of: layout.workspace).underPrivate(false))
 
-        #expect(plan.climbsPastContainer)
+        #expect(plan.emptyConfigPaths == [".swiftlint.yml"])
+        #expect(!plan.climbsPastContainer)
     }
 
     @Test("outside /private, a config on the way up from a linked file stops its lookup, unless it's the parent config",
@@ -198,7 +199,8 @@ struct WorkspaceMirrorPlanTests {
         let plan = try WorkspaceMirrorPlan.make(for: scope(of: workspace).underPrivate(false))
 
         #expect(plan.anchor == resolved(base))
-        #expect(plan.climbsPastContainer == (parent == "mid/.swiftlint.yml"))
+        #expect(plan.emptyConfigPaths == (parent == "mid/.swiftlint.yml" ? [".swiftlint.yml"] : []))
+        #expect(!plan.climbsPastContainer)
     }
 
     @Test("under /private, lookups from the workspace's own files climb out of the container; elsewhere they don't")
