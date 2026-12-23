@@ -73,4 +73,18 @@ struct ViolationStorageSuppressionTests {
         #expect(second.suppressionReason == "Suppressed together")
         #expect(second.resolvedAt != nil)
     }
+
+    @Test("Only open violations count as current for a rule")
+    func countsOpenViolations() async throws {
+        let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()
+        let workspaceId = UUID()
+        let violations = (0..<4).map { _ in ViolationStorageTestHelpers.createTestViolation() }
+        try await storage.storeViolations(violations, for: workspaceId)
+        try await storage.suppressViolations([violations[0].id], reason: "Not applicable")
+        try await storage.resolveViolations([violations[1].id])
+
+        let filter = ViolationFilter.current(of: violations[0].ruleID)
+
+        #expect(try await storage.getViolationCount(filter: filter, workspaceId: workspaceId) == 2)
+    }
 }

@@ -125,7 +125,7 @@ Code samples that would be flagged (triggering) and compliant alternatives (non-
 
 **Current Violations**
 
-A count badge shows how many violations this rule has found in your current workspace, updated after each analysis run.
+A count badge shows how many open violations this rule has in your current workspace, updated after each analysis run. It leaves out the ones you suppressed or marked as resolved.
 
 **Related Rules & Swift Evolution Links**
 

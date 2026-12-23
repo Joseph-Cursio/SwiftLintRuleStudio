@@ -59,7 +59,10 @@ struct RuleDetailViewViolationCountTests {
     /// one of the same rule and two of another rule.
     private static func storageWithViolations() -> MockViolationStorageForViewModel {
         let storage = MockViolationStorageForViewModel()
+        var resolved = ViolationInspectorViewModelTestHelpers.createTestViolation(line: 7)
+        resolved.resolvedAt = .now
         storage.storedViolations = [
+            resolved,
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 1),
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 2),
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 3),
@@ -123,8 +126,8 @@ struct RuleDetailViewViolationCountTests {
 
     // MARK: - Loading
 
-    @Test("Counts the rule's unsuppressed stored violations")
-    func countsUnsuppressedViolationsOfTheRule() async {
+    @Test("Counts the rule's open stored violations")
+    func countsOpenViolationsOfTheRule() async {
         let count = RuleViolationCount()
         await Self.load(count, storage: Self.storageWithViolations())
         #expect(count.state == .loaded(3))

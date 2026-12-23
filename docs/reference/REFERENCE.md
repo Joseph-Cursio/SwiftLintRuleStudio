@@ -186,7 +186,7 @@ After a successful save, a "Configuration Saved" alert confirms the write. The a
 
 ### Current Violations Count
 
-Shows how many violations the rule currently has in the workspace, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange.
+Shows how many open violations the rule has in the workspace, neither suppressed nor resolved, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange.
 
 ### Related Rules
 
@@ -241,6 +241,8 @@ Three count badges are always visible above the violation list:
 | **Total** | Count of violations matching current filters |
 | **Errors** | Count of `.error` severity violations in the filtered set |
 | **Warnings** | Count of `.warning` severity violations in the filtered set |
+
+These count suppressed and resolved violations too, since the list has them. The number on the app's Dock icon and the notification after an analysis count only open ones, as the Dashboard does.
 
 ### Warning Threshold Banner
 

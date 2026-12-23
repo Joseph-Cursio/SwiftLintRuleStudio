@@ -82,6 +82,10 @@ class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sen
             filtered = filtered.filter { !$0.suppressed }
         }
 
+        if filter.onlyOpen {
+            filtered = filtered.filter(\.isOpen)
+        }
+
         if let filePaths = filter.filePaths {
             filtered = filtered.filter { filePaths.contains($0.filePath) }
         }

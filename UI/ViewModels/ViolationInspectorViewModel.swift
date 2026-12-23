@@ -5,6 +5,7 @@
 //  ViewModel for managing violation inspection state
 //
 
+import AppKit
 import Combine
 import Foundation
 import Observation
@@ -68,6 +69,8 @@ class ViolationInspectorViewModel {
     @ObservationIgnored var cancellables = Set<AnyCancellable>()
     var workspaceId: UUID?
     var currentWorkspace: Workspace?
+    /// Puts a label on the app's icon in the Dock, or takes it off.
+    @ObservationIgnored var showDockBadge: (String?) -> Void = { NSApp.dockTile.badgeLabel = $0 }
     @ObservationIgnored var isInitialized = false
     @ObservationIgnored var isUpdatingSelection = false
 

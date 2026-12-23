@@ -46,7 +46,7 @@ extension ViolationInspectorViewModel {
         try await showStoredViolations(for: workspaceId, after: analysis)
     }
 
-    /// Shows the violations stored for `workspaceId`, badges the dock with their count and
+    /// Shows the violations stored for `workspaceId`, badges the dock with the count of the open ones and
     /// announces that the analysis finished.
     ///
     /// `analysis` is nil when it failed or a newer one superseded it. The stored violations are
@@ -64,9 +64,9 @@ extension ViolationInspectorViewModel {
         }
         violations = fetched
         updateFilteredViolations()
+        showDockBadge(dockBadgeLabel)
 #if os(macOS)
-        NSApp.dockTile.badgeLabel = fetched.isEmpty ? nil : "\(fetched.count)"
-        await postAnalysisCompleteNotification(count: fetched.count)
+        await postAnalysisCompleteNotification()
 #endif
     }
 
@@ -77,13 +77,11 @@ extension ViolationInspectorViewModel {
         workspaceId = nil
         selectedViolationId = nil
         selectedViolationIds.removeAll()
-#if os(macOS)
-        NSApp.dockTile.badgeLabel = nil
-#endif
+        showDockBadge(nil)
     }
 
     /// Repaint the violation list from storage without re-running analysis. Used
-    /// after suppress/resolve — those are pure DB mutations, so re-linting the whole
+    /// after a mark is put on or taken off — those are pure DB mutations, so re-linting the whole
     /// workspace just to reflect them would be wasteful (and, before the storage
     /// upsert, actively discarded the change).
     func reloadViolationsFromStorage() async throws {
@@ -92,8 +90,11 @@ extension ViolationInspectorViewModel {
             filter: ViolationFilter(),
             workspaceId: workspaceId
         )
+        // As above: the user may have switched the workspace while we awaited the fetch.
+        guard self.workspaceId == workspaceId else { return }
         violations = fetched
         updateFilteredViolations()
+        showDockBadge(dockBadgeLabel)
     }
 }
 
@@ -114,12 +115,10 @@ private extension ViolationInspectorViewModel {
     }
 
 #if os(macOS)
-    func postAnalysisCompleteNotification(count: Int) async {
+    func postAnalysisCompleteNotification() async {
         let content = UNMutableNotificationContent()
         content.title = "Analysis Complete"
-        content.body = count == 0
-            ? "No violations found"
-            : "\(count) violation\(count == 1 ? "" : "s") found"
+        content.body = analysisCompleteMessage
         content.sound = .default
         let request = UNNotificationRequest(
             identifier: UUID().uuidString, content: content, trigger: nil

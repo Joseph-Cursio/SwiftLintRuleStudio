@@ -137,6 +137,10 @@ extension ViolationStorageActor {
             parameters.append(0)
         }
 
+        if filter.onlyOpen {
+            conditions.append("suppressed = 0 AND resolved_at IS NULL")
+        }
+
         if let dateRange = filter.dateRange {
             conditions.append("detected_at >= ? AND detected_at <= ?")
             parameters.append(dateRange.lowerBound.timeIntervalSince1970)

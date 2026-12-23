@@ -229,7 +229,9 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | force_cast | Sources/A.swift:15 |      |
         | force_cast | Sources/A.swift:18 |      |
 
-  Rule: A marked violation stays in the list, and the Dashboard leaves it out
+  # The Dock badge and the notification after an analysis count as the Dashboard does. The cards above the list, and an
+  # export, have every violation.
+  Rule: A marked violation stays in the list, and the Dashboard and Rule Detail leave it out
 
     Scenario: The Dashboard counts neither suppressed nor resolved violations
       Given the user analyzes the project, and SwiftLint reports:
@@ -248,9 +250,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo       | Sources/B.swift:3  | Resolved                            |
         | todo       | Sources/B.swift:9  |                                     |
 
-    # The question is whether Rule Detail should leave out resolved violations too, as the Dashboard does.
-    @undecided
-    Scenario: Rule Detail leaves out suppressed violations, but counts resolved ones
+    Scenario: Rule Detail counts neither suppressed nor resolved violations
       Given the user analyzes the project, and SwiftLint reports:
         | rule | at                 |
         | todo | Sources/B.swift:3  |
@@ -258,7 +258,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo | Sources/B.swift:15 |
       When the user suppresses todo at Sources/B.swift:3, since "Tracked elsewhere"
       And the user marks todo at Sources/B.swift:9 as resolved
-      Then Rule Detail shows "2" for the violations of todo
+      Then Rule Detail shows "1" for the violations of todo
       And the Dashboard shows 0 for Errors and 1 for Warnings
 
   Rule: A project with no violations is not the same as one that hasn't been analyzed

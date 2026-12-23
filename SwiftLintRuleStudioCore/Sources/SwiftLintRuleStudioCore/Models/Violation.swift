@@ -23,6 +23,8 @@ public struct ViolationFilter: Sendable {
     public var filePaths: [String]?
     public var severities: [Severity]?
     public var suppression: SuppressionFilter
+    /// Whether to keep only violations that are still to be dealt with: see ``Violation/isOpen``.
+    public var onlyOpen: Bool
     public var dateRange: ClosedRange<Date>?
 
     nonisolated public init(
@@ -30,12 +32,14 @@ public struct ViolationFilter: Sendable {
         filePaths: [String]? = nil,
         severities: [Severity]? = nil,
         suppression: SuppressionFilter = .any,
+        onlyOpen: Bool = false,
         dateRange: ClosedRange<Date>? = nil
     ) {
         self.ruleIDs = ruleIDs
         self.filePaths = filePaths
         self.severities = severities
         self.suppression = suppression
+        self.onlyOpen = onlyOpen
         self.dateRange = dateRange
     }
 
@@ -43,9 +47,10 @@ public struct ViolationFilter: Sendable {
         Self()
     }
 
-    /// The violations of `ruleID` that Rule Detail counts as current: those that aren't suppressed.
+    /// The violations of `ruleID` that Rule Detail counts as current: those that are still open, as on the
+    /// Dashboard.
     nonisolated public static func current(of ruleID: String) -> Self {
-        Self(ruleIDs: [ruleID], suppression: .unsuppressedOnly)
+        Self(ruleIDs: [ruleID], onlyOpen: true)
     }
 }
 
@@ -71,7 +76,8 @@ public struct Violation: Identifiable, Codable, Hashable, Sendable {
         case suppressionReason
     }
 
-    /// Whether it is still to be dealt with: neither suppressed nor resolved. The Dashboard counts these.
+    /// Whether it is still to be dealt with: neither suppressed nor resolved. The Dashboard, Rule Detail, the Dock
+    /// badge and the notification after an analysis count these.
     nonisolated public var isOpen: Bool {
         !suppressed && resolvedAt == nil
     }
