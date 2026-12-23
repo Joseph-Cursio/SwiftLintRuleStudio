@@ -164,6 +164,30 @@ struct WorkspaceAnalyzerAnalysisTests {
         #expect(filePath == "Sources/Test.swift")
     }
 
+    @Test("A file in a folder beside the workspace keeps its whole path, though the folder's name starts the same")
+    func pathBesideWorkspace() async throws {
+        let mockCLI = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()
+        let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
+        defer { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) }
+        let path = workspace.path.path + "Shared/A.swift"
+        let entry: [String: Any] = [
+            "file": path, "line": 1, "severity": "Warning", "rule_id": "todo", "reason": "A todo",
+        ]
+        await WorkspaceAnalyzerTestHelpers.setupMockCLI(
+            mockCLI,
+            output: try JSONSerialization.data(withJSONObject: [entry])
+        )
+
+        let result = try await WorkspaceAnalyzerTestHelpers.withWorkspaceAnalyzer(
+            swiftLintCLI: mockCLI,
+            violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage()
+        ) { analyzer in
+            try await analyzer.analyze(workspace: workspace)
+        }
+
+        #expect(result.violations.map(\.filePath) == [path])
+    }
+
     @Test("WorkspaceAnalyzer handles missing column in violation")
     func testMissingColumn() async throws {
         let mockCLI = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()

@@ -2,11 +2,12 @@ import Foundation
 import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 
-/// Takes SwiftLint's place in Rule Audit, which counts what SwiftLint reports for the audit's copy of the project.
+/// Takes SwiftLint's place in Rule Audit, which counts what SwiftLint reports for the audit's copy of the project, and
+/// in an analysis, whose report the scenario gives.
 ///
-/// It holds what the project's Swift files break, and finds it where the configs in that copy run the rule. It reads
-/// them as the Config Map does. That the Config Map and Rule Audit agree with SwiftLint has tests of its own (see
-/// Specs/README.md).
+/// For the audit it holds what the project's Swift files break, and finds it where the configs in that copy run the
+/// rule. It reads them as the Config Map does. That the Config Map and Rule Audit agree with SwiftLint has tests of its
+/// own (see Specs/README.md).
 @MainActor
 final class StandInSwiftLint: SwiftLintCLIProtocol {
     nonisolated struct SwiftFile: Sendable {
@@ -31,6 +32,8 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
 
     let swiftFiles: [SwiftFile]
     let rules: [SwiftLintRuleStudioCore.Rule]
+    /// What an analysis reports, as JSON. Without it, an analysis fails.
+    var report: Data?
     /// What the audit asked for in vain, if anything.
     private(set) var notCovered: NotCovered?
 
@@ -116,6 +119,7 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
     func executeRuleDetailCommand(ruleId _: String) throws -> Data { throw NotCovered(what: "a rule's details") }
     func generateDocsForRule(ruleId _: String) throws -> String { throw NotCovered(what: "a rule's documentation") }
     func executeLintCommand(configPath _: URL?, workspacePath _: URL) throws -> Data {
-        throw NotCovered(what: "an analysis")
+        guard let report else { throw Stop(configurationFile: nil) }
+        return report
     }
 }

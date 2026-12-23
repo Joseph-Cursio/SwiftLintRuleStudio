@@ -95,7 +95,7 @@ final class DashboardViewModel {
         do {
             guard try await violationStorage.hasAnalysis(of: workspace.id) else { return nil }
             return try await violationStorage.fetchViolations(filter: .all, workspaceId: workspace.id)
-                .filter { !$0.suppressed && $0.resolvedAt == nil }
+                .filter(\.isOpen)
         } catch {
             problems.append("Couldn't load violations: \(error.localizedDescription)")
             return nil

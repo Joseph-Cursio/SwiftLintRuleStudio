@@ -26,7 +26,8 @@ struct ViolationStorageReanalysisTests {
         ruleID: String = "test_rule",
         filePath: String = "Test.swift",
         line: Int = 10,
-        message: String = "Test violation"
+        message: String = "Test violation",
+        column: Int = 5
     ) -> Violation {
         Violation(
             ruleID: ruleID,
@@ -34,7 +35,7 @@ struct ViolationStorageReanalysisTests {
             line: line,
             severity: .error,
             message: message,
-            column: 5,
+            column: column,
             detectedAt: Date.now
         )
     }
@@ -74,6 +75,50 @@ struct ViolationStorageReanalysisTests {
         #expect(fetched.count == 1)
         let violation = try #require(fetched.first)
         #expect(violation.resolvedAt != nil, "re-analysis must not clear an existing resolution")
+    }
+
+    /// A rule broken in columns 17 and 42 of a line: the columns the user suppresses, those the next analysis
+    /// reports, and those that are suppressed then.
+    struct NextReport: Sendable {
+        let marked: [Int]
+        let reported: [Int]
+        let suppressed: [Int]
+    }
+
+    nonisolated private static let nextReports = [
+        NextReport(marked: [42], reported: [17, 42], suppressed: [42]),
+        NextReport(marked: [42], reported: [42, 17], suppressed: [42]),
+        NextReport(marked: [42], reported: [42], suppressed: [42]),
+        NextReport(marked: [42], reported: [17], suppressed: []),
+        // One was added.
+        NextReport(marked: [42], reported: [17, 42, 60], suppressed: [42]),
+        // The line changed, and moved one or both.
+        NextReport(marked: [42], reported: [19, 44], suppressed: [44]),
+        NextReport(marked: [42], reported: [17, 44], suppressed: [44]),
+        // It lost one as well: this could be either, which matters if only one was suppressed.
+        NextReport(marked: [17], reported: [19], suppressed: []),
+        NextReport(marked: [42], reported: [19], suppressed: []),
+        NextReport(marked: [17, 42], reported: [19], suppressed: [19]),
+        // It gained one as well: any of them could be the new one.
+        NextReport(marked: [42], reported: [10, 24, 49], suppressed: []),
+        NextReport(marked: [17, 42], reported: [10, 24, 49], suppressed: []),
+        NextReport(marked: [42], reported: [17, 24, 49], suppressed: []),
+    ]
+
+    @Test("Each of a rule's findings in one line keeps its own suppression", arguments: nextReports)
+    func findingsInOneLineKeepTheirOwnSuppression(next: NextReport) async throws {
+        let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()
+        let workspaceId = UUID()
+        let findings = [Self.reportedFinding(column: 17), Self.reportedFinding(column: 42)]
+        try await storage.storeViolations(findings, for: workspaceId)
+        let markedIds = findings.filter { next.marked.contains($0.column ?? 0) }.map(\.id)
+        try await storage.suppressViolations(markedIds, reason: "Not applicable")
+
+        try await storage.storeViolations(next.reported.map { Self.reportedFinding(column: $0) }, for: workspaceId)
+
+        let fetched = try await storage.fetchViolations(filter: .all, workspaceId: workspaceId)
+        #expect(Set(fetched.map(\.column)) == Set(next.reported))
+        #expect(fetched.filter(\.suppressed).map(\.column) == next.suppressed)
     }
 
     @Test("Plain re-analysis with no edits preserves suppression across every finding")

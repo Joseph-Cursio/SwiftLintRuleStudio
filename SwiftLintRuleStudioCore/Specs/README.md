@@ -1,6 +1,6 @@
 # Specs: living documentation
 
-What SwiftLint Rule Studio does with a `.swiftlint.yml`, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a config and says exactly what the app makes of it.
+What SwiftLint Rule Studio does with a `.swiftlint.yml` and with the violations SwiftLint reports, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a config or a report and says exactly what the app makes of it.
 
 **Status: executed by `swift test`.** Every scenario is a test case of the `SwiftLintRuleStudioCoreSpecs` target, run against the library the app is built on. A file that doesn't parse fails the run, naming its file and line, rather than being left out. The repo has no CI, so the specs run when somebody runs the package's tests, which `scripts/ci_test.sh` does.
 
@@ -31,6 +31,7 @@ Specs/
     nested/                        which of a project's files apply in each of its folders
     rules/                         which rules run, and the lists that decide it
     saving/                        what a save changes in the file, and what it leaves as it was
+    violations/                    which violations the app lists, and what becomes of the user's marks on them
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
 ```
 
@@ -49,6 +50,7 @@ So far:
 - [history/backups.feature](Features/history/backups.feature): when a save makes a backup, which 50 the app keeps, what a restore does, and what becomes of the backups an earlier version of the app left in the project.
 - [health/health_score.feature](Features/health/health_score.feature): the grade of each score, what raises and lowers each of its five parts, and which recommendations appear.
 - [auditing/rule_audit.feature](Features/auditing/rule_audit.feature): which violations Rule Audit counts for a rule that is off, which rules it calls safe, and when it counts nothing and says why.
+- [violations/marking_violations.feature](Features/violations/marking_violations.feature): which violations are listed after an analysis, how long a violation stays suppressed or resolved, and what the Dashboard and Rule Detail count.
 
 The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
 
@@ -64,3 +66,5 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
 
 Rule Audit counts what SwiftLint reports, so for its scenarios `StandInSwiftLint.swift` takes SwiftLint's place. It reports the violations a scenario gives, where the configs in the audit's copy of the project run the rule, and reads those configs as the Config Map does. That the audit agrees with SwiftLint is checked by the simulation tests in `SwiftLintRuleStudioCoreTests`, which run the installed `swiftlint`, and in `SwiftLintInProcessBackend`.
+
+The scenarios about violations give SwiftLint's report themselves, and the same stand-in hands it to the app. The database is the app's own, in the scenario's folder.

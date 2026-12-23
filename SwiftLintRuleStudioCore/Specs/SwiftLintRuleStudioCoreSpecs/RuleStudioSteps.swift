@@ -41,6 +41,7 @@ enum RuleStudioSteps {
         try defineHistory(in: &registry)
         try defineHealth(in: &registry)
         try defineAuditing(in: &registry)
+        try defineViolations(in: &registry)
         return registry
     }
 
