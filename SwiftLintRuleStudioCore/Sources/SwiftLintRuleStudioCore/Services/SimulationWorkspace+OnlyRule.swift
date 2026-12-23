@@ -19,21 +19,13 @@ extension SimulationWorkspace {
     /// - `custom_rules` reports under each custom rule's own name, and `--only-rule` keeps only
     ///   the custom rules it names, so linted alone it finds nothing; a custom rule linted alone
     ///   loses whatever the configs say about the others.
-    /// - A nested config SwiftLint rejects for listing `only_rules` beside `disabled_rules` or
-    ///   `opt_in_rules`, which ``applyRule(_:isOptIn:isAnalyzer:parameterOverrides:)`` could
-    ///   only rewrite into one SwiftLint accepts; see ``keepsOff(_:_:)``.
     func onlyRule(for ruleId: String) -> String? {
         guard ruleId != "superfluous_disable_command",
               ruleId != "custom_rules",
               !customRuleIds.contains(ruleId) else {
             return nil
         }
-        let hasRejectedOnlyRules = configs.contains { entry in
-            let config = entry.original
-            return !entry.isRootConfiguration && config.onlyRules?.isEmpty == false
-                && (config.disabledRules?.isEmpty == false || config.optInRules?.isEmpty == false)
-        }
-        return hasRejectedOnlyRules ? nil : ruleId
+        return ruleId
     }
 
     /// Whether `entry` is a nested config whose `only_rules` leaves `ruleId` out, under any of

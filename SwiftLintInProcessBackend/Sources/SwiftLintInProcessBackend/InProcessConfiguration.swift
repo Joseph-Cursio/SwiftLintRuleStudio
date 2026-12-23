@@ -1,12 +1,20 @@
 import Foundation
+import SwiftLintCLISeam
 import SwiftLintFramework
 import Yams
 
-enum InProcessConfigurationError: LocalizedError {
+enum InProcessConfigurationError: LocalizedError, ConfigurationFileError {
     case unreadable(file: URL, reason: String)
     case versionMismatch(file: URL, pinned: String)
     case usesWorkingDirectory(file: URL)
     case customRulesNeedSourceKit
+
+    var configurationFile: URL? {
+        switch self {
+        case .unreadable(let file, _), .versionMismatch(let file, _), .usesWorkingDirectory(let file): file
+        case .customRulesNeedSourceKit: nil
+        }
+    }
 
     var errorDescription: String? {
         switch self {

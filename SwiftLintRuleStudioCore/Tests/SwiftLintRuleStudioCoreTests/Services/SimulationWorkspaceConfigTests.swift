@@ -83,17 +83,21 @@ struct SimulationWorkspaceConfigTests {
 
     // MARK: - Configs SwiftLint can't read, or reads as empty
 
-    @Test("a nested config SwiftLint can't read fails the simulation and leaves no container")
-    func unreadableNestedConfigFails() throws {
+    @Test("a nested config SwiftLint can't read is mirrored as it is, and one that is a list as empty")
+    func unreadableNestedConfigIsKept() throws {
         let layout = try makeLayout(config: "disabled_rules:\n  - todo\n")
         defer { layout.remove() }
         try write("line_length: [\n", to: layout.workspace.appendingPathComponent("Sources/.swiftlint.yml"))
+        try write("- todo\n", to: layout.workspace.appendingPathComponent("Sources/Sub/.swiftlint.yml"))
 
-        // SwiftLint stops on it; skipping it would hand the folder the root config instead.
-        #expect(throws: MirrorUnsupportedSetupError.self) {
-            _ = try makeShadow(layout)
-        }
-        #expect(layout.containers.isEmpty)
+        let shadow = try makeShadow(layout)
+        defer { shadow.cleanup() }
+        try shadow.applyRule("force_cast", isOptIn: false, isAnalyzer: false, parameterOverrides: nil)
+
+        // SwiftLint stops on the first where it needs it; skipping either would hand the folder the root config.
+        let kept = try String(contentsOfFile: shadow.root.path + "/Sources/.swiftlint.yml", encoding: .utf8)
+        let list = try loadConfig(at: shadow.root.appendingPathComponent("Sources/Sub/.swiftlint.yml"))
+        #expect(kept == "line_length: [\n" && list.disabledRules == nil)
     }
 
     @Test("a config the root config pulls in that SwiftLint can't read fails the simulation, saying what follows")

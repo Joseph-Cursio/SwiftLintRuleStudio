@@ -55,4 +55,57 @@ struct InProcessOnlyRuleSimulationTests {
         #expect(results["line_length"]?.affectedFiles == ["A.swift"])
         #expect(results["empty_count"]?.affectedFiles == ["A.swift", "Legacy/B.swift"])
     }
+
+    @Test(
+        "A nested config SwiftLint can't use fails a simulation by name where it is needed, and only there",
+        arguments: [
+            "only_rules: [force_cast]\ndisabled_rules: [todo]\n",
+            "variable_name: error\nidentifier_name: error\n",
+            "line_length: [\n",
+        ]
+    )
+    func unusableNestedConfig(nested: String) async throws {
+        let files = [
+            "A.swift": "let a = 1\n",
+            "Vendor/.swiftlint.yml": nested,
+            "Vendor/V.swift": "let v = 1\n",
+            // With the same problem, but nothing to lint, so never the one SwiftLint stops on.
+            "Docs/.swiftlint.yml": nested,
+        ]
+        let needed = try makeWorkspace(files)
+        let excluded = try makeWorkspace(files.merging([".swiftlint.yml": "excluded: [Vendor]\n"]) { $1 })
+        defer { [needed, excluded].forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        let failed = try await counts(["identifier_name"], in: needed)["identifier_name"]
+        let counted = try await counts(["identifier_name"], in: excluded)["identifier_name"]
+
+        guard case .failed(let reason) = failed?.measurement else {
+            Issue.record("Not failed")
+            return
+        }
+        #expect(reason?.hasPrefix("SwiftLint stops with an error on Vendor/.swiftlint.yml, so") == true)
+        #expect(counted?.affectedFiles == ["A.swift"])
+    }
+
+    @Test("A nested config reached through a link is named as the workspace holds it", arguments: ["Link", "vendor"])
+    func unusableNestedConfigByAnotherPath(included: String) async throws {
+        let root = try makeWorkspace([
+            ".swiftlint.yml": "included: [\(included)]\n",
+            "Vendor/.swiftlint.yml": "line_length: [\n",
+            "Vendor/V.swift": "let v = 1\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createSymbolicLink(
+            atPath: root.appendingPathComponent("Link").path,
+            withDestinationPath: "Vendor"
+        )
+
+        let failed = try await counts(["identifier_name"], in: root)["identifier_name"]
+
+        guard case .failed(let reason) = failed?.measurement else {
+            Issue.record("Not failed")
+            return
+        }
+        #expect(reason?.hasPrefix("SwiftLint stops with an error on Vendor/.swiftlint.yml, so") == true)
+    }
 }

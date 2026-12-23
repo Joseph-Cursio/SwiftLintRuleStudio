@@ -25,6 +25,8 @@ final class SimulationWorkspace {
         var isRootConfiguration = false
         /// The user's file its `baseline` names, which the mirror gets a copy of.
         var baseline: URL?
+        /// Set for a nested config SwiftLint can't use, which is written as it is, not from ``original``.
+        var unusable: UnusableNestedConfig?
     }
 
     /// Root of the shadow tree. It moves on every ``applyRule(_:isOptIn:isAnalyzer:parameterOverrides:)``,
@@ -39,7 +41,7 @@ final class SimulationWorkspace {
     /// The real folder the container stands for.
     private let anchor: String?
     /// The workspace's real path, whose copy is the root.
-    private let workspaceRoot: String?
+    let workspaceRoot: String?
     let configs: [ConfigEntry]
     /// The names the configs' `custom_rules` define, which SwiftLint reports their violations under.
     let customRuleIds: Set<String>
@@ -108,7 +110,8 @@ final class SimulationWorkspace {
     ///
     /// Each config written is read back as SwiftLint will read it. One it can't read, SwiftLint
     /// would replace with its defaults — every rule measuring as if nothing were configured — so
-    /// that throws ``MirrorConfigWriteError`` instead of linting.
+    /// that throws ``MirrorConfigWriteError`` instead of linting. An ``UnusableNestedConfig`` is written
+    /// as the user has it, and stops SwiftLint only where it would in the workspace.
     ///
     /// Each call also moves the mirror to a new path. The sandboxed edition runs
     /// SwiftLint in-process, where SwiftLint caches every config it loads from a file
@@ -139,6 +142,10 @@ final class SimulationWorkspace {
                 at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true
             )
+            if let unusable = entry.unusable {
+                try unusable.contents.write(to: destination)
+                continue
+            }
             if let baseline = entry.baseline, let copy = try MirrorBaseline.write(
                 baseline,
                 besideConfigAt: destination,

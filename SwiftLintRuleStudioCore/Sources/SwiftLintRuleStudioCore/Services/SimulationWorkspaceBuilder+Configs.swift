@@ -33,9 +33,10 @@ extension SimulationWorkspaceBuilder {
     /// A config with nothing in it, or only comments, is mirrored empty: SwiftLint finds it and
     /// looks no further up, so leaving it out would hand its folder a config further up. One that the
     /// root config pulls in and SwiftLint can't read it replaces with its defaults, the root config with it,
-    /// so turning a rule on there may change nothing; and a nested one it stops on. For either the simulation
-    /// stops (``MirrorUnsupportedSetupError``), as it has by now for a root config SwiftLint can't read
-    /// (``RejectedConfigurationError``).
+    /// so turning a rule on there may change nothing. The simulation stops for it
+    /// (``MirrorUnsupportedSetupError``), as it has by now for a root config SwiftLint can't read
+    /// (``RejectedConfigurationError``). A nested one SwiftLint stops on, but only where it needs it, so
+    /// that is mirrored as it is (``UnusableNestedConfig``).
     func loadConfigs(
         of plan: WorkspaceMirrorPlan,
         for workspace: Workspace,
@@ -44,17 +45,17 @@ extension SimulationWorkspaceBuilder {
         var entries: [SimulationWorkspace.ConfigEntry] = []
         var customRuleIds: Set<String> = []
         var haveRoot = false
-        let rootPrefix = plan.lintRoot + "/"
 
         for file in plan.configs {
-            // Relative to the lint root; a config beside it, outside the workspace, climbs out.
-            let relative = file.path.hasPrefix(rootPrefix)
-                ? String(file.path.dropFirst(rootPrefix.count))
-                : WorkspaceMirrorPlan.relative(from: plan.lintRoot, to: file.path)
+            let relative = Self.pathFromLintRoot(of: file, plan: plan)
             let isRoot = relative == ConfigTreeDiscovery.configFileName
             // The seed below stands in for a root config that holds no mapping, which SwiftLint reads as empty.
             let isPulledIn = plan.referencedConfigPaths.contains(file.path)
-            guard var config = try Self.read(file, isRoot: isRoot, isPulledIn: isPulledIn) else { continue }
+            if !isRoot, !isPulledIn, let unusable = try Self.unusable(file, plan: plan) {
+                entries.append(.init(relativePath: relative, original: .init(), unusable: unusable))
+                continue
+            }
+            guard var config = try Self.read(file, isRoot: isRoot) else { continue }
             Self.prepare(&config, readFrom: file.source, workspaceRoot: plan.workspaceRoot)
             customRuleIds.formUnion(RawConfigKeys.read(file.source)?.customRuleIds ?? [])
             if isRoot {
@@ -97,21 +98,46 @@ extension SimulationWorkspaceBuilder {
         return LoadedConfigs(entries: entries, customRuleIds: customRuleIds)
     }
 
-    /// The config `file` holds; empty for one with nothing in it, nil for a root config that isn't a
-    /// mapping. For any other that can't be read, the simulation stops.
+    /// A config's path relative to the lint root; one beside it, outside the workspace, climbs out.
+    private static func pathFromLintRoot(of file: WorkspaceMirrorPlan.File, plan: WorkspaceMirrorPlan) -> String {
+        let rootPrefix = plan.lintRoot + "/"
+        return file.path.hasPrefix(rootPrefix)
+            ? String(file.path.dropFirst(rootPrefix.count))
+            : WorkspaceMirrorPlan.relative(from: plan.lintRoot, to: file.path)
+    }
+
+    /// The config `file` holds; empty for one with nothing in it or, as SwiftLint reads it, no mapping,
+    /// but nil for a root config with none. For one the root config pulls in that can't be read, the
+    /// simulation stops.
     private static func read(
         _ file: WorkspaceMirrorPlan.File,
-        isRoot: Bool,
-        isPulledIn: Bool
+        isRoot: Bool
     ) throws -> YAMLConfigurationEngine.YAMLConfig? {
         do {
             return try YAMLConfigurationEngine.loadConfig(at: file.source)
         } catch {
             if isRoot { return nil }
+            if RawConfigKeys.read(file.source) != nil { return .init() }
             throw MirrorUnsupportedSetupError(
                 reason: "SwiftLint can't read the configuration at \(file.source.path) "
-                    + "(\(error.localizedDescription)), "
-                    + (isPulledIn ? "and falls back to its default configuration." : "and stops on it.")
+                    + "(\(error.localizedDescription)), and falls back to its default configuration."
+            )
+        }
+    }
+
+    /// The nested config `file` when SwiftLint can't use it, else nil: also for the root config again, which
+    /// Enable repairs. The simulation stops for one that can't be opened, as there is nothing to mirror.
+    private static func unusable(
+        _ file: WorkspaceMirrorPlan.File,
+        plan: WorkspaceMirrorPlan
+    ) throws -> UnusableNestedConfig? {
+        guard !plan.repeatedConfigPaths.contains(file.path) else { return nil }
+        do {
+            return try UnusableNestedConfig(at: file.source)
+        } catch {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration at \(file.source.path) can't be opened (\(error.localizedDescription)), "
+                    + "and SwiftLint stops when it needs it."
             )
         }
     }
