@@ -11,15 +11,19 @@ import SwiftLintCLISeam
 import Testing
 
 struct CancellableSwiftLintRunTests {
+    /// How many seconds a process that would run for 120 may take to be stopped. That takes well under one, but among
+    /// the whole suite a test can wait more than ten for its turn.
+    private static let stoppedWithin: TimeInterval = 60
+
     @Test("Cancelling the caller terminates the process and throws CancellationError")
     func cancellationTerminatesTheProcess() async throws {
         let started = Date()
         let run = Task {
             try await CancellableSwiftLintRun.run(
                 binary: URL(fileURLWithPath: "/bin/sleep"),
-                arguments: ["30"],
+                arguments: ["120"],
                 workingDirectory: FileManager.default.temporaryDirectory,
-                timeoutSeconds: 60
+                timeoutSeconds: 120
             )
         }
         try await Task.sleep(nanoseconds: 200_000_000)
@@ -28,7 +32,7 @@ struct CancellableSwiftLintRunTests {
         await #expect(throws: CancellationError.self) {
             _ = try await run.value
         }
-        #expect(Date().timeIntervalSince(started) < 10, "the 30-second process was stopped")
+        #expect(Date().timeIntervalSince(started) < Self.stoppedWithin, "the 120-second process was stopped")
     }
 
     @Test("A process that ignores SIGTERM is killed")
@@ -38,9 +42,9 @@ struct CancellableSwiftLintRunTests {
         let run = Task {
             try await CancellableSwiftLintRun.run(
                 binary: URL(fileURLWithPath: "/bin/sh"),
-                arguments: ["-c", "trap '' TERM; exec sleep 30"],
+                arguments: ["-c", "trap '' TERM; exec sleep 120"],
                 workingDirectory: FileManager.default.temporaryDirectory,
-                timeoutSeconds: 60
+                timeoutSeconds: 120
             )
         }
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -49,7 +53,7 @@ struct CancellableSwiftLintRunTests {
         await #expect(throws: CancellationError.self) {
             _ = try await run.value
         }
-        #expect(Date().timeIntervalSince(started) < 10, "the process ignoring SIGTERM was killed")
+        #expect(Date().timeIntervalSince(started) < Self.stoppedWithin, "the process ignoring SIGTERM was killed")
     }
 
     @Test("A lint run through the shell, as when swiftlint is found only on its PATH, is cancellable too")
@@ -58,9 +62,9 @@ struct CancellableSwiftLintRunTests {
         let run = Task {
             try await CancellableSwiftLintRun.run(
                 binary: URL(fileURLWithPath: "/bin/zsh"),
-                arguments: ["-c", "sleep 30"],
+                arguments: ["-c", "sleep 120"],
                 workingDirectory: FileManager.default.temporaryDirectory,
-                timeoutSeconds: 60
+                timeoutSeconds: 120
             )
         }
         try await Task.sleep(nanoseconds: 300_000_000)
@@ -69,7 +73,7 @@ struct CancellableSwiftLintRunTests {
         await #expect(throws: CancellationError.self) {
             _ = try await run.value
         }
-        #expect(Date().timeIntervalSince(started) < 10, "the shell and its command were stopped")
+        #expect(Date().timeIntervalSince(started) < Self.stoppedWithin, "the shell and its command were stopped")
     }
 
     @Test("The process runs with PWD naming its working directory, which SwiftLint fills ${PWD} from")
