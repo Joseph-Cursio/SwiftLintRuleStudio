@@ -137,7 +137,7 @@ nonisolated struct SwiftLintFileWalk: Sendable {
     /// The entries the merged configuration keeps: a config's `excluded` entries drop the same paths
     /// from what the configs before it include, and its `included` entries from what they exclude.
     /// The same path is one SwiftLint spells the same, so in `/tmp` and `/var` an entry of the first
-    /// config never is another's, and `Sources/` isn't `Sources`.
+    /// config is another's only where that one keeps its `/private`, and `Sources/` isn't `Sources`.
     func mergedEntries() -> (included: [Entry], excluded: [Entry]) {
         guard let real = realpath(workspace.path, nil) else { return ([], []) }
         defer { free(real) }

@@ -186,9 +186,15 @@ extension SimulationWorkspaceBuilder {
             // Quoted, as a variable's value may be one YAML takes for a number or a date.
             if path != reference { config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted) }
         }
-        config.included = config.included?.map { written in
-            MirrorPaths.mirroredInclusion(
-                ConfigPathVariables.fill(written, workspaceRoot: root),
+        config.included = config.included?.compactMap { written in
+            let filled = ConfigPathVariables.fill(written, workspaceRoot: root)
+            switch plan.privateEntries?.inclusion(filled, in: pulledIn?.source) {
+            case .cancelled: return nil
+            case .leadsNowhere: return MirrorScope.absentInclusion
+            case .relative, nil: break
+            }
+            return MirrorPaths.mirroredInclusion(
+                filled,
                 base: base,
                 workspaceRoot: root,
                 anchor: plan.anchor,
@@ -224,7 +230,8 @@ extension SimulationWorkspaceBuilder {
 
     /// Writes a root configuration's `excluded` entries to name in the mirror what they name in
     /// the workspace; see ``MirrorPaths/mirroredExclusion(_:base:anchor:outsideFolders:)``. One that names
-    /// something in several folders there has an entry for each.
+    /// something in several folders there has an entry for each. Under `/private` each is written as SwiftLint
+    /// reads it (see ``MirrorPrivateEntries``).
     /// The root config's are read relative to the workspace, and those of a config it pulls in,
     /// `pulledIn`, relative to that config's folder.
     private static func mirrorExclusions(
@@ -234,26 +241,58 @@ extension SimulationWorkspaceBuilder {
     ) throws {
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
         let base = pulledIn?.source.deletingLastPathComponent() ?? root
-        config.excluded = try config.excluded?.flatMap { written in
+        config.excluded = try config.excluded?.flatMap { written -> [String] in
             let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
             let entry = filled.isEmpty ? "." : filled
-            let mirrored = try MirrorPaths.mirroredExclusion(
-                entry,
-                base: base.path,
-                anchor: plan.anchor,
-                outsideFolders: plan.externalFolders
-            )
             let pattern = MirrorPaths.exclusionPattern(written, base: base, workspaceRoot: root)
-            guard plan.excludedPatterns.contains(pattern) else { return [mirrored] }
-            let further = try MirrorPaths.furtherExclusions(
-                for: entry,
-                naming: pattern,
-                base: base.path,
-                anchor: plan.anchor,
-                copies: plan.outsideCopies
-            )
-            return [mirrored] + further.filter { $0 != mirrored }
+            guard let privateEntries = plan.privateEntries else {
+                return try mirroredExclusions(entry, naming: pattern, base: base.path, plan: plan)
+            }
+            let asRead = ConfigPathVariables.fill(written, workspaceRoot: root)
+            switch privateEntries.exclusion(asRead, in: pulledIn?.source) {
+            case .cancelled:
+                return []
+
+            case .matchesNothing:
+                return [MirrorScope.absentExclusion]
+
+            case .hidden(let hidden):
+                // Absolute, or SwiftLint would drop the prefix; the container has another name for each rule.
+                let places = try mirroredExclusions(hidden, naming: hidden, base: plan.anchor, plan: plan)
+                return places.map { "\(plan.containersFolder)/\(MirrorScope.containerPattern)/\($0)" }
+
+            case .relative:
+                // SwiftLint has `${PWD}` with the prefix in the mirror, whether or not it does in the workspace.
+                let absolute = pattern + (MirrorPaths.namesFolder(entry) ? "/" : "")
+                let named = WorkingDirectoryVariable.starts(entry) ? absolute : entry
+                return try mirroredExclusions(named, naming: pattern, base: base.path, plan: plan)
+            }
         }
+    }
+
+    /// The entries to write for the `excluded` entry `entry`, which names `pattern`, in a config read relative to
+    /// the folder `base`.
+    private static func mirroredExclusions(
+        _ entry: String,
+        naming pattern: String,
+        base: String,
+        plan: WorkspaceMirrorPlan
+    ) throws -> [String] {
+        let mirrored = try MirrorPaths.mirroredExclusion(
+            entry,
+            base: base,
+            anchor: plan.anchor,
+            outsideFolders: plan.externalFolders
+        )
+        guard plan.excludedPatterns.contains(pattern) else { return [mirrored] }
+        let further = try MirrorPaths.furtherExclusions(
+            for: entry,
+            naming: pattern,
+            base: base,
+            anchor: plan.anchor,
+            copies: plan.outsideCopies
+        )
+        return [mirrored] + further.filter { $0 != mirrored }
     }
 
     /// The file a prepared config's `baseline` names.

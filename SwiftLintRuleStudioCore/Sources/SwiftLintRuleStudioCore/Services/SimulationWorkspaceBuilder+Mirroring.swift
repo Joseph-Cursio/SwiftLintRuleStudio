@@ -50,7 +50,8 @@ extension SimulationWorkspaceBuilder {
             throw error
         }
         do {
-            let plan = try WorkspaceMirrorPlan.make(for: scope, outsideEntryLimit: limit, fileManager: fileManager)
+            var plan = try WorkspaceMirrorPlan.make(for: scope, outsideEntryLimit: limit, fileManager: fileManager)
+            plan.containersFolder = container.deletingLastPathComponent().path
             if plan.climbsPastContainer,
                let stray = WorkspaceMirrorPlan.nearestConfig(from: parent, fileManager: fileManager) {
                 // The copy's own lookups would find it; the workspace's never do.

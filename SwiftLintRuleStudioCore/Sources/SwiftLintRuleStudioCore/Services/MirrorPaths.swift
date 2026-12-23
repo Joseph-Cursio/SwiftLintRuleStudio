@@ -54,9 +54,9 @@ nonisolated enum MirrorPaths {
         return unprivate(absolute(entry, base: entryBase.path) ?? entry)
     }
 
-    /// The absolute `pattern` as SwiftLint matches it: under `/tmp`, `/var` or `/etc`, which are
-    /// `/private`'s, it matches a path either way, so without that prefix, as the mirror spells
-    /// paths; anywhere else as written.
+    /// The absolute `pattern` without its `/private` under `/tmp`, `/var` or `/etc`, which are the same
+    /// folders with and without it, as the mirror spells paths; anywhere else as written. In a workspace there
+    /// SwiftLint may tell the two spellings apart (see ``MirrorPrivateEntries``).
     static func unprivate(_ pattern: String) -> String {
         let rest = pattern.dropFirst("/private".count)
         let isFirmlinked = ["/tmp", "/var", "/etc"].contains { rest == $0 || rest.hasPrefix($0 + "/") }
