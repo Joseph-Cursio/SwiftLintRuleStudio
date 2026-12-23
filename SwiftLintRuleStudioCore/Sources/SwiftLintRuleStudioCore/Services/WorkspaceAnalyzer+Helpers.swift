@@ -273,13 +273,11 @@ public extension WorkspaceAnalyzer {
             let column = jsonDict["character"] as? Int
 
             let fullPath = URL(fileURLWithPath: filePath)
-            let relativePath: String
-            if fullPath.path.hasPrefix(workspacePath.path) {
-                let relative = fullPath.path.dropFirst(workspacePath.path.count)
-                relativePath = relative.hasPrefix("/") ? String(relative.dropFirst()) : String(relative)
-            } else {
-                relativePath = filePath
-            }
+            let workspaceFolder = workspacePath.path + "/"
+            // A file outside the workspace, which `included` can name, keeps its whole path.
+            let relativePath = fullPath.path.hasPrefix(workspaceFolder)
+                ? String(fullPath.path.dropFirst(workspaceFolder.count))
+                : filePath
 
             let violation = Violation(
                 ruleID: ruleID,
