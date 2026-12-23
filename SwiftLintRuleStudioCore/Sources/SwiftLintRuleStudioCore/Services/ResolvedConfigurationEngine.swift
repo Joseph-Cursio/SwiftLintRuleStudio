@@ -66,6 +66,7 @@ public struct ResolvedConfigurationEngine {
                 )
             }
         }
+        accumulator.settleCustomRules()
         // SwiftLint keeps the reporter of the first config it builds the root
         // configuration from, its default where that config names none.
         if tree.appliesRootConfiguration, let first = tree.rootGraph.first, let reporterName = first.config?.reporter {
@@ -147,14 +148,18 @@ public struct ResolvedConfigurationEngine {
     // MARK: - Merge
 
     /// Mutable state threaded through the layer chain.
-    private struct Accumulator {
+    struct Accumulator {
         let ruleKinds: RuleKinds
+        /// The lists of each layer, in the order they merge.
+        var lists: [(lists: RuleLists, layer: ConfigLayer)] = []
         /// Whether a list that counts here has `all` in it.
         var namesAll = false
         var disabled = AttributedSet()
         var optIn = AttributedSet()
         var analyzer = AttributedSet()
         var only: OnlyRules?
+        /// What a list turns on that starts nothing: see ``ResolvedConfiguration/rulesWithoutEffect``.
+        var withoutEffect = AttributedSet()
         var ruleConfigurations: [String: ResolvedRuleConfiguration] = [:]
         var excluded: [PathEntry] = []
         var included: [PathEntry] = []
@@ -177,7 +182,14 @@ public struct ResolvedConfigurationEngine {
                 disabledRules: disabled.decisions(),
                 optInRules: optIn.decisions(),
                 analyzerRules: analyzer.decisions(),
-                onlyRules: only.map { ResolvedOnlyRules(declaredBy: $0.declaredBy, rules: $0.rules.decisions()) },
+                onlyRules: only.map { only in
+                    ResolvedOnlyRules(
+                        declaredBy: only.declaredBy,
+                        rules: only.rules.decisions(),
+                        customRules: only.customRules
+                    )
+                },
+                rulesWithoutEffect: withoutEffect.decisions(),
                 ruleConfigurations: ruleConfigurations.values.sorted { $0.identifier < $1.identifier },
                 notOptedInRules: Set(unlisted.filter(ruleKinds.needsList)),
                 lacksRuleKinds: ruleKinds.isUnknown && (namesAll || !unlisted.isEmpty),
@@ -190,7 +202,7 @@ public struct ResolvedConfigurationEngine {
 
     /// An `excluded`/`included` entry: as the resolved configuration shows it, and
     /// the path SwiftLint compares it by.
-    private struct PathEntry {
+    struct PathEntry {
         let entry: AttributedValue<String>
         /// Absolute and standardized, with a trailing `/` if the entry is written as a folder:
         /// SwiftLint compares entries as URLs, which tell `Pods/` from `Pods`, and `.`, or an
@@ -217,9 +229,11 @@ public struct ResolvedConfigurationEngine {
     }
 
     /// The `only_rules` whitelist, from the deepest layer that declares one on.
-    private struct OnlyRules {
+    struct OnlyRules {
         let declaredBy: ConfigLayer
         var rules = AttributedSet()
+        /// The custom rules among them.
+        var customRules: Set<String> = []
     }
 
     private static func merge(
@@ -227,6 +241,7 @@ public struct ResolvedConfigurationEngine {
         layer: ConfigLayer,
         into accumulator: inout Accumulator
     ) {
+        accumulator.lists.append((RuleLists(config), layer))
         // An empty `only_rules` is no list (``YAMLConfig/usesOnlyRules``): SwiftLint
         // stays in default mode, and beneath a parent's list keeps the parent's.
         if let only = config.onlyRules, !only.isEmpty {

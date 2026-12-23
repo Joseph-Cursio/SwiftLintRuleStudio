@@ -17,6 +17,9 @@ struct AttributedSet {
 
     func contains(_ rule: String) -> Bool { members.contains(rule) }
 
+    /// The layer that last set `rule`, if it is in the set.
+    func layer(of rule: String) -> ConfigLayer? { attribution[rule] }
+
     mutating func remove(_ rule: String) {
         members.remove(rule)
         attribution[rule] = nil

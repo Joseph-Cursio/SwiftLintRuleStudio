@@ -119,7 +119,7 @@ public struct ConfigMapPresenter {
         if summary.declaresOnlyRules {
             // Rules, not entries, as SwiftLint reads the list and the inspector's notice
             // counts it: an alias beside its rule's current name is one rule.
-            let count = Set(RuleKinds.named(in: summary.onlyRules)).count
+            let count = ruleCount(ofOnlyRulesIn: config)
             return "only \(count) rule\(count == 1 ? "" : "s")"
         }
         var parts: [String] = []
@@ -141,6 +141,16 @@ public struct ConfigMapPresenter {
         return parts.joined(separator: ", ")
     }
 
+    /// How many rules the config's `only_rules` names. `custom_rules` there names each custom rule the file defines,
+    /// and none that another file does.
+    private static func ruleCount(ofOnlyRulesIn config: DiscoveredConfig) -> Int {
+        var names = Set(RuleKinds.named(in: config.summary.onlyRules))
+        if names.remove(RuleLists.customRulesId) != nil, let own = config.config {
+            names.formUnion(RuleLists(own).customRules)
+        }
+        return names.count
+    }
+
     // MARK: - Resolved display helpers
 
     private static func ruleRows(for resolved: ResolvedConfiguration) -> [ResolvedRuleRow] {
@@ -158,6 +168,16 @@ public struct ConfigMapPresenter {
         for decision in resolved.analyzerRules where rowsByRule[decision.identifier] == nil {
             rowsByRule[decision.identifier] = ResolvedRuleRow(
                 id: decision.identifier, state: "analyzer", setBy: decision.setBy.displayName, detail: nil
+            )
+        }
+        for decision in resolved.rulesWithoutEffect {
+            rowsByRule[decision.identifier] = ResolvedRuleRow(
+                id: decision.identifier,
+                state: decision.identifier == RuleLists.customRulesId
+                    ? "off (no custom rule named)"
+                    : "off (defined later)",
+                setBy: decision.setBy.displayName,
+                detail: nil
             )
         }
         for configuration in resolved.ruleConfigurations where rowsByRule[configuration.identifier] == nil {
@@ -195,7 +215,7 @@ public struct ConfigMapPresenter {
 
     private static func onlyRulesNotice(for resolved: ResolvedConfiguration) -> String? {
         guard let onlyRules = resolved.onlyRules else { return nil }
-        let count = onlyRules.rules.count
+        let count = onlyRules.count
         let declaredBy = onlyRules.declaredBy.displayName
         return "Only \(count) \(count == 1 ? "rule runs" : "rules run") here — only_rules set by \(declaredBy)."
     }
