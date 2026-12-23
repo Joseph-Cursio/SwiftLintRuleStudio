@@ -8,17 +8,17 @@ extension RuleStudioWorld {
     /// The app, started with the project open unless it is running already.
     private func app() throws -> RunningApp {
         try requireNothingRefused()
+        try requireRunning()
         if let runningApp { return runningApp }
-        let started = try RunningApp(files: files, settings: settings)
-        try openProject(in: started)
-        runningApp = started
+        let started = try launch()
+        try openProject()
         return started
     }
 
     /// The app opens only a folder with a Swift project in it.
-    private func openProject(in app: RunningApp) throws {
+    private func openProject() throws {
         try files.write("// swift-tools-version: 6.0\n", to: "Package.swift")
-        try app.open(files.project)
+        try open(files.project.lastPathComponent)
     }
 
     private func workspace(in app: RunningApp) throws -> Workspace {
@@ -156,17 +156,18 @@ extension RuleStudioWorld {
     /// `When the user quits the app and opens the project again`.
     func relaunch() throws {
         _ = try app()
-        runningApp = nil
-        _ = try app()
+        try quit()
+        try start()
+        try openProject()
     }
 
     /// `When the user opens … other projects, then this one again`.
     func openOtherProjects(_ count: Int) throws {
-        let app = try app()
+        _ = try app()
         for number in 1...count {
-            let manifest = try files.write("// swift-tools-version: 6.0\n", to: "../Other\(number)/Package.swift")
-            try app.open(manifest.deletingLastPathComponent())
+            try files.write("// swift-tools-version: 6.0\n", to: "../Other\(number)/Package.swift")
+            try open("Other\(number)")
         }
-        try openProject(in: app)
+        try openProject()
     }
 }

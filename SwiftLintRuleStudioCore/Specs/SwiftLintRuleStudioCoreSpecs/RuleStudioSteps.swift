@@ -42,6 +42,7 @@ enum RuleStudioSteps {
         try defineHealth(in: &registry)
         try defineAuditing(in: &registry)
         try defineViolations(in: &registry)
+        try defineWorkspaces(in: &registry)
         return registry
     }
 
@@ -133,7 +134,7 @@ enum RuleStudioSteps {
     }
 
     /// `text` as rows of one cell, so a failure shows which lines differ.
-    private static func lines(of text: String) -> [[String]] {
+    static func lines(of text: String) -> [[String]] {
         text.split(separator: "\n", omittingEmptySubsequences: false).map { [String($0)] }
     }
 
