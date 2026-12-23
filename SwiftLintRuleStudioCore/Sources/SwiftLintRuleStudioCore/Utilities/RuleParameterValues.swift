@@ -73,6 +73,13 @@ public struct RuleParameterValues: Sendable {
         values[param.name] = AnyCodable(raw)
     }
 
+    /// The values a save writes: those that differ from the default in `parameters`, SwiftLint's list of the rule's
+    /// options, and those of options that aren't in it. Without a list, that is all of them.
+    public func overrides(of parameters: [RuleParameter]?) -> [String: AnyCodable] {
+        let defaults = Dictionary((parameters ?? []).map { ($0.name, $0.defaultValue) }) { first, _ in first }
+        return values.filter { name, value in value != defaults[name] }
+    }
+
     // MARK: - Array Item Normalization
 
     /// Trims surrounding whitespace from `raw` and returns the result,
