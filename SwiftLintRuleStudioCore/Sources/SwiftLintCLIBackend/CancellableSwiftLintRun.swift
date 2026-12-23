@@ -38,7 +38,7 @@ nonisolated enum CancellableSwiftLintRun {
         process.standardError = errors
         let handle = ProcessHandle(process)
         let exit = ExitStatus()
-        process.terminationHandler = { exit.settle($0.terminationStatus) }
+        process.terminationHandler = { exit.settle(Self.status(of: $0)) }
 
         do {
             try process.run()
@@ -73,11 +73,17 @@ nonisolated enum CancellableSwiftLintRun {
             if status == 127 { throw SwiftLintError.notFound }
             let message = String(data: stderr, encoding: .utf8)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            throw SwiftLintError.executionFailed(
-                message: message.isEmpty ? "exit code \(status)" : "swiftlint failed: \(message)"
-            )
+            let reason = message.isEmpty ? "exit code \(status)" : message
+            if status > 128 { throw SwiftLintError.executionFailed(message: "swiftlint crashed: \(reason)") }
+            throw SwiftLintError.executionFailed(message: message.isEmpty ? reason : "swiftlint failed: \(reason)")
         }
         return stdout
+    }
+
+    /// How `process` ended. A crash counts from 128 up, as a shell reports it: the bare number of its
+    /// signal could be an exit code.
+    private static func status(of process: Process) -> Int32 {
+        process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
     }
 
     /// `Process` isn't `Sendable`; terminating it is safe from any thread.

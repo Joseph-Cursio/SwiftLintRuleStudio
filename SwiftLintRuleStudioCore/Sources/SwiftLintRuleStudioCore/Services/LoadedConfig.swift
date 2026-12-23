@@ -4,7 +4,7 @@
 //
 
 import Foundation
-import Yams
+import SwiftLintCLISeam
 
 /// What reading a config file gave ``ConfigTreeDiscovery``.
 struct LoadedConfig {
@@ -28,11 +28,12 @@ struct LoadedConfig {
         }
     }
 
-    /// Whether SwiftLint gets past `file`: it fails on text it can't open or that isn't
-    /// YAML, but reads YAML that holds no mapping — a list, say — as an empty config.
+    /// Whether SwiftLint gets past `file`: it fails on text it can't open, that isn't YAML or
+    /// that has a list for a key, but reads YAML that holds no mapping — a list, say — as an
+    /// empty config.
     private static func swiftLintLoads(_ file: URL) -> Bool {
         do {
-            _ = try Yams.load(yaml: String(contentsOf: file, encoding: .utf8))
+            _ = try ConfigurationYAML.load(String(contentsOf: file, encoding: .utf8))
             return true
         } catch {
             return false

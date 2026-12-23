@@ -7,7 +7,7 @@
 //
 
 import Foundation
-import Yams
+import SwiftLintCLISeam
 
 /// Namespace for parsing the "Configuration (YAML):" block emitted by
 /// `swiftlint rules <ruleId>` into the structured `RuleParameter` model
@@ -27,7 +27,7 @@ public enum RuleParameterParser {
         // `{Protocol Name}: {Case Name 1}: {warning|error}`). Yams fatal-errors
         // on those, so reject them before they reach the parser.
         guard !looksLikePlaceholderYAML(yamlBlock) else { return nil }
-        guard let root = try? Yams.load(yaml: yamlBlock) as? [String: Any] else { return nil }
+        guard let root = try? ConfigurationYAML.load(yamlBlock) as? [String: Any] else { return nil }
         // SwiftLint wraps the parameters under the rule id, e.g.
         //   cyclomatic_complexity:
         //     warning: 10

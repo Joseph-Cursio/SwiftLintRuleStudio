@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 /// A nested config SwiftLint can't use. It stops when it lints a file this one applies to, and otherwise
 /// never reads it: one in a folder that is excluded, or holds no Swift files, does no harm.
@@ -18,6 +19,8 @@ nonisolated struct UnusableNestedConfig: Sendable {
         /// It has settings for this rule under more than one of its names.
         case ruleConfiguredTwice(String)
         case notYAML
+        /// It has a list or a mapping for a key.
+        case unusableKey
         case notUTF8
 
         /// What the error SwiftLint stops with says, or nil when it says it in the user's language.
@@ -26,6 +29,7 @@ nonisolated struct UnusableNestedConfig: Sendable {
             case .onlyRulesConflict: "cannot be used in combination with 'only_rules'"
             case .ruleConfiguredTwice(let rule): "Multiple configurations found for '\(rule)'"
             case .notYAML: "Cannot parse YAML"
+            case .unusableKey: "swiftlint crashed"
             case .notUTF8: nil
             }
         }
@@ -48,9 +52,22 @@ nonisolated struct UnusableNestedConfig: Sendable {
                 return nil
             }
         } else {
-            problem = String(data: contents, encoding: .utf8) == nil ? .notUTF8 : .notYAML
+            problem = Self.problem(of: contents)
         }
         self.source = source
+    }
+
+    /// Why ``RawConfigKeys`` couldn't read a config of `contents`.
+    private static func problem(of contents: Data) -> Problem {
+        guard let text = String(data: contents, encoding: .utf8) else { return .notUTF8 }
+        do {
+            _ = try ConfigurationYAML.compose(text)
+        } catch is UnusableKeyError {
+            return .unusableKey
+        } catch {
+            return .notYAML
+        }
+        return .notYAML
     }
 
     /// Whether `message`, from a lint that failed, gives this config's problem as the reason.

@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import Yams
+import SwiftLintCLISeam
 
 /// The simulation wrote a config into its mirror that SwiftLint can't read. SwiftLint would
 /// replace it with its defaults — and every rule would then measure as if nothing were
@@ -32,7 +32,7 @@ nonisolated struct MirrorConfigWriteError: LocalizedError, Sendable {
         }
         let value: Any?
         do {
-            value = try Yams.load(yaml: text)
+            value = try ConfigurationYAML.load(text)
         } catch {
             // Yams's message runs to several lines, quoting the YAML; the first says what's wrong.
             let message = String(describing: error).split(separator: "\n").first.map(String.init) ?? "\(error)"

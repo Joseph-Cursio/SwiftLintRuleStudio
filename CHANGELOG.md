@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A list or a mapping for a key no longer makes Studio quit during a Rule Audit. The app says it can't read such a file, where it used to leave the entry out, and when `swiftlint` crashes the error says so
 - Rule Audit and Impact Simulation count as SwiftLint does where a folder's name in the workspace's path holds an accented letter stored as one character, as `mkdir` in Terminal stores a typed one (#209). With `excluded` set, SwiftLint 0.65.1 applies the nearest `.swiftlint.yml` above such a workspace to its files, and leaves out none of the files `excluded` names. The simulation did neither, so it could call a rule safe that isn't
 - They also count a file `excluded` names where the workspace's path holds an accent or an emoji, however stored: SwiftLint 0.65.1 misses such an entry there and lints the file (#195). The same goes for a folder outside the workspace that a link leads to
 - They also count the files behind a link to a folder outside the one holding the workspace when `excluded` takes that holding folder, or has a pattern that starts in it, such as `../.*`, `../**/P.swift` or `..` (#201). The entry matched the simulation's own copy of those files, so a rule broken only there looked safe to enable
