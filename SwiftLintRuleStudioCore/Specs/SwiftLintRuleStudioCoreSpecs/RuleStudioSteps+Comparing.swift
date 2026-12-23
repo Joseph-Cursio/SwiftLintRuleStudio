@@ -49,10 +49,10 @@ extension RuleStudioSteps {
         changes.turnedOn.map { ["Rules turned on", $0, ""] }
             + changes.turnedOff.map { ["Rules turned off", $0, ""] }
             + changes.settingsChanged.flatMap { change in
-                change.details.map { ["Settings changed", change.ruleId, $0] }
+                change.details.map { ["Settings changed", change.ruleId, $0.text] }
             }
-            + changes.pathChanges.map { ["Paths", "", $0] }
-            + changes.otherChanges.map { ["Other changes", "", $0] }
+            + changes.pathChanges.map { ["Paths", "", $0.text] }
+            + changes.otherChanges.map { ["Other changes", "", $0.text] }
     }
 
     /// Compare Configs' entries, in the order and under the titles `ConfigComparisonView` gives them.

@@ -61,10 +61,10 @@ struct ConfigDiffSummaryView: View {
             settingsSection(changes.settingsChanged)
         }
         if !changes.pathChanges.isEmpty {
-            noteSection(title: "Paths", lines: changes.pathChanges, icon: "folder.fill")
+            noteSection(title: "Paths", lines: changes.pathChanges.map(\.text), icon: "folder.fill")
         }
         if !changes.otherChanges.isEmpty {
-            noteSection(title: "Other changes", lines: changes.otherChanges, icon: "gearshape.fill")
+            noteSection(title: "Other changes", lines: changes.otherChanges.map(\.text), icon: "gearshape.fill")
         }
     }
 
@@ -113,7 +113,7 @@ struct ConfigDiffSummaryView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(change.ruleId)
                         .font(.system(.body, design: .monospaced))
-                    ForEach(change.details, id: \.self) { detail in
+                    ForEach(change.details.map(\.text), id: \.self) { detail in
                         Text(detail)
                             .font(.callout)
                             .foregroundStyle(.secondary)

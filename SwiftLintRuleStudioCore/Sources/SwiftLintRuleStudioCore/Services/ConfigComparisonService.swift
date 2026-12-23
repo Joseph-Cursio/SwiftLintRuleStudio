@@ -204,7 +204,7 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
             pathDifferences: Self
                 .listDifferences(settings1.excluded, settings2.excluded, noun: "Excluded", label1, label2)
                 + Self.includedDifferences(settings1.included, settings2.included, label1, label2),
-            otherDifferences: summary.otherChanges
+            otherDifferences: summary.otherChanges.map(\.text)
         )
     }
 

@@ -13,8 +13,8 @@ extension ConfigChangeSummary {
         _ old: MergedSettings,
         _ new: MergedSettings,
         switched: [String]
-    ) -> [String] {
-        var lines: [String] = []
+    ) -> [ChangeLine] {
+        var lines: [ChangeLine] = []
         if old.reporter != new.reporter {
             lines.append("reporter: \(old.reporter ?? "default") → \(new.reporter ?? "default")")
         }
@@ -55,7 +55,7 @@ extension ConfigChangeSummary {
         _ old: MergedSettings,
         _ new: MergedSettings,
         switched: [String]
-    ) -> [String] {
+    ) -> [ChangeLine] {
         let changed = Set(old.customRules.keys).union(new.customRules.keys).filter {
             !same(old.customRules[$0], new.customRules[$0])
         }

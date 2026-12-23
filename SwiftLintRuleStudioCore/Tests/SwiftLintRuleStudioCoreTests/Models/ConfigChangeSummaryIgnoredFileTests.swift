@@ -39,7 +39,7 @@ struct ConfigChangeSummaryIgnoredFileTests {
         #expect(changes == ConfigChangeSummary(
             turnedOn: ["empty_count"],
             turnedOff: ["line_length", "todo"],
-            otherChanges: [Self.ignoredBefore + ". Now it runs only the 2 rules that only_rules lists"]
+            otherChanges: ["\(Self.ignoredBefore). Now it runs only the 2 rules that only_rules lists"]
         ))
     }
 
@@ -70,7 +70,7 @@ struct ConfigChangeSummaryIgnoredFileTests {
         )
         #expect(kept.turnedOn == ["empty_count", "unused_import"])
         #expect(kept.otherChanges == [
-            Self.ignoredBefore + ". Now it runs only the 3 rules that only_rules and analyzer_rules list",
+            "\(Self.ignoredBefore). Now it runs only the 3 rules that only_rules and analyzer_rules list",
         ])
 
         let disabled = try repairSummary(
@@ -126,7 +126,7 @@ struct ConfigChangeSummaryIgnoredFileTests {
             knownRules: Self.catalog
         )
 
-        #expect(changes == ConfigChangeSummary(turnedOff: ["todo"], otherChanges: [Self.ignoredBefore]))
+        #expect(changes == ConfigChangeSummary(turnedOff: ["todo"], otherChanges: ["\(Self.ignoredBefore)"]))
     }
 
     @Test("a file SwiftLint starts to ignore loses everything it set")

@@ -60,4 +60,45 @@ struct PRCommentGeneratorChangeSummaryTests {
 
         #expect(markdown.contains("### Summary\n\n- Paths changed\n- **1** other setting(s) changed\n"))
     }
+
+    private let customRules = """
+        only_rules: [no_print]
+        custom_rules: {no_print: {regex: print}, no_dump: {regex: dump}}
+
+        """
+
+    /// The catalog says which rules SwiftLint has. Without it, the file still says which are custom.
+    @Test("A custom rule has no link, with or without the rule catalog", arguments: [true, false])
+    func customRuleHasNoLink(hasCatalog: Bool) throws {
+        let after = customRules.replacingOccurrences(of: "[no_print]", with: "[no_print, no_dump, todo]")
+        let changes = try ConfigChangeSummary(
+            from: YAMLConfigurationEngine.parse(customRules),
+            to: YAMLConfigurationEngine.parse(after),
+            knownRules: hasCatalog ? [Self.rule("todo")] : []
+        )
+
+        let markdown = PRCommentGenerator().generateMarkdown(from: diff(changes))
+
+        #expect(changes.customRules == ["no_dump"])
+        #expect(markdown.contains("- [+] `no_dump`\n"))
+        #expect(markdown.contains("- [+] [`todo`](https://realm.github.io/SwiftLint/todo.html)\n"))
+    }
+
+    /// Its page is there, since the documentation is that of the newest SwiftLint.
+    @Test("A rule newer than the installed SwiftLint keeps its link")
+    func newerRuleHasLink() throws {
+        let changes = try ConfigChangeSummary(
+            from: YAMLConfigurationEngine.parse("opt_in_rules: [todo]\n"),
+            to: YAMLConfigurationEngine.parse("opt_in_rules: [todo, prefer_asset_symbols]\n"),
+            knownRules: [Self.rule("todo")]
+        )
+
+        let markdown = PRCommentGenerator().generateMarkdown(from: diff(changes))
+
+        #expect(markdown.contains("- [+] [`prefer_asset_symbols`]("))
+    }
+
+    private static func rule(_ ruleId: String) -> Rule {
+        Rule(id: ruleId, name: ruleId, description: "", category: .lint, isOptIn: false)
+    }
 }
