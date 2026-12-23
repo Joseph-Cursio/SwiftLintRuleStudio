@@ -14,9 +14,24 @@ extension RuleStudioStepsTests {
 
         """
 
+    /// The root defines a custom rule by the name of SwiftLint's `force_cast`.
+    nonisolated private static let sharedName = """
+            Given SwiftLint has these rules:
+              | rule       | kind     |
+              | force_cast | standard |
+              | todo       | standard |
+            And the file .swiftlint.yml:
+              \"""
+              custom_rules: {force_cast: {regex: as}}
+              \"""
+
+        """
+
     nonisolated private static let folders = "the Config Map lists these folders:"
     nonisolated private static let shown = "the Config Map shows these settings for Tests:"
     nonisolated private static let notices = "the Config Map says about Tests/Helpers:"
+    nonisolated private static let warning =
+        "the Config Map warns that these custom rules in root have a SwiftLint rule's name:"
     nonisolated private static let nothing = "the Config Map has nothing to say about Tests/Helpers"
 
     nonisolated static let mapping: [FailingCase] = [
@@ -81,6 +96,29 @@ extension RuleStudioStepsTests {
             steps: twoFiles + "    Then \(nothing)\n",
             failingStep: nothing,
             message: "The Config Map shows No config in this folder"
+        ),
+        FailingCase(
+            testDescription: "a warning about a custom rule, with another rule",
+            steps: sharedName + """
+                    Then \(warning)
+                      | rule |
+                      | todo |
+
+                """,
+            failingStep: warning,
+            message: "+ | force_cast |"
+        ),
+        FailingCase(
+            testDescription: "a warning about a custom rule, said not to be there",
+            steps: sharedName + "    Then the Config Map warns about no custom rule in root\n",
+            failingStep: "the Config Map warns about no custom rule in root",
+            message: "force_cast"
+        ),
+        FailingCase(
+            testDescription: "no warning in a folder the Config Map doesn't list",
+            steps: sharedName + "    Then the Config Map warns about no custom rule in Tests\n",
+            failingStep: "the Config Map warns about no custom rule in Tests",
+            message: "The Config Map doesn't list Tests."
         ),
     ]
 }

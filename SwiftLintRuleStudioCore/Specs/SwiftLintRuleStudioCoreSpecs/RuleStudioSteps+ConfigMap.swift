@@ -41,6 +41,25 @@ extension RuleStudioSteps {
             let display = try world.configMap(for: context.arguments[0].text)
             try expectNoRows(notices(in: display).map { [$0] }, what: "The Config Map")
         }
+        try defineCustomRuleWarnings(in: &registry)
+    }
+
+    /// The warning above the notices, which `CustomRuleConflictBanner` shows.
+    private static func defineCustomRuleWarnings(in registry: inout StepRegistry<RuleStudioWorld>) throws {
+        try registry.define(
+            "the Config Map warns that these custom rules in {word} have a SwiftLint rule's name:"
+        ) { @MainActor world, context in
+            try checkRows(
+                world.customRulesNamedLikeOthers(in: context.arguments[0].text).map { [$0] },
+                against: context.dataTable(),
+                columns: ["rule"],
+                what: "The Config Map's warning"
+            )
+        }
+        try registry.define("the Config Map warns about no custom rule in {word}") { @MainActor world, context in
+            let rules = try world.customRulesNamedLikeOthers(in: context.arguments[0].text)
+            try expectNoRows(rules.map { [$0] }, what: "The Config Map's warning")
+        }
     }
 
     /// What a folder's row says besides its name, in the order and the words `ConfigTreeRowView` gives VoiceOver.
