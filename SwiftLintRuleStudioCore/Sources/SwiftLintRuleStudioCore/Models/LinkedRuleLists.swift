@@ -30,6 +30,9 @@ nonisolated struct RuleLists: Equatable, Sendable {
     let customRules: Set<String>
     /// Those a list could name, but for settings SwiftLint can't use.
     let rejectedCustomRules: Set<String>
+    /// Every custom rule the configuration defines with settings SwiftLint can use, whether or not a list can
+    /// name it.
+    let usableCustomRules: Set<String>
 
     @MainActor
     init(_ config: YAMLConfigurationEngine.YAMLConfig) {
@@ -45,7 +48,8 @@ nonisolated struct RuleLists: Equatable, Sendable {
         analyzer = Self.currentNames(config.analyzerRules)
         let nameable = Set(config.customRuleIds)
             .filter { $0 != Self.all && SwiftLintDeprecations.currentName(of: $0) == $0 }
-        customRules = nameable.intersection(config.usableCustomRuleIds)
+        usableCustomRules = Set(config.usableCustomRuleIds)
+        customRules = nameable.intersection(usableCustomRules)
         rejectedCustomRules = nameable.subtracting(customRules)
     }
 
@@ -95,6 +99,8 @@ nonisolated struct RuleListSequence: Equatable, Sendable {
     let customRules: Set<String>
     /// Those that no config defines with settings SwiftLint can use, so that they never run.
     let rejectedCustomRules: Set<String>
+    /// Every custom rule that a config defines with settings SwiftLint can use, whether or not a list can name it.
+    let usableCustomRules: Set<String>
     /// Those of ``customRules`` that run.
     let customRulesThatRun: Set<String>
 
@@ -103,6 +109,7 @@ nonisolated struct RuleListSequence: Equatable, Sendable {
         customRules = lists.reduce(into: []) { $0.formUnion($1.customRules) }
         rejectedCustomRules = lists.reduce(into: Set()) { $0.formUnion($1.rejectedCustomRules) }
             .subtracting(customRules)
+        usableCustomRules = lists.reduce(into: []) { $0.formUnion($1.usableCustomRules) }
         customRulesThatRun = customRules.isEmpty
             ? []
             : Set(CustomRuleMerge(lists, from: effective.startIndex).running.keys)

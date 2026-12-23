@@ -75,6 +75,11 @@ public class WorkspaceManager {
     /// What is wrong with the rule lists in the current workspace's `.swiftlint.yml`, if
     /// anything. Refreshed by `checkConfigRuleLists()`.
     public var configRuleListsProblem: ConfigRuleListsProblem?
+    /// The names of the custom rules SwiftLint can use, of the current workspace's `.swiftlint.yml` and the configs
+    /// it pulls in. Refreshed by `checkConfigRuleLists()`.
+    var configCustomRuleIds: Set<String> = []
+    /// The names the user dismissed the warning about, by the workspace's id. See ``dismiss(_:)``.
+    var dismissedCustomRuleNames: [String: [String]] = [:]
 
     /// The changes ``openWorkspace(at:)`` and ``canQuit()`` ask about before they leave the open workspace.
     public let unsavedChanges = UnsavedChanges()
@@ -116,6 +121,7 @@ public class WorkspaceManager {
         self.securityScopes = securityScopes
         self.now = now
         loadRecentWorkspaces()
+        loadDismissedCustomRuleNames()
     }
 
     // MARK: - Security-Scoped Access
@@ -239,5 +245,6 @@ public class WorkspaceManager {
         endAccess()
         currentWorkspace = nil
         configFileMissing = false
+        configCustomRuleIds = []
     }
 }

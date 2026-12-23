@@ -101,13 +101,10 @@ class ConfigMapViewModel {
         let resolved = engine.resolve(at: config.directoryPath, in: tree, ruleKinds: ruleKinds)
         resolvedDisplay = presenter.display(for: resolved, in: tree)
 
-        if let parsed = config.config {
-            conflicts = conflictDetector.conflicts(
-                in: parsed,
-                builtInRuleIdentifiers: ruleKinds.identifiers
-            )
-        } else {
-            conflicts = []
-        }
+        conflicts = conflictDetector.conflicts(
+            in: config,
+            of: tree,
+            builtInRuleIdentifiers: ruleKinds.identifiers
+        )
     }
 }

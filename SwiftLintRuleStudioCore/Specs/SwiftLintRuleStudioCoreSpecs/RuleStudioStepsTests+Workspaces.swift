@@ -17,7 +17,7 @@ extension RuleStudioStepsTests {
     nonisolated private static let edited = opened
         + "    When the user turns off the standard rule todo, without saving\n"
 
-    nonisolated static let workspaces: [[FailingCase]] = [opening, listingRecent, leaving, editing]
+    nonisolated static let workspaces: [[FailingCase]] = [opening, listingRecent, leaving, editing, warning]
 
     nonisolated private static let opening: [FailingCase] = [
         FailingCase(
@@ -314,6 +314,66 @@ extension RuleStudioStepsTests {
                 """,
             failingStep: "the file Package.swift is still:",
             message: "+ | // swift-tools-version: 6.0 |"
+        ),
+    ]
+
+    /// Project has a custom rule named like SwiftLint's `todo`.
+    nonisolated private static let clashing = """
+            Given SwiftLint has these rules:
+              | rule       | kind     |
+              | force_cast | standard |
+              | todo       | standard |
+            And these Swift projects:
+              | folder  |
+              | Project |
+            And the .swiftlint.yml:
+              \"""
+              custom_rules: {todo: {regex: later}}
+              \"""
+
+        """
+
+    nonisolated private static let warns = "the app warns that these custom rules have a SwiftLint rule's name:"
+
+    nonisolated private static let warning: [FailingCase] = [
+        FailingCase(
+            testDescription: "a warning about a custom rule, with another rule",
+            steps: clashing + """
+                    When the user opens Project
+                    Then \(warns)
+                      | rule       |
+                      | force_cast |
+
+                """,
+            failingStep: warns,
+            message: "+ | todo"
+        ),
+        FailingCase(
+            testDescription: "a warning about a custom rule, said not to be there",
+            steps: clashing + """
+                    When the user opens Project
+                    Then the app warns about no custom rule
+
+                """,
+            failingStep: "the app warns about no custom rule",
+            message: "todo"
+        ),
+        FailingCase(
+            testDescription: "no warning about a custom rule with no project open",
+            steps: clashing + "    Then the app warns about no custom rule\n",
+            failingStep: "the app warns about no custom rule",
+            message: "The app has no project open."
+        ),
+        FailingCase(
+            testDescription: "a warning dismissed that isn't there",
+            steps: clashing + """
+                    When the user opens Project
+                    And the user dismisses the warning about custom rules
+                    And the user dismisses the warning about custom rules
+
+                """,
+            failingStep: "the user dismisses the warning about custom rules",
+            message: "The app warns about no custom rule, so there is nothing to dismiss."
         ),
     ]
 }

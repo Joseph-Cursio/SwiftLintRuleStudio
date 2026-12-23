@@ -153,6 +153,13 @@ struct ContentView: View {
                     .padding()
                     .id(configPath)
             }
+            // The Config Map has its own warning, beside the file that defines the rule.
+            if selection != .configMap, !customRuleConflicts.isEmpty {
+                CustomRuleNameBanner(conflicts: customRuleConflicts) {
+                    dependencies.workspaceManager.dismiss(customRuleConflicts)
+                }
+                .padding()
+            }
             SectionDetailView(
                 selection: $selection,
                 searchText: $searchText,
@@ -161,6 +168,10 @@ struct ContentView: View {
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private var customRuleConflicts: [CustomRuleConflict] {
+        dependencies.workspaceManager.customRuleConflicts(with: ruleRegistry.rules)
     }
 
     @ToolbarContentBuilder
