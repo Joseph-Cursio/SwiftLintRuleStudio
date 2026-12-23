@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Starting an analysis cancels the one that is running, also when that one had cancelled another. Before, the older one could finish as well, and the app took the newest for done while it was still running
 - The Config Map follows changes to the configuration files while it is open: those made in another app, and a remote config that SwiftLint has fetched (#303). The selected folder stays selected
 - The rule list, the open rule and the banners follow a remote `parent_config` or `child_config` that SwiftLint has fetched for an analysis (#303). They showed what the app had read before, until you went to another app and came back
 - The Config Map's warning about a custom rule with the name of one of SwiftLint's own also covers the custom rules of a `parent_config` or `child_config` (#300). It no longer names a custom rule whose settings SwiftLint can't use, which never runs, and no longer says that both rules run, as SwiftLint's own may be off

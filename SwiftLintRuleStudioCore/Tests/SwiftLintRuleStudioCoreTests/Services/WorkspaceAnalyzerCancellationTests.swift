@@ -70,4 +70,36 @@ struct WorkspaceAnalyzerCancellationTests {
 
         #expect(storage.storedViolations.isEmpty, "a cancelled analysis must not overwrite storage")
     }
+
+    @Test("The latest of three analyses cancels the second, after the second cancelled the first")
+    func latestOfThreeCancelsTheSecond() async throws {
+        let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
+        defer { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) }
+        let swiftLint = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()
+        let (lints, lintStarted) = AsyncStream.makeStream(of: Void.self)
+        // The first two lints go on until they are cancelled.
+        await swiftLint.setLintCommandHandler { _, _ in
+            lintStarted.yield()
+            try await Task.sleep(for: .seconds(300))
+            return Data("[]".utf8)
+        }
+        let analyzer = WorkspaceAnalyzer(
+            swiftLintCLI: swiftLint,
+            violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage(),
+            fileTracker: FileTracker.createForTesting()
+        )
+        var started = lints.makeAsyncIterator()
+
+        let first = Task { try await analyzer.analyze(workspace: workspace, configPath: nil) }
+        await started.next()
+        let second = Task { try await analyzer.analyze(workspace: workspace, configPath: nil) }
+        await started.next()
+        await #expect(throws: CancellationError.self) { try await first.value }
+        #expect(analyzer.isAnalyzing)
+
+        await swiftLint.setLintCommandHandler { _, _ in Data("[]".utf8) }
+        _ = try await analyzer.analyze(workspace: workspace, configPath: nil)
+        #expect(!analyzer.isAnalyzing)
+        await #expect(throws: CancellationError.self) { try await second.value }
+    }
 }
