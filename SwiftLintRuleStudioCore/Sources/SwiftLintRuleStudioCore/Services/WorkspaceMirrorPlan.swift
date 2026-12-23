@@ -204,7 +204,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// - beside each folder in the outside folder, the nearest config above it;
     /// - for folders at their own places beside the lint root, the configs between them and the
     ///   workspace's folder, at their own places too, and at the container — which stands for
-    ///   that folder — the nearest config at or above it.
+    ///   that folder — the nearest config at or above it, unless one of those keeps SwiftLint from it.
     ///
     /// A workspace SwiftLint climbs out of for the files in it as well gets that last one too (see
     /// ``MirrorScope/looksAboveWorkspace``): it climbs out of the mirror's lint root the same way.
@@ -241,7 +241,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
             placeConfigsBetween(workspaceParent, scope: scope, fileManager: fileManager)
         }
         let anchorURL = URL(fileURLWithPath: scope.anchor)
-        guard Self.reachesBeside(regions, scope: scope) || scope.looksAboveWorkspace,
+        guard looksAtTop(regions, scope: scope),
               let above = Self.nearestConfig(from: anchorURL, fileManager: fileManager, skipping: graph)
         else { return }
         if let referenced = configs.first(where: Self.isAtTop) {
@@ -277,7 +277,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
         let atContainer = configs.first(where: Self.isAtTop)
         if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
-        return scope.looksAboveWorkspace || Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
+        return looksAtTop(regions, scope: scope)
     }
 
     // MARK: - Placing

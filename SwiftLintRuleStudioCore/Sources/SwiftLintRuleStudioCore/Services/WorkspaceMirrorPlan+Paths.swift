@@ -200,9 +200,12 @@ nonisolated extension WorkspaceMirrorPlan {
         return discovery
     }
 
-    /// Whether SwiftLint looks for configs from a place beside the lint root.
-    static func reachesBeside(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
-        !placesBeside(regions, scope: scope).isEmpty
+    /// Whether SwiftLint, looking for some file's nested config, gets to the container itself: past each config
+    /// placed so far, from beside the lint root or from the folder holding it.
+    func looksAtTop(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
+        let holder = scope.lintRoot.split(separator: "/").dropLast().joined(separator: "/")
+        return (Self.placesBeside(regions, scope: scope) + (scope.looksAboveWorkspace ? [holder] : []))
+            .contains { !stopsLookup(from: $0) }
     }
 
     /// The folders beside or around the lint root SwiftLint looks for configs from, relative to the
