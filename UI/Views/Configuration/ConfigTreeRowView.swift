@@ -58,7 +58,7 @@ struct ConfigTreeRowView: View {
                 Text("not in effect")
                     .font(.caption)
                     .foregroundStyle(.orange)
-                    .help("SwiftLint can't read this config or one it pulls in, so it uses its defaults instead.")
+                    .help("SwiftLint ignores this config and uses its defaults instead. Select it to see why.")
             }
             if let replaced = row.replaces {
                 Text("replaces \(replaced)")

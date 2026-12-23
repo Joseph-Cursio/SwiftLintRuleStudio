@@ -4,7 +4,8 @@
 //
 //  The Config Map's engine against the real swiftlint binary, for the root configurations the
 //  built-in SwiftLint refuses to lint with, so the backend's agreement tests can't cover them:
-//  one that uses `${PWD}`, and one with a file SwiftLint can't read.
+//  one that uses `${PWD}`, one with a file SwiftLint can't read, and one SwiftLint refuses for how its
+//  files name each other or for what is in them.
 //
 
 import Foundation
@@ -91,9 +92,110 @@ struct ResolvedConfigCLIAgreementTests {
             reports: ["Sources": ["force_cast"], "Generated": [], "Sub": ["force_cast"]]
         ),
     ]
+    /// The root config turns `todo` off and excludes a folder in each, and SwiftLint takes neither.
+    nonisolated static let refused: [CLIAgreementCase] = [
+        ("a cycle", "parent_config: ../base.yml\n", ["../base.yml": "parent_config: App/.swiftlint.yml\n"]),
+        ("a config that names itself", "child_config: .swiftlint.yml\n", [:]),
+        ("a second child", "parent_config: ../base.yml\n", ["../base.yml": "child_config: other.yml\n"]),
+        ("a second parent", "child_config: last.yml\n", ["last.yml": "parent_config: ../other.yml\n"]),
+        (
+            "clashing lists in a parent",
+            "parent_config: ../base.yml\n",
+            ["../base.yml": "only_rules: [force_cast]\ndisabled_rules: [force_try]\n"]
+        ),
+        ("clashing lists of its own", "only_rules: [force_cast]\n", [:]),
+        ("a rule set up under two names", "identifier_name: warning\nvariable_name: error\n", [:]),
+        (
+            "a rule set up under two names in a child",
+            "child_config: last.yml\n",
+            ["last.yml": "identifier_name: warning\nvariable_name: error\n"]
+        ),
+        (
+            // Nothing answers there, so SwiftLint uses the copy.
+            "a remote config that names a local one",
+            "parent_config: http://127.0.0.1:1/base.yml\n",
+            [".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_base.yml.yml": "child_config: last.yml\n"]
+        ),
+        (
+            "a rule set up under two names, one through a merge key",
+            "x: &x\n  variable_name: error\n<<: *x\nidentifier_name: warning\n",
+            [:]
+        ),
+        ("two remote configs that name each other, pulled in from outside", "parent_config: ../base.yml\n", [
+            "../base.yml": "parent_config: http://127.0.0.1:1/one.yml\n",
+            ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_one.yml.yml":
+                "parent_config: http://127.0.0.1:1/two.yml\n",
+            ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_two.yml.yml":
+                "child_config: http://127.0.0.1:1/one.yml\n",
+        ]),
+        (
+            // SwiftLint would take the remote ones on some runs.
+            "clashing lists of its own, and two remote configs that name each other",
+            "parent_config: http://127.0.0.1:1/one.yml\nonly_rules: [force_cast]\n",
+            [
+                ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_one.yml.yml":
+                    "parent_config: http://127.0.0.1:1/two.yml\n",
+                ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_two.yml.yml":
+                    "child_config: http://127.0.0.1:1/one.yml\n",
+            ]
+        ),
+    ].map { name, root, files in
+        CLIAgreementCase(
+            name: name,
+            files: files.merging([
+                ".swiftlint.yml": root + "disabled_rules: [todo]\nexcluded: [Generated]\n",
+                "Sub/.swiftlint.yml": "disabled_rules: [force_cast]\n",
+            ]) { file, _ in file },
+            reports: ["Sources": defaults, "Generated": defaults, "Sub": ["todo"]]
+        )
+    }
+
+    /// What SwiftLint takes, though it looks much the same.
+    nonisolated static let accepted: [CLIAgreementCase] = [
+        (
+            "two configs that name each other as parent and child",
+            "parent_config: base.yml\n",
+            ["base.yml": "child_config: .swiftlint.yml\n"]
+        ),
+        ("a parent in a folder that names the root as its child", "parent_config: config/base.yml\n", [
+            "config/base.yml": "child_config: ../.swiftlint.yml\n",
+        ]),
+        ("two parents that name each other, the nearer one named by the root", "parent_config: one/base.yml\n", [
+            "one/base.yml": "parent_config: ../two/top.yml\n",
+            "two/top.yml": "child_config: ../one/base.yml\n",
+        ]),
+        ("a parent that names one that isn't there", "parent_config: ../base.yml\n", [
+            "../base.yml": "parent_config: gone.yml\n",
+        ]),
+        ("a parent with nothing, or no text, for its own references", "parent_config: ../base.yml\nchild_config:\n", [
+            "../base.yml": "child_config:\nparent_config: 1\n",
+        ]),
+        ("a remote config with nothing for its own references", "parent_config: http://127.0.0.1:1/base.yml\n", [
+            ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_base.yml.yml": "child_config: ~\nparent_config:\n",
+        ]),
+        ("a remote child that names itself, pulled in from outside", "child_config: ../last.yml\n", [
+            "../last.yml": "child_config: http://127.0.0.1:1/one.yml\n",
+            ".swiftlint/RemoteConfigCache/v1/http___127.0.0.1_1_one.yml.yml":
+                "child_config: http://127.0.0.1:1/one.yml\n",
+        ]),
+        (
+            "a rule under two names, one in the rules block that older versions of the app wrote",
+            "rules:\n  variable_name:\n    severity: warning\nidentifier_name: warning\n",
+            [:]
+        ),
+        ("a nested config that names the root", "", ["Sources/.swiftlint.yml": "parent_config: ../.swiftlint.yml\n"]),
+    ].map { name, root, files in
+        let own = [".swiftlint.yml": root + "disabled_rules: [todo]\nexcluded: [Generated]\n"]
+        return CLIAgreementCase(
+            name: name,
+            files: files.merging(own) { file, _ in file },
+            reports: ["Sources": ["force_cast"], "Generated": [], "Sub": ["force_cast"]]
+        )
+    }
+    nonisolated private static let everyCase = cases + refused + accepted
     nonisolated private static let folders = ["Sources", "Generated", "Sub"]
 
-    @Test("the resolved configuration reports in each folder what SwiftLint reports", arguments: cases)
+    @Test("the resolved configuration reports in each folder what SwiftLint reports", arguments: everyCase)
     func agreesWithSwiftLint(_ testCase: CLIAgreementCase) async throws {
         guard isSwiftLintAvailable() else { return }
         let (repository, workspace) = try makeWorkspace(testCase)
@@ -109,6 +211,28 @@ struct ResolvedConfigCLIAgreementTests {
             )
             #expect(expectedReports(in: folder, from: resolved) == testCase.reports[folder], "\(folder)")
         }
+    }
+
+    /// SwiftLint runs in the workspace's folder, whose path has no symlink in it then.
+    @Test("a workspace opened through a symlink to a folder above it is read the same", arguments: refused + accepted)
+    func readsTheSameThroughSymlink(_ testCase: CLIAgreementCase) throws {
+        let (repository, workspace) = try makeWorkspace(testCase)
+        let link = repository.deletingLastPathComponent().appendingPathComponent("Link-\(UUID().uuidString)")
+        defer {
+            try? FileManager.default.removeItem(at: link)
+            try? FileManager.default.removeItem(at: repository)
+        }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: repository)
+        let linked = link.appendingPathComponent("App", isDirectory: true)
+
+        let tree = ConfigTreeDiscovery().discover(in: workspace)
+        #expect(ConfigTreeDiscovery().discover(in: linked).rootProblem == tree.rootProblem)
+        let areUsed = try [workspace, linked].map { folder in
+            let file = folder.appendingPathComponent(".swiftlint.yml")
+            let config = try YAMLConfigurationEngine.parse(String(contentsOf: file, encoding: .utf8))
+            return ConfigTreeDiscovery.linkedConfigs(of: config, at: file).areUsed
+        }
+        #expect(areUsed[0] == areUsed[1])
     }
 
     /// The rules that report in `folder` if SwiftLint lints as `resolved` says.

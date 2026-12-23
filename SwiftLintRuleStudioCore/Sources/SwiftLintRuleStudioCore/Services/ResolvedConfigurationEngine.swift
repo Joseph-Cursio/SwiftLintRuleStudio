@@ -31,7 +31,7 @@ public struct ResolvedConfigurationEngine {
     /// skipped. A nested config that failed to parse contributes nothing rather than
     /// aborting the merge.
     ///
-    /// Where SwiftLint fails on the root config or one it pulls in, it drops them all
+    /// Where SwiftLint fails on the root config or one it pulls in, or refuses them, it drops them all
     /// and starts from its defaults, so none of them is a layer; they are reported as
     /// ``ResolvedConfiguration/ignoredRootLayers``. Nested configs still apply.
     ///
@@ -112,7 +112,7 @@ public struct ResolvedConfigurationEngine {
     /// `Sub/Deeper` beside its own config gets `Sub`'s settings as part of the
     /// root's, and those of `Sub/Deeper` on top.
     ///
-    /// When SwiftLint fails on one of those configs, it applies none of them, and the
+    /// When SwiftLint fails on one of those configs, or refuses them, it applies none of them, and the
     /// search passes over none either: `Sub/.swiftlint.yml` is then a nested config
     /// like any other, for the files in `Sub`.
     nonisolated static func layerChain(for targetDirectory: URL, in tree: ConfigTree) -> [DiscoveredConfig] {

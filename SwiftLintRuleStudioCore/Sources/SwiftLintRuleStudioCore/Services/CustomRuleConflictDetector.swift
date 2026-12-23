@@ -55,7 +55,7 @@ public struct CustomRuleConflictDetector {
         builtInRuleIdentifiers: Set<String>
     ) -> [CustomRuleConflict] {
         guard var config = discovered.config else { return [] }
-        if discovered.isRoot {
+        if discovered.isRoot, tree.appliesRootConfiguration {
             config.linkedRules = LinkedRuleLists(tree.rootGraph.filter { !$0.isRoot })
         }
         return conflicts(in: config, builtInRuleIdentifiers: builtInRuleIdentifiers)

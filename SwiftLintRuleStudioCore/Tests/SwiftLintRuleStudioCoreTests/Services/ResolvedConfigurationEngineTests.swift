@@ -321,11 +321,11 @@ struct ResolvedConfigurationEngineTests {
         defer { cleanup(root) }
         try writeConfig(
             "variable_name:\n  min_length: 2\nidentifier_name:\n  min_length: 3\n",
-            at: "",
+            at: "Sub",
             in: root
         )
 
-        let resolved = resolve(at: "", in: root)
+        let resolved = resolve(at: "Sub", in: root)
         #expect(resolved.ruleConfigurations.map(\.identifier) == ["identifier_name"])
         let identifierName = try #require(resolved.configuration(for: "identifier_name"))
         #expect(identifierName.overridesAncestor == false)

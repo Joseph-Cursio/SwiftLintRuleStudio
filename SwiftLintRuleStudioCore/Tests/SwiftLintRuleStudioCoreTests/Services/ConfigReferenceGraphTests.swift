@@ -79,11 +79,45 @@ struct ConfigReferenceGraphTests {
 
         #expect(rejection(ownAndBase) == nil)
         #expect(rejection(besideOwn) == nil)
-        #expect(rejection(further) == .namedBothWays(["/w/first.yml", "/w/two/top.yml"]))
+        #expect(rejection(further) == .namedBothWays(["/w/first.yml", "/w/two/top.yml"], onEveryRun: false))
         #expect(rejection(ownAndBase, isUnderPrivate: true) == nil)
         #expect(
-            rejection(besideOwn, isUnderPrivate: true) == .namedBothWays(["/w/two/top.yml", "/w/one/base.yml"])
+            rejection(besideOwn, isUnderPrivate: true)
+                == .namedBothWays(["/w/two/top.yml", "/w/one/base.yml"], onEveryRun: false)
         )
+    }
+
+    /// SwiftLint 0.65.1 takes the last one on every run, drops the first on some, and the others on every run.
+    @Test("remote configs that lead back to each other are told apart by the folder that first names them")
+    func remoteConfigs() {
+        let (one, two) = ("https://example.com/one.yml", "https://example.com/two.yml")
+        // `one` is pulled in from `folder`, and names `two`, which names `one`; or itself, if `two` is nil.
+        func rejection(from folder: String, asParents: Bool, two: String?) -> RootConfigurationRejection? {
+            var graph = ConfigReferenceGraph(root: own, workspace: "/w/ws", isUnderPrivate: false)
+            let base = folder == "/w/ws" ? own : folder + "/base.yml"
+            func add(_ source: String, _ named: String, asParent: Bool) {
+                graph.add(
+                    parent: asParent ? named : source,
+                    child: asParent ? source : named,
+                    namedBy: source,
+                    in: folder,
+                    remote: asParent ? .parent : .child
+                )
+            }
+            if base != own {
+                graph.add(parent: asParents ? base : own, child: asParents ? own : base, namedBy: own)
+            }
+            add(base, one, asParent: asParents)
+            add(one, two ?? one, asParent: asParents)
+            if let two { add(two, one, asParent: !asParents) }
+            return graph.rejection
+        }
+
+        #expect(rejection(from: "/w/ws", asParents: true, two: two) == .namedBothWays([two, one], onEveryRun: false))
+        #expect(rejection(from: "/w/up", asParents: true, two: two) == .namedBothWays([two, one], onEveryRun: true))
+        #expect(rejection(from: "/w/ws", asParents: false, two: nil) != nil)
+        #expect(rejection(from: "/w/up", asParents: true, two: nil) != nil)
+        #expect(rejection(from: "/w/up", asParents: false, two: nil) == nil)
     }
 
     @Test("the explanation names each config as the workspace's own would")
@@ -100,6 +134,14 @@ struct ConfigReferenceGraphTests {
             explain(.severalChildren("/w/base.yml", children: [own, "/w/ws/other.yml"]))
                 .hasPrefix("../base.yml has more than one child, .swiftlint.yml and other.yml,")
         )
+        #expect(
+            RootConfigurationRejection.remoteNamesLocal("https://example.com/secret/a.yml", local: "b.yml")
+                .explanation(
+                    from: "/w/ws",
+                    writtenAddresses: ["https://example.com/secret/a.yml": "https://example.com/${TOKEN}/a.yml"]
+                )
+                .hasPrefix("https://example.com/${TOKEN}/a.yml pulls in b.yml, a local file, with")
+        )
     }
 
     @Test("a refusal says whether SwiftLint drops the configuration on every run or on some")
@@ -115,7 +157,7 @@ struct ConfigReferenceGraphTests {
                 + "`child_config`. Fix that to simulate."
         )
         #expect(
-            describe(.namedBothWays(["/w/a.yml", "/w/b.yml"]))
+            describe(.namedBothWays(["/w/a.yml", "/w/b.yml"], onEveryRun: false))
                 == "SwiftLint drops this workspace's configuration for its defaults on some runs, so turning a rule "
                 + "on may change nothing. ../a.yml and ../b.yml name each other, as parent and child, which "
                 + "SwiftLint takes for two references on some runs. Remove one of the two references to simulate."

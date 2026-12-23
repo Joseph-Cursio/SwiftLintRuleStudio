@@ -27,15 +27,15 @@ public struct ConfigFileCopies: Sendable {
         set { copies[file.standardizedFileURL.path] = newValue }
     }
 
-    /// What the version has at `file`, or nil for nothing.
-    func read(_ file: URL) -> LoadedConfig? {
+    /// Where to read what the version has at `file`, or nil for nothing.
+    func source(of file: URL) -> URL? {
         let source: URL
         switch self[file] {
         case let .file(copy): source = copy
         case .absent: return nil
         case nil: source = file
         }
-        return FileManager.default.fileExists(atPath: source.path) ? LoadedConfig.read(source) : nil
+        return FileManager.default.fileExists(atPath: source.path) ? source : nil
     }
 }
 

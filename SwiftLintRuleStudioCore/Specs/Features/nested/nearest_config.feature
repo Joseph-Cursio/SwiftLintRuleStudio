@@ -461,6 +461,51 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                                                                                                            |
         | SwiftLint can't read ../Shared/base.yml, so it ignores the root config and every config it pulls in and starts from its defaults. |
 
+    Scenario Outline: SwiftLint refuses them all when <reason>, and the root with them
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules: [todo]
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        opt_in_rules: [empty_count]
+        <line>
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        """
+      Then the layer chain for Tests is "../Shared/base.yml (not in effect) ▸ root (not in effect) ▸ Tests"
+      And the Config Map shows these settings for Tests:
+        | rule       | state          | detail | set by |
+        | force_cast | off (disabled) |        | Tests  |
+      And the Config Map says about Tests:
+        | notice                                                                                                |
+        | SwiftLint ignores the root config and every config it pulls in and starts from its defaults. <notice> |
+
+      Examples:
+        | reason                        | line                     | notice                                                                                                                                                          |
+        | a parent names a second child | child_config: strict.yml | ../Shared/base.yml has more than one child, .swiftlint.yml and ../Shared/strict.yml, counting each config that names it in parent_config. SwiftLint allows one. |
+        | a parent's lists clash        | only_rules: [todo]       | ../Shared/base.yml has only_rules together with opt_in_rules or disabled_rules.                                                                                 |
+
+    Scenario: It refuses them when they name each other in a circle, too
+      Given the file .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        disabled_rules: [todo]
+        """
+      And the file strict.yml:
+        """yaml
+        child_config: .swiftlint.yml
+        """
+      Then the Config Map lists these folders:
+        | folder | notes                                           |
+        | root   | -1 disabled, not in effect, pulls in strict.yml |
+      And the Config Map says about root:
+        | notice                                                                                                                                                                                          |
+        | SwiftLint ignores the root config and every config it pulls in and starts from its defaults. .swiftlint.yml and strict.yml pull each other in, in a circle, with parent_config or child_config. |
+
   Rule: included, excluded and reporter come from the root alone
 
     Scenario: A nested file's paths have no effect, and its folder says so

@@ -16,20 +16,29 @@ nonisolated enum RootConfigurationRejection: Equatable, Sendable {
     case cycle([String])
     case severalParents(String, parents: [String])
     case severalChildren(String, children: [String])
-    /// Two configs name each other, and SwiftLint drops the configuration on some runs (see
-    /// ``ConfigReferenceGraph/add(parent:child:namedBy:)``).
-    case namedBothWays([String])
+    /// Two configs name each other, and SwiftLint drops the configuration on some runs, or on all (see
+    /// ``ConfigReferenceGraph/add(parent:child:namedBy:in:remote:)``).
+    case namedBothWays([String], onEveryRun: Bool)
     /// A pulled-in config has `only_rules` beside `opt_in_rules` or `disabled_rules`. The app repairs the
     /// workspace's own when it saves, but never touches this one.
     case onlyRulesConflict(String)
     /// A config has settings for the rule under more than one of its names.
     case rule(String, configuredTwiceIn: String)
+    /// A remote config names a local one, as `local`. It can pull in only other remote ones.
+    case remoteNamesLocal(String, local: String)
 
-    /// The reason as a sentence, with each path as a config in `workspaceRoot` would name it.
-    func explanation(from workspaceRoot: String) -> String {
+    /// Whether SwiftLint drops the configuration every time it runs.
+    var dropsOnEveryRun: Bool {
+        if case .namedBothWays(_, let onEveryRun) = self { return onEveryRun }
+        return true
+    }
+
+    /// The reason as a sentence, with each path as a config in `workspaceRoot` would name it, and each remote config
+    /// as `writtenAddresses` has it.
+    func explanation(from workspaceRoot: String, writtenAddresses: [String: String] = [:]) -> String {
         let root = URL(fileURLWithPath: workspaceRoot, isDirectory: true)
         func name(_ path: String) -> String {
-            ConfigTreeDiscovery.path(of: URL(fileURLWithPath: path), from: root)
+            writtenAddresses[path] ?? ConfigTreeDiscovery.path(of: URL(fileURLWithPath: path), from: root)
         }
         func names(_ paths: [String]) -> String {
             let all = paths.map(name)
@@ -52,15 +61,19 @@ nonisolated enum RootConfigurationRejection: Equatable, Sendable {
             return "\(name(parent)) has more than one child, \(names(children)), counting each config that names it "
                 + "in `parent_config`. SwiftLint allows one."
 
-        case .namedBothWays(let paths):
+        case let .namedBothWays(paths, onEveryRun):
             return "\(names(paths)) name each other, as parent and child, which SwiftLint takes for two "
-                + "references on some runs."
+                + "references\(onEveryRun ? "" : " on some runs")."
 
         case .onlyRulesConflict(let path):
             return "\(name(path)) has `only_rules` together with `opt_in_rules` or `disabled_rules`."
 
         case let .rule(rule, path):
             return "\(name(path)) has settings for `\(rule)` under more than one of its names."
+
+        case let .remoteNamesLocal(remote, local):
+            return "\(name(remote)) pulls in \(local), a local file, with `parent_config` or `child_config`. "
+                + "SwiftLint lets a remote configuration pull in only other remote ones."
         }
     }
 }

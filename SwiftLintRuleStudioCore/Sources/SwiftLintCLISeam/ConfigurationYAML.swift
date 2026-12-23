@@ -40,12 +40,21 @@ public enum ConfigurationYAML {
     /// switch only of `true` and `false`, in any case, and a number only of what Swift reads as one. The others
     /// are text to it. Dates and nulls it reads as YAML does.
     public static func load(_ yaml: String, expand: @escaping (String) -> String = \.self) throws -> Any? {
+        try compose(yaml, constructor: constructor(expand: expand))?.any
+    }
+
+    /// `node`'s value where it is text to SwiftLint, not a number, a switch or nothing at all: see ``load(_:expand:)``.
+    public static func text(of node: Node) -> String? {
+        constructor(expand: \.self).any(from: node) as? String
+    }
+
+    private static func constructor(expand: @escaping (String) -> String) -> Constructor {
         var scalars = Constructor.defaultScalarMap
         scalars[.str] = { expand($0.string) }
         scalars[.bool] = { ["true": true, "false": false][expand($0.string).lowercased()] }
         scalars[.int] = { Int(expand($0.string)) }
         scalars[.float] = { Double(expand($0.string)) }
-        return try compose(yaml, constructor: Constructor(scalars))?.any
+        return Constructor(scalars)
     }
 
     /// The first key in `node` that is a list or a mapping.

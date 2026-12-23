@@ -28,8 +28,8 @@ public struct ResolvedConfigDisplay: Sendable {
     /// couldn't be read — a remote config SwiftLint hasn't fetched yet, or a file
     /// that doesn't parse — so the settings shown leave out its own.
     nonisolated public let unreadNotice: String?
-    /// Set when SwiftLint fails on the root config or one it pulls in, and so uses its
-    /// default configuration in place of them all.
+    /// Set when SwiftLint fails on the root config or one it pulls in, or refuses them, and
+    /// so uses its default configuration in place of them all, on every run or on some.
     nonisolated public let ignoredRootNotice: String?
     /// Set when SwiftLint's rules aren't loaded and what's shown depends on their kinds.
     nonisolated public let unknownRulesNotice: String?

@@ -144,6 +144,22 @@ struct ConfigTreeDiscoveryReferencedConfigTests {
         #expect(base.displayName == "https://example.com/${USER}/base.yml")
     }
 
+    @Test("the reason SwiftLint refuses a remote config names it as written, so a token in a variable doesn't show")
+    func refusalLeavesVariablesInRemoteAddress() throws {
+        let (repository, workspace) = try Self.repository([
+            "Packages/Foo/.swiftlint.yml": "parent_config: https://example.com/${USER}/base.yml\n",
+        ])
+        defer { try? FileManager.default.removeItem(at: repository) }
+        try Self.cacheRemoteConfig(
+            "child_config: last.yml\n",
+            for: "https://example.com/\(NSUserName())/base.yml",
+            in: workspace
+        )
+        let problem = ConfigTreeDiscovery().discover(in: workspace).rootProblem
+
+        #expect(problem?.explanation.hasPrefix("https://example.com/${USER}/base.yml pulls in last.yml,") == true)
+    }
+
     @Test("SwiftLint's copy of a remote config is named for its URL")
     func remoteConfigCacheName() {
         let workspace = URL(fileURLWithPath: "/Work/App", isDirectory: true)

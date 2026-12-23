@@ -1,0 +1,265 @@
+//
+//  RootConfigGraph.swift
+//  SwiftLintRuleStudio
+//
+//  The configs the root config pulls in, and whether SwiftLint takes them
+//
+
+import Foundation
+import SwiftLintCLISeam
+
+/// The configs the root config pulls in with `parent_config` and `child_config`.
+///
+/// SwiftLint follows `parent_config` up from the root and `child_config` down
+/// from it, each reference read relative to the folder of the config that
+/// writes it; a remote config's, relative to the folder of the config that
+/// pulled it in. The chain must be linear — SwiftLint refuses a config with two
+/// parents or two children — so following one key each way finds all of it. The
+/// other key of each config is only recorded, for ``references`` to tell whether
+/// SwiftLint refuses them all: whatever it names but the config it was reached from
+/// is a second parent or child.
+///
+/// A reference to one of the workspace's `.swiftlint.yml` files places it in
+/// the chain. Any other file — outside the workspace, or under another name —
+/// is read as a referenced config, and so is a remote one, from the copy
+/// SwiftLint keeps in the workspace. The walk stops at a file that doesn't
+/// exist, which SwiftLint ignores; at a remote config it hasn't fetched yet,
+/// whose references can't be read; at a local reference in a remote config,
+/// which SwiftLint refuses; and where the chain comes back on itself. A nested
+/// config's own references are not followed: SwiftLint ignores them. A local
+/// reference can hold environment variables or start with `~/` (``LinkedConfigPath``).
+struct RootConfigGraph {
+    /// What SwiftLint goes by in a config when it builds the chain, as it reads it.
+    struct Links {
+        var parentConfig: String?
+        var childConfig: String?
+        var hasOnlyRulesConflict = false
+        var ruleConfiguredTwice: String?
+
+        init(_ keys: RawConfigKeys) {
+            parentConfig = keys.parentConfig
+            childConfig = keys.childConfig
+            hasOnlyRulesConflict = keys.hasOnlyRulesConflict
+            ruleConfiguredTwice = keys.ruleConfiguredTwice
+        }
+
+        /// The references alone, of a root config that may differ from the file. What is wrong with the config by
+        /// itself says nothing of the ones it pulls in.
+        init(referencesOf config: YAMLConfig) {
+            func text(_ key: String) -> String? {
+                config.passthroughNodes[key].flatMap(ConfigurationYAML.text)
+            }
+            parentConfig = text("parent_config")
+            childConfig = text("child_config")
+        }
+    }
+
+    /// A config on the walk, as the walk needs it.
+    private struct Node {
+        /// Its path, or its address with the variables filled in.
+        let name: String
+        /// Nil when the config can't be read.
+        let links: Links?
+        /// The folder SwiftLint reads the config's references from.
+        let folder: URL
+        let isRemote: Bool
+    }
+
+    /// Names local configs by the path SwiftLint has for them. It runs in the workspace's folder, whose path has no
+    /// symlink in it then, while the user can have opened the workspace through one.
+    private struct Names {
+        private let opened: String
+        /// The workspace's folder.
+        let workspace: String
+
+        init(workspaceRoot: URL) {
+            opened = workspaceRoot.standardizedFileURL.path
+            workspace = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+        }
+
+        func name(of file: URL) -> String {
+            let path = file.standardizedFileURL.path
+            guard path == opened || path.hasPrefix(opened + "/") else { return path }
+            return workspace + path.dropFirst(opened.count)
+        }
+    }
+
+    private struct Reference {
+        let written: String
+        /// See ``Node/name``.
+        let name: String
+        /// Where it is, unless it is remote.
+        let file: URL?
+    }
+
+    typealias Key = ConfigReferenceGraph.End
+
+    /// Each known config's place in the chain counted from the root, by name; see ``position(of:)``.
+    private var positions: [String: Int] = [:]
+    /// The others. See ``ConfigTree/referencedConfigs``.
+    private(set) var referenced: [DiscoveredConfig] = []
+    /// The local files looked for, found or not.
+    private(set) var files: [URL] = []
+    private var references: ConfigReferenceGraph
+    /// Whether the root config has `only_rules` beside `opt_in_rules` or `disabled_rules`.
+    private let ownListsClash: Bool
+    /// How the remote configs are written, by name. A variable may well hold a token.
+    private var writtenAddresses: [String: String] = [:]
+    private let workspaceRoot: URL
+    private let names: Names
+    private let rootName: String
+
+    /// The graph of the root config at `configPath`, which has `links`. `known` has the workspace's own configs, and
+    /// `copies` the files of another version of the project.
+    init(
+        of links: Links?,
+        at configPath: URL,
+        workspaceRoot: URL,
+        known: [URL] = [],
+        copies: ConfigFileCopies = ConfigFileCopies()
+    ) {
+        names = Names(workspaceRoot: workspaceRoot)
+        let knownByName = Dictionary(known.map { [names] in (names.name(of: $0), $0) }) { first, _ in first }
+        let root = Node(
+            name: names.name(of: configPath),
+            links: links,
+            folder: configPath.deletingLastPathComponent(),
+            isRemote: false
+        )
+        self.workspaceRoot = workspaceRoot
+        rootName = root.name
+        references = ConfigReferenceGraph(
+            root: root.name,
+            workspace: names.workspace,
+            isUnderPrivate: MirrorScope.isUnderPrivate(workspaceRoot)
+        )
+        ownListsClash = links?.hasOnlyRulesConflict == true
+        check(root)
+        var visited: Set<String> = [root.name]
+        // SwiftLint follows the child first, which counts for a remote config that is named twice.
+        for (key, otherKey, step) in [(Key.child, Key.parent, 1), (.parent, .child, -1)] {
+            var current = root
+            var position = 0
+            while let reference = self.reference(key, of: current) {
+                position += step
+                record(reference, key, of: current)
+                guard !current.isRemote || reference.file == nil, visited.insert(reference.name).inserted,
+                      let next = follow(reference, from: current, at: position, known: knownByName, copies: copies)
+                else { break }
+                current = next
+                check(current)
+                if let other = self.reference(otherKey, of: current) { record(other, otherKey, of: current) }
+            }
+        }
+        referenced.sort { ($0.rootGraphPosition ?? 0) < ($1.rootGraphPosition ?? 0) }
+    }
+
+    /// Why SwiftLint drops these configs, the root config with them, or nil when it uses them as far as the way they
+    /// name each other goes. Neither a file it can't read (``DiscoveredConfig/failsInSwiftLint``) nor clashing lists in
+    /// the root config itself, which the app offers to repair, count here.
+    var rejection: RootConfigurationRejection? { references.rejection }
+
+    /// The same for the user, with the root config's own clashing lists. Those count on every run.
+    var problem: RootConfigurationProblem? {
+        var rejection = rejection
+        if ownListsClash, rejection?.dropsOnEveryRun != true { rejection = .onlyRulesConflict(rootName) }
+        return rejection.map { rejection in
+            RootConfigurationProblem(
+                dropsOnEveryRun: rejection.dropsOnEveryRun,
+                explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses)
+            )
+        }
+    }
+
+    /// The place of one of the known configs in the chain; see ``DiscoveredConfig/rootGraphPosition``.
+    func position(of config: URL) -> Int? { positions[names.name(of: config)] }
+
+    // MARK: - The walk
+
+    private func reference(_ key: Key, of node: Node) -> Reference? {
+        guard let written = key == .parent ? node.links?.parentConfig : node.links?.childConfig else { return nil }
+        // A variable can hold a remote config's address too.
+        let filled = ConfigPathVariables.fill(written, workspaceRoot: workspaceRoot)
+        if filled.hasPrefix("http://") || filled.hasPrefix("https://") {
+            return Reference(written: written, name: filled, file: nil)
+        }
+        let file = LinkedConfigPath.file(filled, in: node.folder, workspaceRoot: workspaceRoot)
+        return Reference(written: written, name: names.name(of: file), file: file)
+    }
+
+    private mutating func record(_ reference: Reference, _ key: Key, of node: Node) {
+        if reference.file == nil {
+            writtenAddresses[reference.name] = writtenAddresses[reference.name] ?? reference.written
+        } else if node.isRemote {
+            references.reject(.remoteNamesLocal(node.name, local: reference.written))
+            return
+        }
+        references.add(
+            parent: key == .parent ? reference.name : node.name,
+            child: key == .parent ? node.name : reference.name,
+            namedBy: node.name,
+            in: names.name(of: node.folder),
+            remote: reference.file == nil ? key : nil
+        )
+    }
+
+    private mutating func check(_ node: Node) {
+        guard let links = node.links else { return }
+        references.check(
+            ruleConfiguredTwice: links.ruleConfiguredTwice,
+            hasOnlyRulesConflict: links.hasOnlyRulesConflict,
+            at: node.name
+        )
+    }
+
+    /// Reads the config `reference` names, or gives nil when there is none.
+    private mutating func follow(
+        _ reference: Reference,
+        from node: Node,
+        at position: Int,
+        known: [String: URL],
+        copies: ConfigFileCopies
+    ) -> Node? {
+        guard let file = reference.file else {
+            guard let url = URL(string: reference.name) else { return nil }
+            let cached = ConfigTreeDiscovery.remoteConfigCacheURL(for: reference.name, in: workspaceRoot)
+            referenced.append(ConfigTreeDiscovery.remoteConfig(
+                at: url,
+                // Not filled in: a variable may well hold a token.
+                written: reference.written,
+                cachedAt: cached,
+                pulledInFrom: node.folder,
+                position: position
+            ))
+            return Node(name: reference.name, links: Self.links(in: cached), folder: node.folder, isRemote: true)
+        }
+        if let config = known[reference.name] {
+            positions[reference.name] = position
+            return Node(
+                name: reference.name,
+                links: Self.links(in: config),
+                folder: config.deletingLastPathComponent(),
+                isRemote: false
+            )
+        }
+        files.append(file)
+        guard let source = copies.source(of: file) else { return nil }
+        referenced.append(ConfigTreeDiscovery.referencedFile(
+            at: file,
+            loaded: LoadedConfig.read(source),
+            position: position,
+            workspaceRoot: workspaceRoot
+        ))
+        return Node(
+            name: reference.name,
+            links: Self.links(in: source),
+            folder: file.deletingLastPathComponent(),
+            isRemote: false
+        )
+    }
+
+    /// Those of the config at `file`, or nil when it can't be read.
+    static func links(in file: URL) -> Links? {
+        RawConfigKeys.read(file).map { Links($0) }
+    }
+}

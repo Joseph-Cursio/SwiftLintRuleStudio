@@ -16,7 +16,7 @@ nonisolated struct RejectedConfigurationError: LocalizedError, Equatable, Sendab
 
     var errorDescription: String? {
         let explanation = rejection.explanation(from: workspaceRoot)
-        if case .namedBothWays = rejection {
+        if !rejection.dropsOnEveryRun {
             return "SwiftLint drops this workspace's configuration for its defaults on some runs, so turning a rule "
                 + "on may change nothing. \(explanation) Remove one of the two references to simulate."
         }

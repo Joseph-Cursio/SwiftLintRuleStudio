@@ -240,15 +240,33 @@ public struct ConfigTree: Sendable {
     /// outside the workspace or under another name, and remote configs. Ordered
     /// as SwiftLint merges them, each with its ``DiscoveredConfig/rootGraphPosition``.
     nonisolated public let referencedConfigs: [DiscoveredConfig]
+    /// What keeps SwiftLint from using ``rootGraph`` though it can read every config in it: how they name each
+    /// other, or what one of them holds.
+    nonisolated let rootProblem: RootConfigurationProblem?
 
     nonisolated public init(
         workspaceRoot: URL,
         configs: [DiscoveredConfig],
         referencedConfigs: [DiscoveredConfig] = []
     ) {
+        self.init(
+            workspaceRoot: workspaceRoot,
+            configs: configs,
+            referencedConfigs: referencedConfigs,
+            rootProblem: nil
+        )
+    }
+
+    nonisolated init(
+        workspaceRoot: URL,
+        configs: [DiscoveredConfig],
+        referencedConfigs: [DiscoveredConfig],
+        rootProblem: RootConfigurationProblem?
+    ) {
         self.workspaceRoot = workspaceRoot
         self.configs = configs
         self.referencedConfigs = referencedConfigs
+        self.rootProblem = rootProblem
     }
 
     /// The config at the workspace root, if one exists.
@@ -279,8 +297,12 @@ public struct ConfigTree: Sendable {
     }
 
     /// Whether SwiftLint applies the root config and the configs it pulls in, rather
-    /// than its defaults in their place (see ``unreadableRootConfigs``).
-    nonisolated public var appliesRootConfiguration: Bool { unreadableRootConfigs.isEmpty }
+    /// than its defaults in their place: it does unless it fails on one of them (see
+    /// ``unreadableRootConfigs``) or refuses them. When it refuses them on some runs only, this
+    /// says it applies them.
+    nonisolated public var appliesRootConfiguration: Bool {
+        unreadableRootConfigs.isEmpty && rootProblem?.dropsOnEveryRun != true
+    }
 
     /// Whether the workspace has no `.swiftlint.yml` at all.
     nonisolated public var isEmpty: Bool { configs.isEmpty }
