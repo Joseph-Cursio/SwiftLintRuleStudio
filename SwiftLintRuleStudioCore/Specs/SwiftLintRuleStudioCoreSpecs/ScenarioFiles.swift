@@ -15,6 +15,9 @@ nonisolated final class ScenarioFiles: Sendable {
     /// Where the app keeps its backups, outside the project.
     var backups: URL { folder.appendingPathComponent("Backups", isDirectory: true) }
 
+    /// Where the app keeps the violations.
+    var violations: URL { folder.appendingPathComponent("violations.db") }
+
     /// The project starts as an empty folder. If it can't be made, the first file written to it fails.
     init() {
         try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)

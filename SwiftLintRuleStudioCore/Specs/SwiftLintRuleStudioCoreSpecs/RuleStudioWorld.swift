@@ -29,6 +29,10 @@ final class RuleStudioWorld {
     var now = AppClock.start
     /// Whether macOS lets the app move files to the Trash.
     var trashWorks = true
+    /// The app's settings, which outlast it.
+    let settings: UserDefaults = ScenarioSettings()
+    /// The app, once a step about the violations it keeps needs it running.
+    var runningApp: RunningApp?
 
     /// `nonisolated` because the scenario runner makes each world off the main actor.
     nonisolated init() {

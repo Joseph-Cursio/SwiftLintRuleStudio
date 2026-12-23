@@ -103,6 +103,7 @@ let package = Package(
             dependencies: [
                 "SwiftLintCLISeam",
                 "SwiftLintRuleStudioCore",
+                .product(name: "LintStudioCore", package: "LintStudioUI"),
                 .product(name: "Gherkin", package: "SwiftGherkin"),
                 .product(name: "GherkinTesting", package: "SwiftGherkin"),
             ],
