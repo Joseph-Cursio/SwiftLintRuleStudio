@@ -68,11 +68,7 @@ class ConfigMapViewModel {
             shownRowID = nil
             return
         }
-        isLoading = true
-        let discovered = discovery.discover(in: workspacePath)
-        tree = discovered
-        treeRows = presenter.treeRows(for: discovered)
-        isLoading = false
+        discoverTree(in: workspacePath)
 
         if let initialRow = treeRows.first(where: \.isRoot) ?? treeRows.first {
             select(rowID: initialRow.id)
@@ -81,6 +77,28 @@ class ConfigMapViewModel {
             shownRowID = nil
             resolvedDisplay = nil
         }
+    }
+
+    /// Discovers the config tree again, and goes on showing the same folder while it has a config.
+    func refresh() {
+        guard let workspacePath, let shownRowID else {
+            load()
+            return
+        }
+        discoverTree(in: workspacePath)
+        if treeRows.contains(where: { $0.id == shownRowID }) {
+            show(rowID: shownRowID)
+        } else {
+            load()
+        }
+    }
+
+    private func discoverTree(in workspacePath: URL) {
+        isLoading = true
+        let discovered = discovery.discover(in: workspacePath)
+        tree = discovered
+        treeRows = presenter.treeRows(for: discovered)
+        isLoading = false
     }
 
     /// Resolves and presents the effective config for the selected config's folder,

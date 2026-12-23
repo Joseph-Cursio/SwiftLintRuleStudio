@@ -49,9 +49,9 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
     public let swiftLintCLI: SwiftLintCLIProtocol
     public let violationStorage: ViolationStorageProtocol
     public let fileTracker: FileTracker
-    // Stores a cancel action for the in-flight analyze() call so that
-    // cancelAnalysis() can reach it even though analyze() returns a value.
-    private var pendingAnalysisCancellation: (@Sendable () -> Void)?
+    // The in-flight analyze() call, so that cancelAnalysis() can reach it even
+    // though analyze() returns a value.
+    private var pendingAnalysis: Task<AnalysisResult, any Error>?
 
     /// The clock this analyzer reads.
     ///
@@ -140,9 +140,12 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
             }
         }
 
-        // Store a cancel hook so cancelAnalysis() can cancel this task directly.
-        pendingAnalysisCancellation = { task.cancel() }
-        defer { pendingAnalysisCancellation = nil }
+        // Keep the task so cancelAnalysis() can cancel it directly. By the time a superseded
+        // run ends, a newer one is there in its place.
+        pendingAnalysis = task
+        defer {
+            if pendingAnalysis == task { pendingAnalysis = nil }
+        }
 
         // Also propagate cancellation if the *caller's* task is cancelled.
         return try await withTaskCancellationHandler {
@@ -219,8 +222,8 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
 
     /// Cancel current analysis
     public func cancelAnalysis() {
-        pendingAnalysisCancellation?()
-        pendingAnalysisCancellation = nil
+        pendingAnalysis?.cancel()
+        pendingAnalysis = nil
         isAnalyzing = false
         currentProgress = nil
     }

@@ -582,9 +582,15 @@ If a rule under `custom_rules` has the name of one of SwiftLint's own rules, suc
 
 It covers the workspace's own `.swiftlint.yml` and the configs it pulls in with `parent_config` and `child_config`. The **Config Map** has a warning of its own for whichever folder is selected, which can't be dismissed.
 
+### Remote Configs
+
+SwiftLint fetches a `parent_config` or `child_config` that is a web address each time it lints, and keeps a copy in the workspace, which is what the app reads. So the app reads the configuration again when an analysis finishes. Until SwiftLint has first fetched the file, the app doesn't know what it sets.
+
+The sandboxed Explorer edition has no network access, so it can't fetch one. It goes by the copy that `swiftlint` left in the workspace when it was last run outside the app.
+
 ### Editing .swiftlint.yml in Another App
 
-When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.
+When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard, the Config Map and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.
 
 ---
 

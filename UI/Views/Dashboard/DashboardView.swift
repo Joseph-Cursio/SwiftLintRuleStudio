@@ -72,10 +72,8 @@ struct DashboardView: View {
                 }
             }
             .task(id: reloadKey) { await reload() }
+            // An analysis that finishes counts as one, and brings new violations too.
             .onConfigurationChange {
-                Task { await reload() }
-            }
-            .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) {
                 Task { await reload() }
             }
     }
