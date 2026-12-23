@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- The sandboxed Explorer edition no longer quits on some configurations SwiftLint itself stops on (#177). It now names the file and says what is wrong with it when a `.swiftlint.yml` has a list or a mapping for a key, as in `[a, b]: c`, or when SwiftLint's saved copy of a remote `parent_config` or `child_config` requires another SwiftLint version. A nested `.swiftlint.yml` saved half-typed while an analysis starts no longer ends the app either
 - A list or a mapping for a key no longer makes Studio quit during a Rule Audit. The app says it can't read such a file, where it used to leave the entry out, and when `swiftlint` crashes the error says so
 - Rule Audit and Impact Simulation count as SwiftLint does where a folder's name in the workspace's path holds an accented letter stored as one character, as `mkdir` in Terminal stores a typed one (#209). With `excluded` set, SwiftLint 0.65.1 applies the nearest `.swiftlint.yml` above such a workspace to its files, and leaves out none of the files `excluded` names. The simulation did neither, so it could call a rule safe that isn't
 - They also count a file `excluded` names where the workspace's path holds an accent or an emoji, however stored: SwiftLint 0.65.1 misses such an entry there and lints the file (#195). The same goes for a folder outside the workspace that a link leads to

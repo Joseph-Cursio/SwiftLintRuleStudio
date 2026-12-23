@@ -158,6 +158,11 @@ struct InProcessNestedConfigSearchTests {
         // A walk that found nothing would have failed the lint.
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         #expect(json.contains { $0["rule_id"] as? String == Self.optInRule } == contested.isLoaded)
+
+        // The lint retraces SwiftLint's search; SwiftLint's own must come to the same.
+        let file = contested == .besideLink || contested == .besideLinkTarget ? "X.swift" : "A.swift"
+        let searched = try SwiftLintConfigurationProbe.enabledRuleIds(for: file, in: layout.workspace)
+        #expect(searched.contains(Self.optInRule) == contested.isLoaded)
     }
 
     @Test(
@@ -168,7 +173,6 @@ struct InProcessNestedConfigSearchTests {
         let layout = try makeLayout(contested, config: "swiftlint_version: 0.0.1\n")
         defer { layout.remove() }
 
-        // The check alone: were it to miss this config, a lint would end the test process.
         if contested.isLoaded {
             #expect(throws: InProcessConfigurationError.self) {
                 try InProcessConfiguration.checkNestedConfigs(in: layout.workspace)
@@ -191,8 +195,7 @@ struct InProcessNestedConfigSearchTests {
         let layout = try makeLayout(contested, config: config)
         defer { layout.remove() }
 
-        // The check first, on its own: were it to miss this config, the lint below would end
-        // the test process rather than fail the test.
+        // The check first, on its own, so a config it misses isn't taken for one the lint accepts.
         guard (try? InProcessConfiguration.checkNestedConfigs(in: layout.workspace)) == nil else {
             Issue.record("the nested-config check let a config SwiftLint rejects through; not linting")
             return
@@ -211,7 +214,7 @@ extension InProcessConfiguration {
         try CurrentWorkingDirectory.$url.withValue(workspace) {
             let (configuration, fileGraph) = try root(configPath: nil, workspacePath: workspace)
             let files = configuration.lintableFiles(inPath: workspace, forceExclude: false, excludeByPrefix: false)
-            try checkNestedConfigs(for: files, root: configuration, fileGraph: fileGraph)
+            _ = try NestedConfigurations(for: files, root: configuration, fileGraph: fileGraph)
         }
     }
 }

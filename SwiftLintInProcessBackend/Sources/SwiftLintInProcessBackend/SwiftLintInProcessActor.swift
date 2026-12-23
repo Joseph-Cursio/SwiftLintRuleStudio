@@ -88,8 +88,7 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         // when the UI called in — and froze the app until it finished. A detached task runs
         // it on the cooperative pool instead, so the UI stays live and can show progress.
         try await Task.detached(priority: .userInitiated) { [securityScopes] in
-            // A workspace closed or replaced meanwhile stays readable until the lint is done:
-            // SwiftLint ends the process, the app, on a nested config it finds but can't read.
+            // A workspace closed or replaced meanwhile stays readable until the lint is done.
             try securityScopes.keepingOpen {
                 try Self.lint(configPath: nil, workspacePath: workspacePath, progress: progress)
             }
@@ -184,8 +183,8 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         }
         let configurations: [Configuration]
         if configPath == nil {
-            try InProcessConfiguration.checkNestedConfigs(for: files, root: root, fileGraph: fileGraph)
-            configurations = withConfigurationCaches { files.map { root.configuration(for: $0) } }
+            let nested = try NestedConfigurations(for: files, root: root, fileGraph: fileGraph)
+            configurations = try withConfigurationCaches { try nested.configurations(for: files) }
         } else {
             configurations = files.map { _ in root }
         }

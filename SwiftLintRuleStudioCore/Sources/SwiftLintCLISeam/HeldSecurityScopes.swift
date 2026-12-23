@@ -12,9 +12,8 @@ import Foundation
 /// every lint that started while it was open is done.
 ///
 /// An in-process lint can't be interrupted, and once its workspace's scope ends, the
-/// workspace's files can still be found but not read. SwiftLint loads a nested config it has
-/// found in a way that ends the process when the read fails, and in-process that's the app.
-/// So a lint keeps every scope open from its start to its end, and a workspace closed or
+/// workspace's files can still be found but not read: the lint would fail, or miss what is in
+/// them. So a lint keeps every scope open from its start to its end, and a workspace closed or
 /// replaced meanwhile keeps its scope until then.
 ///
 /// A lint that starts once a scope has ended can't read through it at all, so it fails on the
