@@ -293,6 +293,8 @@ Suppress is in SwiftLint Rule Studio only. Rule Explorer for SwiftLint, the App 
 
 To bulk-suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 
+The mark stays with its line of code, also when you add or remove lines above it. Only if the file has other lines just like it can an edit make the app lose track. If you edit the line itself, the violation is listed as a new one.
+
 ---
 
 ## 12. Tips

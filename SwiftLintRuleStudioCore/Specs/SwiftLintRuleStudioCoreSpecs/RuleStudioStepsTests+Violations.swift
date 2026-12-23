@@ -148,6 +148,18 @@ extension RuleStudioStepsTests {
             message: "Violations lists no todo at A.swift:4"
         ),
         FailingCase(
+            testDescription: "a line that is two lines of code",
+            steps: """
+                    Given \(reports)
+                      | rule | at          | code      |
+                      | todo | A.swift:3:4 | // TODO 1 |
+                      | todo | A.swift:3:9 | // TODO 2 |
+
+                """,
+            failingStep: reports,
+            message: "A.swift:3 can't be // TODO 1 and // TODO 2"
+        ),
+        FailingCase(
             testDescription: "a place with no line",
             steps: analyzed + "    When the user marks todo at A.swift as resolved\n",
             failingStep: "the user marks todo at A.swift as resolved",

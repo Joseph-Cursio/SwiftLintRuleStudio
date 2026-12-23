@@ -17,7 +17,7 @@ extension ViolationStorageActor {
     }
 
     /// Create the database's tables and indexes where they don't already exist. A database from
-    /// before `workspace_analyses` gains it here, empty.
+    /// before `workspace_analyses` gains it here, empty, and one from before `line_fingerprint` that column.
     static func createSchema(in database: SQLiteDatabase) throws {
         let createViolationsTable = """
         CREATE TABLE IF NOT EXISTS violations (
@@ -32,7 +32,8 @@ extension ViolationStorageActor {
             detected_at REAL NOT NULL,
             resolved_at REAL,
             suppressed INTEGER NOT NULL DEFAULT 0,
-            suppression_reason TEXT
+            suppression_reason TEXT,
+            line_fingerprint TEXT
         );
         """
 
@@ -53,7 +54,16 @@ extension ViolationStorageActor {
         """
 
         try database.execute(createViolationsTable)
+        if try !hasColumn("line_fingerprint", in: database) {
+            try database.execute("ALTER TABLE violations ADD COLUMN line_fingerprint TEXT;")
+        }
         try database.execute(createAnalysesTable)
         try database.execute(createIndexes)
+    }
+
+    private static func hasColumn(_ column: String, in database: SQLiteDatabase) throws -> Bool {
+        let statement = try database.prepare("SELECT 1 FROM pragma_table_info('violations') WHERE name = ?;")
+        statement.bind(column, at: 1)
+        return statement.step() == .row
     }
 }

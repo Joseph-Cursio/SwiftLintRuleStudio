@@ -34,7 +34,8 @@ extension RuleStudioWorld {
         let workspace = try workspace(in: app)
         let swiftLint = StandInSwiftLint(swiftFiles: [], rules: [])
         swiftLint.report = try report.map { report in
-            try JSONSerialization.data(withJSONObject: report.map { $0.json(in: files) })
+            try writeCode(of: report)
+            return try JSONSerialization.data(withJSONObject: report.map { $0.json(in: files) })
         }
         let analyzer = WorkspaceAnalyzer(
             swiftLintCLI: swiftLint,
@@ -51,6 +52,23 @@ extension RuleStudioWorld {
         } catch WorkspaceAnalyzerError.analysisFailed where report == nil {
             // The app goes on showing what it has.
             return
+        }
+    }
+
+    /// Writes the files the violations are in, since the app reads the lines of code. A line the feature doesn't give
+    /// is one that no other line is like, and that stays as it is from one report to the next.
+    private func writeCode(of report: [ReportedViolation]) throws {
+        let places = report.compactMap { violation in violation.place.map { (place: $0, code: violation.code) } }
+        for (file, found) in Dictionary(grouping: places, by: \.place.file) {
+            var lines = (1...max(found.map(\.place.line).max() ?? 1, 1)).map { "// Line \($0)" }
+            for (line, sameLine) in Dictionary(grouping: found, by: \.place.line) {
+                let code = Set(sameLine.compactMap(\.code))
+                guard line > 0, code.count < 2 else {
+                    throw StepFailure("\(file):\(line) can't be \(code.sorted().joined(separator: " and ")).")
+                }
+                lines[line - 1] = code.first ?? lines[line - 1]
+            }
+            try files.write(lines.joined(separator: "\n") + "\n", to: file)
         }
     }
 

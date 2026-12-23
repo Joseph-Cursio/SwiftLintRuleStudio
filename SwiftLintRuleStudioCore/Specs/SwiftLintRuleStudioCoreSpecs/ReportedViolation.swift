@@ -50,6 +50,8 @@ nonisolated struct ReportedViolation: Sendable {
     let place: ViolationPlace?
     let severity: String
     let message: String
+    /// The line of code it is in, if the feature gives it.
+    let code: String?
 
     func json(in files: ScenarioFiles) -> [String: Any] {
         [

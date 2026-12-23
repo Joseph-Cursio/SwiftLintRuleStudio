@@ -60,13 +60,15 @@ public extension WorkspaceAnalyzer {
         return nil
     }
 
-    /// Runs SwiftLint and parses its JSON output, showing in
+    /// Runs SwiftLint, parses its JSON output and fingerprints the violations' lines, showing in
     /// `currentProgress` how many files the lint has finished, when the backend reports it.
     func runLintAndParse(
         configPath: URL?,
         workspacePath: URL,
         detectedAt: Date
     ) async throws -> ParsedLintReport {
+        // Not `detectedAt`, since a test sets that clock and the file system goes by its own.
+        let lintStart = Date.now
         // The lint reports once per file, one report at a time, from whichever thread finished
         // it. The stream keeps the reports in order and, holding only the newest, never queues
         // more than the main actor can draw.
@@ -105,8 +107,16 @@ public extension WorkspaceAnalyzer {
         }
         // Drain the last report before the caller marks the analysis complete.
         await display.value
-        return try parseReport(
+        let report = try parseReport(
             from: lintData, workspacePath: workspacePath, detectedAt: detectedAt
+        )
+        return ParsedLintReport(
+            violations: await ViolationSource.fingerprinting(
+                report.violations,
+                in: workspacePath,
+                lintedSince: lintStart
+            ),
+            warningThresholdError: report.warningThresholdError
         )
     }
 

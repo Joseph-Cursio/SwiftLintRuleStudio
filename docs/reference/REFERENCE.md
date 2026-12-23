@@ -304,13 +304,21 @@ Selecting a violation opens its detail in the right panel.
 
 Clicking **Suppress** opens a dialog with an optional "Suppression Reason" text field (3–6 lines). If no reason is entered, the default reason "Suppressed via Violation Inspector" is used.
 
-The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark while the rule, file, line and message stay the same.
+The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark: see [How Long a Mark Lasts](#how-long-a-mark-lasts).
 
 To suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 
 Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the button, the menu item and the Suppressed count.
 
-To mark violations as resolved, use **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected.
+### Mark as Resolved
+
+To mark violations as resolved, use the button in the detail panel, or **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected.
+
+### How Long a Mark Lasts
+
+A suppressed or resolved violation keeps its mark for as long as SwiftLint reports the same rule in the same line of code of the same file. The line can move, and its indentation and the numbers in SwiftLint's message can change. An edit to the line itself, or a new name for the file, makes it a new violation. If a file has several equal lines with violations of the rule, the app goes by how the lines before and after your edit moved. If it is still unclear which line is which, for example because you deleted one of them, they can count as new.
+
+The app keeps a hash of the line for this, not its text. If it can't read the file, or you saved the file while the analysis ran, the line number and the message have to be the same instead.
 
 ### Open in Xcode
 

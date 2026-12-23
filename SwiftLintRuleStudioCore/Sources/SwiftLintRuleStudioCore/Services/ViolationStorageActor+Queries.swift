@@ -12,7 +12,7 @@ extension ViolationStorageActor {
         let query = buildFilterQuery(filter: filter, workspaceId: workspaceId)
         let sql = [
             "SELECT id, workspace_id, rule_id, file_path, line, column, severity, message,",
-            "detected_at, resolved_at, suppressed, suppression_reason",
+            "detected_at, resolved_at, suppressed, suppression_reason, line_fingerprint",
             "FROM violations \(query.whereClause)",
             "ORDER BY detected_at DESC;",
         ].joined(separator: " ")
@@ -172,6 +172,7 @@ extension ViolationStorageActor {
         static let resolvedAt: Int32 = 9
         static let suppressed: Int32 = 10
         static let suppressionReason: Int32 = 11
+        static let lineFingerprint: Int32 = 12
     }
 
     private func parseViolation(from statement: SQLiteStatement) -> Violation? {
@@ -198,7 +199,7 @@ extension ViolationStorageActor {
             : statement.columnText(at: ColumnIndex.suppressionReason)
         let severity = Severity(rawValue: severityString) ?? .warning
 
-        return Violation(
+        var violation = Violation(
             ruleID: ruleID,
             filePath: filePath,
             line: line,
@@ -211,5 +212,9 @@ extension ViolationStorageActor {
             suppressed: suppressed,
             suppressionReason: suppressionReason
         )
+        violation.lineFingerprint = statement.columnIsNull(at: ColumnIndex.lineFingerprint)
+            ? nil
+            : statement.columnText(at: ColumnIndex.lineFingerprint)
+        return violation
     }
 }

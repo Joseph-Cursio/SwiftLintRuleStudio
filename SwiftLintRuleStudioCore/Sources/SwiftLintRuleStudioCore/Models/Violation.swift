@@ -62,6 +62,14 @@ public struct Violation: Identifiable, Codable, Hashable, Sendable {
     nonisolated public var resolvedAt: Date?
     nonisolated public var suppressed: Bool
     nonisolated public var suppressionReason: String?
+    /// Stands for the text of its line of code, by which the next analysis recognizes it: see ``ViolationSource``. Nil
+    /// if the file couldn't be read. An export leaves it out.
+    nonisolated public var lineFingerprint: String?
+
+    nonisolated private enum CodingKeys: String, CodingKey {
+        case id, ruleID, filePath, line, column, severity, message, detectedAt, resolvedAt, suppressed
+        case suppressionReason
+    }
 
     /// Whether it is still to be dealt with: neither suppressed nor resolved. The Dashboard counts these.
     nonisolated public var isOpen: Bool {

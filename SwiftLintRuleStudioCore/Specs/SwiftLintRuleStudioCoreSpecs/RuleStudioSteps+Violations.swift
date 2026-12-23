@@ -65,7 +65,7 @@ extension RuleStudioSteps {
 
     /// What SwiftLint reports, one row for each violation. A row about no file has an empty cell under `at`.
     private static func reportedViolations(in table: DataTable) throws -> [ReportedViolation] {
-        let header = try columns(of: table, required: ["rule", "at"], optional: ["severity", "message"])
+        let header = try columns(of: table, required: ["rule", "at"], optional: ["severity", "message", "code"])
         let rows = table.rows.dropFirst()
         try expect(!rows.isEmpty, "The table lists no violations. There is a step for a report of nothing.")
         return try rows.map { row in
@@ -78,7 +78,8 @@ extension RuleStudioSteps {
                 rule: rule,
                 place: place.isEmpty ? nil : ViolationPlace(place),
                 severity: severity,
-                message: cells["message"] ?? "Breaks \(rule)"
+                message: cells["message"] ?? "Breaks \(rule)",
+                code: cells["code"]
             )
         }
     }
