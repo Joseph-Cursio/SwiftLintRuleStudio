@@ -9,6 +9,11 @@ nonisolated final class ScenarioFiles: Sendable {
     /// The folder of the project the app has open.
     var project: URL { folder.appendingPathComponent("Project", isDirectory: true) }
 
+    /// The folder of a project beside that one, or of that one itself.
+    func folder(named name: String) -> URL {
+        folder.appendingPathComponent(name, isDirectory: true)
+    }
+
     /// The project's own .swiftlint.yml.
     var config: URL { project.appendingPathComponent(".swiftlint.yml") }
 
@@ -37,5 +42,23 @@ nonisolated final class ScenarioFiles: Sendable {
         )
         try text.write(to: file, atomically: true, encoding: .utf8)
         return file
+    }
+
+    /// The text of the file at `path`, read from the project's folder.
+    func read(_ path: String) throws -> String {
+        try String(contentsOf: project.appendingPathComponent(path).standardizedFileURL, encoding: .utf8)
+    }
+
+    func hasFolder(named name: String) -> Bool {
+        FileManager.default.fileExists(atPath: folder(named: name).path)
+    }
+
+    /// Takes the folder from its place, keeping what is in it for ``moveBack(_:)``.
+    func moveAway(_ name: String) throws {
+        try FileManager.default.moveItem(at: folder(named: name), to: folder(named: "Away-\(name)"))
+    }
+
+    func moveBack(_ name: String) throws {
+        try FileManager.default.moveItem(at: folder(named: "Away-\(name)"), to: folder(named: name))
     }
 }

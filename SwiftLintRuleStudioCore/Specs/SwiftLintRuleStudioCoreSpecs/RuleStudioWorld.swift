@@ -33,6 +33,8 @@ final class RuleStudioWorld {
     let settings: UserDefaults = ScenarioSettings()
     /// The app, once a step about the violations it keeps needs it running.
     var runningApp: RunningApp?
+    /// What became of the projects and unsaved changes the user left.
+    var leaving = Leaving()
 
     /// `nonisolated` because the scenario runner makes each world off the main actor.
     nonisolated init() {
@@ -235,6 +237,7 @@ final class RuleStudioWorld {
 
     /// Saves `changed` over the file as the app does, with a backup, then reads the file back.
     func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
+        try requireRunning()
         try YAMLConfigurationEngine.save(changed, to: files.config, backups: backups, now: .fixed(now))
         try readBack()
     }
@@ -252,8 +255,12 @@ final class RuleStudioWorld {
         return try String(contentsOf: files.config, encoding: .utf8)
     }
 
-    /// A refusal no step has asked about fails the step, so a scenario can't go on as if the change had been made.
+    /// A refusal no step has asked about fails the step, so a scenario can't go on as if the change had been made, or
+    /// the folder opened.
     func requireNothingRefused() throws {
+        if let refused = leaving.refused {
+            throw StepFailure("The app can't open \(refused.folder): \(refused.message)")
+        }
         if let refusal {
             throw StepFailure("The app refused the change: \(refusal.localizedDescription)")
         }

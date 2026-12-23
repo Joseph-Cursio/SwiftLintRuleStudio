@@ -1,6 +1,6 @@
 # Specs: living documentation
 
-What SwiftLint Rule Studio does with a `.swiftlint.yml` and with the violations SwiftLint reports, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a config or a report and says exactly what the app makes of it.
+What SwiftLint Rule Studio does with a project's `.swiftlint.yml` and with the violations SwiftLint reports, written as Gherkin scenarios that run as tests, so the documentation can't quietly become wrong. Each scenario gives a config or a report and says exactly what the app makes of it.
 
 **Status: executed by `swift test`.** Every scenario is a test case of the `SwiftLintRuleStudioCoreSpecs` target, run against the library the app is built on. A file that doesn't parse fails the run, naming its file and line, rather than being left out. The repo has no CI, so the specs run when somebody runs the package's tests, which `scripts/ci_test.sh` does.
 
@@ -32,6 +32,7 @@ Specs/
     rules/                         which rules run, and the lists that decide it
     saving/                        what a save changes in the file, and what it leaves as it was
     violations/                    which violations the app lists, and what becomes of the user's marks on them
+    workspaces/                    which projects the app opens, and what becomes of unsaved changes when the user leaves one
   SwiftLintRuleStudioCoreSpecs/    the test target: the step definitions, their own tests, and the tests that run every feature
 ```
 
@@ -51,6 +52,7 @@ So far:
 - [health/health_score.feature](Features/health/health_score.feature): the grade of each score, what raises and lowers each of its five parts, and which recommendations appear.
 - [auditing/rule_audit.feature](Features/auditing/rule_audit.feature): which violations Rule Audit counts for a rule that is off, which rules it calls safe, and when it counts nothing and says why.
 - [violations/marking_violations.feature](Features/violations/marking_violations.feature): which violations are listed after an analysis, how long a violation stays suppressed or resolved, how the user takes that back, and what the Dashboard and Rule Detail count.
+- [workspaces/opening_projects.feature](Features/workspaces/opening_projects.feature): which folders the app opens, what Recent Workspaces lists, when the app offers to create a `.swiftlint.yml`, and what it asks about unsaved changes when the user opens another project or quits.
 
 The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
 
