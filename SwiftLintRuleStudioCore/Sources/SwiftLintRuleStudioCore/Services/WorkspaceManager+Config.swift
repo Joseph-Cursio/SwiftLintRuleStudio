@@ -67,8 +67,8 @@ private extension WorkspaceManager {
     // NOTE: excluded paths use a `**/` glob so they match build/metadata dirs at
     // ANY depth — including nested SPM packages (e.g. Core/.build) — not just the
     // top-level one. A bare `.build` only excludes the workspace-root `.build`.
-    // (DefaultExclusions.directories stays bare; it filters file enumeration via
-    // `/.build/`-style contains-patterns, which already match nested paths.)
+    // (DefaultExclusions.directories stays bare; a walk through the workspace asks
+    // about each folder by its name, at any depth.)
     static let defaultConfigTemplate = """
     # SwiftLint Configuration
     # This configuration follows best practices for excluding third-party code

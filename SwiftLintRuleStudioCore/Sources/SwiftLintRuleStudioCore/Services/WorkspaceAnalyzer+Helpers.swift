@@ -230,8 +230,7 @@ public extension WorkspaceAnalyzer {
         }
 
         for case let fileURL as URL in enumerator {
-            let path = fileURL.path
-            if DefaultExclusions.pathPatterns.contains(where: { path.contains($0) }) {
+            if DefaultExclusions.excludes(fileURL) {
                 enumerator.skipDescendants()
                 continue
             }

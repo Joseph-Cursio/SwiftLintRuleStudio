@@ -7,6 +7,8 @@
 //  to ensure consistent behavior across all analysis paths.
 //
 
+import Foundation
+
 /// Canonical directory exclusions for SwiftLint analysis
 public enum DefaultExclusions {
     /// Canonical list of directory names to exclude from SwiftLint analysis.
@@ -23,9 +25,12 @@ public enum DefaultExclusions {
         "Build",
     ]
 
-    /// Path-contains patterns for filtering file paths during enumeration.
-    /// Each entry is formatted as `/name/` so it matches only full path components.
-    nonisolated public static let pathPatterns: [String] = directories.map { "/\($0)/" }
+    /// Whether a walk through a workspace skips `url`, going by its name alone. Asked of each folder as the walk
+    /// comes to it, this leaves the folders the workspace itself is in out of it: one in `~/Build` is a workspace
+    /// like any other.
+    nonisolated public static func excludes(_ url: URL) -> Bool {
+        directories.contains(url.lastPathComponent)
+    }
 
     /// Merge default exclusions with an existing exclusion list.
     /// Preserves the order and entries of `existing`, then appends any

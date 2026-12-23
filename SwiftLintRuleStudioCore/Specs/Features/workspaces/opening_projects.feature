@@ -44,10 +44,7 @@ Feature: Which projects the app opens, and what becomes of unsaved changes when 
         | Pods/Kit/Kit.swift         | no    |
         | node_modules/kit/Kit.swift | no    |
 
-    # The app looks for those names in the whole path, so it skips every file of a project that is inside such a folder:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/288
-    @wip
-    Scenario: The folder a project is in doesn't matter
+    Scenario: A project can be inside a folder with one of those names
       Given the folder Build/Notes has only the file Sources/App.swift
       When the user opens Build/Notes
       Then the app has Notes open

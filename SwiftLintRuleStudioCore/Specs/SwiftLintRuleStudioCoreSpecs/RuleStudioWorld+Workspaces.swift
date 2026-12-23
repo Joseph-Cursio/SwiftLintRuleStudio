@@ -135,20 +135,14 @@ extension RuleStudioWorld {
         return refused
     }
 
-    /// Whether the app opens a folder with only `file` in it. An app of its own answers, so no project stays open. The
-    /// folder's path has no symlink in it, as a user's has none: the app looks less deep under /var, where the
-    /// scenario's folder is (issue 288).
+    /// Whether the app opens a folder with only `file` in it. An app of its own answers, so no project stays open.
     func opensFolder(withOnly file: String) throws -> Bool {
         let name = "Candidate-\(UUID().uuidString)"
         let written = try files.write("", to: "../\(name)/\(file)")
         defer { try? FileManager.default.removeItem(at: files.folder(named: name)) }
         try expect(FileManager.default.fileExists(atPath: written.path), "\(file) can't be written.")
-        let path = try files.folder(named: name).resourceValues(forKeys: [.canonicalPathKey]).canonicalPath
-        guard let path else {
-            throw StepFailure("The folder with \(file) has no path.")
-        }
         do {
-            try WorkspaceManager(userDefaults: ScenarioSettings()).openWorkspace(at: URL(fileURLWithPath: path))
+            try WorkspaceManager(userDefaults: ScenarioSettings()).openWorkspace(at: files.folder(named: name))
             return true
         } catch WorkspaceError.notASwiftProject {
             return false

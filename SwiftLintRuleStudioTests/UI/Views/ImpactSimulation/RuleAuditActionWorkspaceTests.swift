@@ -58,13 +58,25 @@ struct RuleAuditActionWorkspaceTests {
         defer { try? FileManager.default.removeItem(at: root) }
 
         try Self.writeFile("Sources/Real.swift", in: root)
-        for excluded in DefaultExclusions.pathPatterns {
+        for excluded in DefaultExclusions.directories {
             try Self.writeFile("\(excluded)/Vendored.swift", in: root)
         }
 
         let count = RuleAuditView.countSwiftFiles(in: Workspace(path: root))
 
         #expect(count == 1, "only the non-excluded Swift file should be counted")
+    }
+
+    @Test("A workspace inside a folder named like a build folder has its files counted (#288)")
+    func countsInsideFolderWithExcludedName() throws {
+        let root = try Self.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        try Self.writeFile("Build/Project/Sources/Real.swift", in: root)
+        try Self.writeFile("Build/Project/Build/Generated.swift", in: root)
+
+        let workspace = Workspace(path: root.appendingPathComponent("Build/Project", isDirectory: true))
+        #expect(RuleAuditView.countSwiftFiles(in: workspace) == 1)
     }
 
     @Test("An empty workspace counts zero Swift files")
