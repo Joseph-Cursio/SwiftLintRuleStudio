@@ -31,3 +31,13 @@ struct AttributedSet {
         }
     }
 }
+
+extension ResolvedConfigurationEngine {
+    /// The `only_rules` whitelist, from the deepest layer that declares one on.
+    struct OnlyRules {
+        let declaredBy: ConfigLayer
+        var rules = AttributedSet()
+        /// The custom rules among them.
+        var customRules: Set<String> = []
+    }
+}

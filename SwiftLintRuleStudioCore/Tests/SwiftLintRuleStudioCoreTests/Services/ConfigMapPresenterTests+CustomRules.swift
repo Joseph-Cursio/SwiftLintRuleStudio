@@ -112,6 +112,60 @@ extension ConfigMapPresenterTests {
         ])
     }
 
+    @Test("A custom rule SwiftLint rejects is off by the file that defines it, whichever list turns it on")
+    @MainActor
+    func testRejected() throws {
+        let map = try mapOfSub([
+            ".swiftlint.yml": "only_rules: [todo, custom_rules, no_dump]\ncustom_rules:\n"
+                + "  no_dump: {message: No regex}\n  no_print: {regex: print, severity: high}\n",
+            "Sub/.swiftlint.yml": "opt_in_rules: [no_print]\n",
+        ])
+        #expect(map.rows == [
+            "custom_rules: off (no custom rule named), root",
+            "no_dump: off (invalid settings), root",
+            "no_print: off (invalid settings), root",
+            "todo: on (only_rules), root",
+        ])
+        #expect(map.notice == "Only 1 rule runs here — only_rules set by root.")
+    }
+
+    @Test("A file's row doesn't count a custom rule SwiftLint rejects that its only_rules names")
+    @MainActor
+    func testRejectedInBadge() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try "only_rules: [todo, custom_rules, no_dump]\ncustom_rules:\n  no_dump: {regex: 1}\n  no_print: {regex: x}\n"
+            .write(to: root.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8)
+        #expect(ConfigMapPresenter().treeRows(for: tree(in: root)).map(\.badge) == ["only 2 rules"])
+    }
+
+    @Test("A custom rule SwiftLint rejects in one file runs as another file defines it")
+    @MainActor
+    func testRejectedInOneFile() throws {
+        let map = try mapOfSub([
+            ".swiftlint.yml": "only_rules: [custom_rules]\ncustom_rules:\n  no_print: {regex: print}\n",
+            "Sub/.swiftlint.yml": "custom_rules:\n  no_print: {regex: 'print('}\n",
+        ])
+        #expect(map.rows == ["custom_rules: on (only_rules), root", "no_print: on (only_rules), root"])
+    }
+
+    @Test("Settings SwiftLint rejects change nothing for a disabled custom rule, or one named like a built-in rule")
+    @MainActor
+    func testRejectedAndOff() throws {
+        let kinds = RuleKinds([
+            Rule(id: "empty_count", name: "", description: "", category: .lint, isOptIn: true),
+        ])
+        let map = try mapOfSub([
+            ".swiftlint.yml": "opt_in_rules: [empty_count]\ndisabled_rules: [no_print]\n"
+                + "custom_rules:\n  empty_count: {regex: 1}\n  no_print: {regex: 1}\n  no_dump: {regex: 1}\n",
+        ], ruleKinds: kinds)
+        #expect(map.rows == [
+            "empty_count: on (opt-in), root",
+            "no_dump: off (invalid settings), root",
+            "no_print: off (disabled), root",
+        ])
+    }
+
     @Test("custom_rules is on by the file that turned on a custom rule that still runs")
     @MainActor
     func testCustomRulesSwapped() throws {

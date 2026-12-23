@@ -193,6 +193,9 @@ public struct ResolvedConfiguration: Sendable {
     /// It is `custom_rules`, where SwiftLint goes by the names of the custom rules and none is on, or a custom rule
     /// that only a later layer defines, which SwiftLint doesn't know yet when it reads the list.
     nonisolated public let rulesWithoutEffect: [ResolvedRuleDecision]
+    /// The custom rules that never run, as SwiftLint can't use their settings, each attributed to the layer that
+    /// defines it last. One that ``disabledRules`` names isn't among them.
+    nonisolated public let rejectedCustomRules: [ResolvedRuleDecision]
     /// Per-rule configurations (severity/params), each with override history.
     nonisolated public let ruleConfigurations: [ResolvedRuleConfiguration]
     /// The rules among ``ruleConfigurations`` that are off because they are opt-in or
@@ -227,6 +230,7 @@ public struct ResolvedConfiguration: Sendable {
         analyzerRules: [ResolvedRuleDecision],
         onlyRules: ResolvedOnlyRules?,
         rulesWithoutEffect: [ResolvedRuleDecision],
+        rejectedCustomRules: [ResolvedRuleDecision],
         ruleConfigurations: [ResolvedRuleConfiguration],
         notOptedInRules: Set<String>,
         lacksRuleKinds: Bool,
@@ -243,6 +247,7 @@ public struct ResolvedConfiguration: Sendable {
         self.analyzerRules = analyzerRules
         self.onlyRules = onlyRules
         self.rulesWithoutEffect = rulesWithoutEffect
+        self.rejectedCustomRules = rejectedCustomRules
         self.ruleConfigurations = ruleConfigurations
         self.notOptedInRules = notOptedInRules
         self.lacksRuleKinds = lacksRuleKinds

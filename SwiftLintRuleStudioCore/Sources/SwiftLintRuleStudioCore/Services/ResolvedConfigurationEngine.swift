@@ -160,6 +160,8 @@ public struct ResolvedConfigurationEngine {
         var only: OnlyRules?
         /// What a list turns on that starts nothing: see ``ResolvedConfiguration/rulesWithoutEffect``.
         var withoutEffect = AttributedSet()
+        /// See ``ResolvedConfiguration/rejectedCustomRules``.
+        var rejectedCustomRules = AttributedSet()
         var ruleConfigurations: [String: ResolvedRuleConfiguration] = [:]
         var excluded: [PathEntry] = []
         var included: [PathEntry] = []
@@ -190,6 +192,7 @@ public struct ResolvedConfigurationEngine {
                     )
                 },
                 rulesWithoutEffect: withoutEffect.decisions(),
+                rejectedCustomRules: rejectedCustomRules.decisions(),
                 ruleConfigurations: ruleConfigurations.values.sorted { $0.identifier < $1.identifier },
                 notOptedInRules: Set(unlisted.filter(ruleKinds.needsList)),
                 lacksRuleKinds: ruleKinds.isUnknown && (namesAll || !unlisted.isEmpty),
@@ -226,14 +229,6 @@ public struct ResolvedConfigurationEngine {
                 setBy: layer
             )
         }
-    }
-
-    /// The `only_rules` whitelist, from the deepest layer that declares one on.
-    struct OnlyRules {
-        let declaredBy: ConfigLayer
-        var rules = AttributedSet()
-        /// The custom rules among them.
-        var customRules: Set<String> = []
     }
 
     private static func merge(

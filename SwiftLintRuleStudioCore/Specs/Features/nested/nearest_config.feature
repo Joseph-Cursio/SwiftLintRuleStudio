@@ -308,6 +308,35 @@ Feature: Which .swiftlint.yml files apply in a folder
         | root   | no rule changes |
         | Tests  | only 1 rule     |
 
+    # SwiftLint warns about the settings, then goes on as though the file didn't define the rule (issue 267).
+    Scenario Outline: A custom rule whose settings SwiftLint can't use shows as off, and isn't counted
+      Given the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+          no_print:
+            regex: 'print\('
+            <setting>
+        """
+      Then the Config Map shows these settings for root:
+        | rule         | state                  | detail | set by |
+        | custom_rules | on (only_rules)        |        | root   |
+        | force_cast   | on (only_rules)        |        | root   |
+        | no_dump      | on (only_rules)        |        | root   |
+        | no_print     | off (invalid settings) |        | root   |
+      And the Config Map says about root:
+        | notice                                          |
+        | Only 2 rules run here — only_rules set by root. |
+
+      Examples:
+        | setting                 |
+        | severity: high          |
+        | match_kinds: identifer  |
+        | capture_group: 1        |
+        | included: '*.swift'     |
+
     Scenario: Without only_rules, disabling custom_rules turns off a custom rule the file turns on
       Given the file .swiftlint.yml:
         """yaml

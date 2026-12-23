@@ -142,11 +142,13 @@ public struct ConfigMapPresenter {
     }
 
     /// How many rules the config's `only_rules` names. `custom_rules` there names each custom rule the file defines,
-    /// and none that another file does.
+    /// and none that another file does. A custom rule SwiftLint rejects is no rule.
     private static func ruleCount(ofOnlyRulesIn config: DiscoveredConfig) -> Int {
         var names = Set(RuleKinds.named(in: config.summary.onlyRules))
-        if names.remove(RuleLists.customRulesId) != nil, let own = config.config {
-            names.formUnion(RuleLists(own).customRules)
+        let listsCustomRules = names.remove(RuleLists.customRulesId) != nil
+        if let lists = config.config.map({ RuleLists($0) }) {
+            names.subtract(lists.rejectedCustomRules)
+            if listsCustomRules { names.formUnion(lists.customRules) }
         }
         return names.count
     }
@@ -178,6 +180,11 @@ public struct ConfigMapPresenter {
                     : "off (defined later)",
                 setBy: decision.setBy.displayName,
                 detail: nil
+            )
+        }
+        for decision in resolved.rejectedCustomRules {
+            rowsByRule[decision.identifier] = ResolvedRuleRow(
+                id: decision.identifier, state: "off (invalid settings)", setBy: decision.setBy.displayName, detail: nil
             )
         }
         for configuration in resolved.ruleConfigurations where rowsByRule[configuration.identifier] == nil {
