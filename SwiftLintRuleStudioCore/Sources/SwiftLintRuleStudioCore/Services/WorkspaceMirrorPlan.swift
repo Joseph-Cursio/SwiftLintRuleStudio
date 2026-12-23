@@ -66,6 +66,10 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     private(set) var anchor = ""
     /// See ``MirrorScope/excludedPatterns``.
     private(set) var excludedPatterns: Set<String> = []
+    /// See ``MirrorScopeBuilder/privateEntries``.
+    private(set) var privateEntries: MirrorPrivateEntries?
+    /// The folder that holds the mirror's container, once there is one.
+    var containersFolder = ""
     /// The lint root's path in the mirror's container: the workspace folder's own name.
     private(set) var lintRoot = ""
     private(set) var sources: [File] = []
@@ -165,6 +169,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         let fileManager = discovery.fileManager
         anchor = scope.anchor
         excludedPatterns = scope.excludedPatterns
+        privateEntries = scope.privateEntries
         lintRoot = scope.lintRoot
         configs = scope.referencedConfigs
         referencedConfigPaths = Set(scope.referencedConfigs.map(\.path))

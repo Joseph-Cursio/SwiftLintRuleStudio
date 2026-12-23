@@ -62,10 +62,13 @@ nonisolated struct MirrorScopeBuilder {
     let rootComponents: [String]
     var configGraph: Set<String> = []
     /// Absolute, as SwiftLint makes them: each config's folder joined with the entry. Once
-    /// ``merge(as:)`` has run, what the merged configuration excludes.
+    /// ``merge(as:)`` has run, what the merged configuration excludes, but for a pattern that matches nothing.
     private(set) var excludedPatterns: [String] = []
-    /// The merged configuration excludes something.
-    var excludesAnything: Bool { !excludedPatterns.isEmpty }
+    /// The merged configuration excludes something, once ``merge(as:)`` has run; it may match nothing.
+    private(set) var excludesAnything = false
+    /// How SwiftLint reads the entries of a workspace in `/tmp`, `/var` or `/etc`, once ``merge(as:)`` has run; nil
+    /// for any other, where a path has one spelling.
+    private(set) var privateEntries: MirrorPrivateEntries?
     private(set) var includedTargets: [Target] = []
     private var referencedTargets: [(target: Target, file: URL)] = []
     private var layers: [Layer] = []
@@ -104,7 +107,20 @@ nonisolated struct MirrorScopeBuilder {
         let merged = walk.mergedEntries()
         let ordered = orderedLayers
         includedTargets = merged.included.map { ordered[$0.config].included[$0.index] }
-        excludedPatterns = merged.excluded.map { ordered[$0.config].excluded[$0.index] }
+        excludesAnything = !merged.excluded.isEmpty
+        // `root` keeps the prefix where the folder has no path without it.
+        if MirrorScope.isUnderPrivate(workingDirectory), !MirrorRegions.isInside(root.path, "/private") {
+            privateEntries = MirrorPrivateEntries(merged: merged, of: walk.configs)
+        }
+        excludedPatterns = merged.excluded.compactMap { entry in
+            let pattern = ordered[entry.config].excluded[entry.index]
+            guard privateEntries != nil else { return pattern }
+            switch MirrorPrivateEntries.exclusion(entry) {
+            case .cancelled, .matchesNothing: return nil
+            case .hidden(let hidden): return hidden
+            case .relative: return pattern
+            }
+        }
         guard !excludesAnything else { return }
         var found = 0
         repeat {

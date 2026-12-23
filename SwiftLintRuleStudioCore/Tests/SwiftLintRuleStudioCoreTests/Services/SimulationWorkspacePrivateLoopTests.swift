@@ -161,36 +161,75 @@ struct SimulationWorkspacePrivateLoopTests {
         #expect(mirror.root.path.hasSuffix("/w😀/ws"))
     }
 
-    @Test("a mirror that holds the folder a link leads to, but not where `excluded` misses it, is refused")
-    func mirrorOfHolderReadDifferently() async throws {
-        // SwiftLint matches no pattern spelled with /private against a path; the mirror's is written
-        // without, and would keep it out of Side.
+    @Test("a mirror that holds the folder a link leads to misses it in `excluded` as the workspace does (#204)")
+    func mirrorOfHolderReadAlike() async throws {
+        // SwiftLint matches nothing with a pattern spelled with /private, so it lints Side.
+        let layout = try makeLinkedHolder()
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+
+        let mirror = try await SimulationWorkspaceBuilder()
+            .makeWorkspace(for: Workspace(path: layout.workspace), baseConfigPath: nil)
+        defer { mirror.cleanup() }
+        guard case .finds(let found) = try lints(mirror) else {
+            Issue.record("SwiftLint's walk of the mirror can't be told")
+            return
+        }
+        #expect(found.files.contains { $0.hasSuffix("/top/Side/S.swift") })
+    }
+
+    /// Off the main actor, as Rule Audit has it, and on it.
+    @Test("a mirror where SwiftLint would lint other files than in the workspace is refused")
+    func mirrorReadDifferently() async throws {
+        let layout = try makeLinkedHolder()
+        defer { try? FileManager.default.removeItem(at: layout.base) }
+        let mirror = try await SimulationWorkspaceBuilder()
+            .makeWorkspace(for: Workspace(path: layout.workspace), baseConfigPath: nil)
+        defer { mirror.cleanup() }
+        let root = mirror.root
+        let mapping = mirror.pathMapping
+        let other = [layout.base.appendingPathComponent("top/Side/Other.swift").path]
+
+        let error = await #expect(throws: MirrorUnsupportedSetupError.self) {
+            try await SimulationWorkspaceBuilder.checkOffMainActor(
+                mirrorAt: root,
+                mapping: mapping,
+                lints: other,
+                missingLink: nil,
+                outsideEntryLimit: 100
+            )
+        }
+        let synchronous = #expect(throws: MirrorUnsupportedSetupError.self) {
+            try SimulationWorkspaceBuilder.check(
+                mirrorAt: root,
+                mapping: mapping,
+                lints: other,
+                missingLink: nil,
+                outsideEntryLimit: 100
+            )
+        }
+        #expect(error?.reason.contains("differently in a copy of it") == true, "\(error?.reason ?? "")")
+        #expect(synchronous?.reason == error?.reason)
+    }
+
+    /// `top/ws`, whose config includes `kit`, where a link leads back to `top`, and excludes `top/S*` by a path
+    /// with /private.
+    private func makeLinkedHolder() throws -> Layout {
         let base = PrivateLoop.makeBase(underPrivate: true)
         let layout = try makeLayout(
             config: "included:\n  - ../../kit\nexcluded:\n  - \"/private\(base.path)/top/S*\"\n",
             workspace: "top/ws",
             base: base
         )
-        defer { try? FileManager.default.removeItem(at: layout.base) }
         try write("let x = 1\n", to: layout.base.appendingPathComponent("top/Side/S.swift"))
         try link(layout.base.appendingPathComponent("kit/up"), to: "../top")
-
-        try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
+        return layout
     }
 
-    /// Expects a mirror of `workspace` to be written and then refused: off the main actor, as Rule
-    /// Audit makes it, and on it.
-    private func expectRefusedMirror(of workspace: URL, saying reason: String) async throws {
-        let builder = SimulationWorkspaceBuilder()
-        let makeSynchronously: () throws -> SimulationWorkspace = {
-            try builder.makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
-        }
-        let error = await #expect(throws: MirrorUnsupportedSetupError.self) {
-            try await builder.makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
-        }
-        let synchronous = #expect(throws: MirrorUnsupportedSetupError.self) { try makeSynchronously() }
-        #expect(error?.reason.contains(reason) == true, "\(error?.reason ?? "")")
-        #expect(synchronous?.reason == error?.reason)
+    /// What SwiftLint lints in `mirror`, once its configs are written.
+    private func lints(_ mirror: SimulationWorkspace) throws -> SwiftLintFileWalk.Outcome {
+        try mirror.writeRootConfiguration()
+        let config = mirror.root.appendingPathComponent(".swiftlint.yml")
+        return try MirrorScope.walk(ofMirrorAt: mirror.root, rootConfig: config).run()
     }
 
     private func check(_ loopCase: PrivateLoop.Case) throws {

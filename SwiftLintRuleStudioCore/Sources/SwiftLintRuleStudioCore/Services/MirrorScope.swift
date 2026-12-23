@@ -28,6 +28,10 @@ nonisolated struct MirrorScope: Sendable {
     /// The folder in that one for what the mirror doesn't hold; it is never made. The others there have
     /// numbers for names.
     static let absentFolderName = "absent"
+    /// An `excluded` entry that matches nothing.
+    static let absentExclusion = outsideFolderName + "/" + absentFolderName + "/excluded"
+    /// An `included` entry that leads nowhere, and that no exclusion names.
+    static let absentInclusion = outsideFolderName + "/" + absentFolderName + "/included"
     /// A name for a container, which gets another for each rule.
     static func newContainerName() -> String { UUID().uuidString }
     /// The `excluded` pattern for any container in the folder that holds them: as many characters as each
@@ -78,6 +82,8 @@ nonisolated struct MirrorScope: Sendable {
     let exclusions: MirrorExclusions
     /// The patterns ``exclusions`` are made from: absolute, and only those the merged configuration keeps.
     let excludedPatterns: Set<String>
+    /// See ``MirrorScopeBuilder/privateEntries``.
+    let privateEntries: MirrorPrivateEntries?
     /// Whether the workspace lies under `/private`, as `/tmp` and `/var` do. SwiftLint reads a
     /// path there under two spellings, which changes what it does; see
     /// ``SimulationWorkspaceBuilder``.
@@ -146,6 +152,7 @@ nonisolated struct MirrorScope: Sendable {
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
             excludedPatterns: Set(builder.excludedPatterns),
+            privateEntries: builder.privateEntries,
             isUnderPrivate: underPrivate,
             isSpelledApart: isApart
         )
