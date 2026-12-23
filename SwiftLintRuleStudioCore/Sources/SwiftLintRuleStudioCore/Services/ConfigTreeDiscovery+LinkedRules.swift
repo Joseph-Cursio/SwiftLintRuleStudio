@@ -20,7 +20,9 @@ public extension ConfigTreeDiscovery {
     /// rule of another, and one can turn off, or set, a rule this file never mentions.
     ///
     /// This reads only those files, not the whole workspace. The rules of a remote config SwiftLint hasn't
-    /// fetched yet, or of a file the app can't read, stay unknown.
+    /// fetched yet, or of a file the app can't read, stay unknown. When SwiftLint drops them all, for how they
+    /// name each other or for what is in one of them, their lists and settings say nothing. What is wrong with
+    /// `config` by itself, such as lists that clash, doesn't count here.
     ///
     /// `copies` has the files of another version of the project.
     static func knowingLinkedRules(
@@ -30,9 +32,10 @@ public extension ConfigTreeDiscovery {
     ) -> YAMLConfig {
         var knowing = config
         let linked = linkedConfigs(of: config, at: configPath, copies: copies)
-        knowing.linkedCustomRuleIds = Set(linked.flatMap { $0.config?.customRuleIds ?? [] })
-        knowing.linkedRules = LinkedRuleLists(linked)
-        knowing.linkedSettings = LinkedSettings(linked, workspaceRoot: configPath.deletingLastPathComponent())
+        knowing.linkedCustomRuleIds = Set(linked.configs.flatMap { $0.config?.customRuleIds ?? [] })
+        let used = linked.areUsed ? linked.configs : []
+        knowing.linkedRules = LinkedRuleLists(used)
+        knowing.linkedSettings = LinkedSettings(used, workspaceRoot: configPath.deletingLastPathComponent())
         return knowing
     }
 }

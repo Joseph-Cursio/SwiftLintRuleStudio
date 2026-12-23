@@ -44,6 +44,22 @@ struct LinkedRuleListsTests {
         try RuleEnablementResolver.isRuleEnabled(rule, config: loadedEngine(files).getConfig())
     }
 
+    @Test("Configs that SwiftLint drops for how they name each other, or for one of them, say nothing", arguments: [
+        "parent_config: ../Workspace/.swiftlint.yml\n",
+        "child_config: other.yml\n",
+        "identifier_name: warning\nvariable_name: error\n",
+    ])
+    func refusedConfigs(line: String) throws {
+        func isOn(with line: String) throws -> Bool {
+            try Self.isOn(Self.emptyCount, [
+                "../Shared/team.yml": line + "opt_in_rules: [empty_count]\n",
+                ".swiftlint.yml": "parent_config: ../Shared/team.yml\n",
+            ])
+        }
+        #expect(try isOn(with: "child_config:\nparent_config: 1\n"), "SwiftLint ignores both")
+        #expect(try !isOn(with: line))
+    }
+
     @Test("A parent's own parent counts, and the nearer one wins")
     func grandparent() throws {
         let own = "parent_config: ../Shared/team.yml\n"

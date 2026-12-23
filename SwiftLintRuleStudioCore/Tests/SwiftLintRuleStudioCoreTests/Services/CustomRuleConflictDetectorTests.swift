@@ -108,6 +108,26 @@ struct CustomRuleConflictDetectorTests {
         #expect(conflicts(with: "implicit_optional_initialization").isEmpty)
     }
 
+    @Test("a linked config's custom rules don't count when SwiftLint drops it")
+    func testRefusedLinkedConfig() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ConflictTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func conflicts(withTeam line: String) throws -> [String] {
+            try "parent_config: team.yml\n"
+                .write(to: root.appendingPathComponent(".swiftlint.yml"), atomically: true, encoding: .utf8)
+            try "\(line)custom_rules: {force_cast: {regex: as}}\n"
+                .write(to: root.appendingPathComponent("team.yml"), atomically: true, encoding: .utf8)
+            let tree = ConfigTreeDiscovery().discover(in: root)
+            return try CustomRuleConflictDetector()
+                .conflicts(in: #require(tree.rootConfig), of: tree, builtInRuleIdentifiers: ["force_cast"])
+                .map(\.ruleIdentifier)
+        }
+        #expect(try conflicts(withTeam: "") == ["force_cast"])
+        #expect(try conflicts(withTeam: "child_config: other.yml\n").isEmpty)
+    }
+
     @Test("a linked config's custom rules count for the root, not for the other folders")
     func testLinkedConfigs() throws {
         let root = FileManager.default.temporaryDirectory

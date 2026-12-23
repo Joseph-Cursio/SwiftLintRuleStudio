@@ -10,7 +10,6 @@
 
 import Foundation
 import SwiftLintCLISeam
-import Yams
 
 /// Discovers the nested `.swiftlint.yml` configuration tree for a workspace.
 public struct ConfigTreeDiscovery {
@@ -81,8 +80,13 @@ public struct ConfigTreeDiscovery {
         }
         let root = pendings.first(where: \.isRoot)
         let rootGraph = root.map { root in
-            Self.rootGraph(of: root.config, at: root.configPath, among: pendings, workspaceRoot: workspaceRoot)
-        } ?? RootGraph()
+            RootConfigGraph(
+                of: RootConfigGraph.links(in: root.configPath),
+                at: root.configPath,
+                workspaceRoot: workspaceRoot,
+                known: urls
+            )
+        }
 
         let configs = pendings.map { pending -> DiscoveredConfig in
             DiscoveredConfig(
@@ -95,12 +99,17 @@ public struct ConfigTreeDiscovery {
                 config: pending.config,
                 parseError: pending.parseError,
                 summary: pending.config.map(Self.summarize) ?? .empty,
-                rootGraphPosition: rootGraph.positions[pending.configPath.standardizedFileURL.path],
+                rootGraphPosition: rootGraph?.position(of: pending.configPath),
                 failsInSwiftLint: pending.failsInSwiftLint
             )
         }
 
-        return ConfigTree(workspaceRoot: workspaceRoot, configs: configs, referencedConfigs: rootGraph.referenced)
+        return ConfigTree(
+            workspaceRoot: workspaceRoot,
+            configs: configs,
+            referencedConfigs: rootGraph?.referenced ?? [],
+            rootProblem: rootGraph?.problem
+        )
     }
 
     /// Where SwiftLint keeps its copy of the remote config at `reference`; see ``RemoteConfigCache``.
@@ -182,113 +191,34 @@ public struct ConfigTreeDiscovery {
         return nearest?.configPath
     }
 
-    /// The configs the root config pulls in: each discovered one's place in the
-    /// chain counted from the root, by path (see ``DiscoveredConfig/rootGraphPosition``),
-    /// and the others, read here.
-    private struct RootGraph {
-        var positions: [String: Int] = [:]
-        /// See ``ConfigTree/referencedConfigs``.
-        var referenced: [DiscoveredConfig] = []
-        /// The local files looked for, found or not.
-        var files: [URL] = []
-    }
-
-    /// A config on the walk of the root's chain, as the walk needs it.
-    private struct GraphNode {
-        let config: YAMLConfig?
-        /// The folder SwiftLint reads the config's references from.
-        let folder: URL
-        let isRemote: Bool
-    }
-
     /// The configs `config`, the root config read from `configPath`, pulls in, without a walk of the workspace.
-    /// `copies` has those of another version of the project.
+    /// `copies` has those of another version of the project. `areUsed` is false when SwiftLint drops them all, for how
+    /// they name each other or for what is in one of them (see ``RootConfigGraph/rejection``). What is wrong with
+    /// `config` by itself doesn't count.
     static func linkedConfigs(
         of config: YAMLConfig,
         at configPath: URL,
         copies: ConfigFileCopies = ConfigFileCopies()
-    ) -> [DiscoveredConfig] {
+    ) -> (configs: [DiscoveredConfig], areUsed: Bool) {
         let workspaceRoot = configPath.deletingLastPathComponent()
-        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot, copies: copies).referenced
+        let graph = RootConfigGraph(
+            of: .init(referencesOf: config),
+            at: configPath,
+            workspaceRoot: workspaceRoot,
+            copies: copies
+        )
+        return (graph.referenced, graph.rejection?.dropsOnEveryRun != true)
     }
 
     /// The local files `config` pulls in, as far as they can be followed, with the ones that aren't there.
     static func linkedFiles(of config: YAMLConfig, at configPath: URL, copies: ConfigFileCopies) -> [URL] {
         let workspaceRoot = configPath.deletingLastPathComponent()
-        return rootGraph(of: config, at: configPath, among: [], workspaceRoot: workspaceRoot, copies: copies).files
-    }
-
-    /// Follows the `parent_config` and `child_config` references of `config`, the root config, read
-    /// from `configPath`.
-    ///
-    /// SwiftLint follows `parent_config` up from the root and `child_config` down
-    /// from it, each reference read relative to the folder of the config that
-    /// writes it; a remote config's, relative to the folder of the config that
-    /// pulled it in. The chain must be linear — SwiftLint refuses a config with two
-    /// parents or two children — so following one key each way finds all of it.
-    ///
-    /// A reference to one of the workspace's `.swiftlint.yml` files places it in
-    /// the chain. Any other file — outside the workspace, or under another name —
-    /// is read as a referenced config, and so is a remote one, from the copy
-    /// SwiftLint keeps in the workspace. The walk stops at a file that doesn't
-    /// exist, which SwiftLint ignores; at a remote config it hasn't fetched yet,
-    /// whose references can't be read; at a local reference in a remote config,
-    /// which SwiftLint refuses; and where the chain comes back on itself. A nested
-    /// config's own references are not followed: SwiftLint ignores them. A local
-    /// reference can hold environment variables or start with `~/` (``LinkedConfigPath``).
-    private static func rootGraph(
-        of config: YAMLConfig?,
-        at configPath: URL,
-        among pendings: [PendingConfig],
-        workspaceRoot: URL,
-        copies: ConfigFileCopies = ConfigFileCopies()
-    ) -> RootGraph {
-        let byPath = Dictionary(pendings.map { ($0.configPath.standardizedFileURL.path, $0) }) { first, _ in first }
-
-        var graph = RootGraph()
-        var visited: Set<String> = [configPath.standardizedFileURL.path]
-        for (key, step) in [("parent_config", -1), ("child_config", 1)] {
-            var current = GraphNode(config: config, folder: configPath.deletingLastPathComponent(), isRemote: false)
-            var position = 0
-            while let reference = current.config?.passthroughNodes[key]?.string {
-                // A variable can hold a remote config's address too.
-                let written = ConfigPathVariables.fill(reference, workspaceRoot: workspaceRoot)
-                position += step
-                if written.hasPrefix("http://") || written.hasPrefix("https://") {
-                    guard let url = URL(string: written), visited.insert(written).inserted else { break }
-                    let remote = remoteConfig(
-                        at: url,
-                        // Not filled in: a variable may well hold a token.
-                        written: reference,
-                        cachedAt: remoteConfigCacheURL(for: written, in: workspaceRoot),
-                        pulledInFrom: current.folder,
-                        position: position
-                    )
-                    graph.referenced.append(remote)
-                    current = GraphNode(config: remote.config, folder: current.folder, isRemote: true)
-                    continue
-                }
-                let file = LinkedConfigPath.file(written, in: current.folder, workspaceRoot: workspaceRoot)
-                guard !current.isRemote, visited.insert(file.path).inserted else { break }
-                if let discovered = byPath[file.path] {
-                    graph.positions[file.path] = position
-                    current = GraphNode(config: discovered.config, folder: discovered.directoryPath, isRemote: false)
-                } else {
-                    graph.files.append(file)
-                    guard let loaded = copies.read(file) else { break }
-                    let referenced = referencedFile(
-                        at: file,
-                        loaded: loaded,
-                        position: position,
-                        workspaceRoot: workspaceRoot
-                    )
-                    graph.referenced.append(referenced)
-                    current = GraphNode(config: referenced.config, folder: referenced.directoryPath, isRemote: false)
-                }
-            }
-        }
-        graph.referenced.sort { ($0.rootGraphPosition ?? 0) < ($1.rootGraphPosition ?? 0) }
-        return graph
+        return RootConfigGraph(
+            of: .init(referencesOf: config),
+            at: configPath,
+            workspaceRoot: workspaceRoot,
+            copies: copies
+        ).files
     }
 
     /// `url`'s path from the folder `base`, climbing out of it with `..` where it

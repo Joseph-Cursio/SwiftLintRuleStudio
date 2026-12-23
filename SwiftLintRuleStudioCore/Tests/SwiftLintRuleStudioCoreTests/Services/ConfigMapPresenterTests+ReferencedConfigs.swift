@@ -140,6 +140,81 @@ extension ConfigMapPresenterTests {
         )
     }
 
+    @Test("a root configuration SwiftLint refuses is not in effect either, and the notice says why", arguments: [
+        (
+            "parent_config: base.yml\n",
+            "parent_config: .swiftlint.yml\n",
+            "SwiftLint ignores the root config and every config it pulls in and starts from its defaults. "
+                + ".swiftlint.yml and base.yml pull each other in, in a circle, with parent_config or child_config."
+        ),
+        (
+            "parent_config: base.yml\n",
+            "child_config: other.yml\n",
+            "SwiftLint ignores the root config and every config it pulls in and starts from its defaults. "
+                + "base.yml has more than one child, .swiftlint.yml and other.yml, counting each config that names "
+                + "it in parent_config. SwiftLint allows one."
+        ),
+        (
+            "only_rules: [force_cast]\n",
+            "",
+            "SwiftLint ignores the root config and starts from its defaults. "
+                + ".swiftlint.yml has only_rules together with opt_in_rules or disabled_rules."
+        ),
+    ])
+    @MainActor
+    func testRefusedRootConfiguration(root: String, base: String, notice: String) throws {
+        let workspace = try makeWorkspace()
+        defer { cleanup(workspace) }
+        try writeConfig(root + "disabled_rules: [todo]\n", at: "", in: workspace)
+        try base.write(to: workspace.appendingPathComponent("base.yml"), atomically: true, encoding: .utf8)
+        let configTree = tree(in: workspace)
+        let display = ConfigMapPresenter().display(
+            for: ResolvedConfigurationEngine().resolve(at: workspace, in: configTree),
+            in: configTree
+        )
+
+        #expect(ConfigMapPresenter().treeRows(for: configTree).map(\.isNotInEffect) == [true])
+        #expect(display.layerChainLabels.allSatisfy { $0.hasSuffix(" (not in effect)") })
+        #expect(display.ruleRows.isEmpty)
+        #expect(display.onlyRulesNotice == nil)
+        #expect(display.ignoredRootNotice == notice)
+    }
+
+    @Test("configs SwiftLint drops on some runs show as in effect, and the notice says so")
+    @MainActor
+    func testRootConfigurationRefusedOnSomeRuns() throws {
+        let workspace = try makeWorkspace()
+        defer { cleanup(workspace) }
+        let files = [
+            ".swiftlint.yml": "parent_config: one/base.yml\ndisabled_rules: [todo]\n",
+            "one/base.yml": "parent_config: ../two/top.yml\n",
+            "two/top.yml": "parent_config: ../first.yml\n",
+            "first.yml": "child_config: two/top.yml\n",
+        ]
+        for (path, content) in files {
+            let file = workspace.appendingPathComponent(path)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try content.write(to: file, atomically: true, encoding: .utf8)
+        }
+        let configTree = tree(in: workspace)
+        let display = ConfigMapPresenter().display(
+            for: ResolvedConfigurationEngine().resolve(at: workspace, in: configTree),
+            in: configTree
+        )
+
+        #expect(display.layerChainLabels == ["first.yml", "two/top.yml", "one/base.yml", "root"])
+        #expect(display.ruleRows.map(\.id) == ["todo"])
+        #expect(
+            display.ignoredRootNotice?.hasPrefix(
+                "SwiftLint ignores the root config and every config it pulls in on some runs and starts from its "
+                    + "defaults. first.yml and two/top.yml name each other, as parent and child,"
+            ) == true
+        )
+    }
+
     @Test("a folder's config the root pulls in is replaced beneath it once SwiftLint ignores the root's")
     @MainActor
     func testReplacesWhenRootIsIgnored() throws {
