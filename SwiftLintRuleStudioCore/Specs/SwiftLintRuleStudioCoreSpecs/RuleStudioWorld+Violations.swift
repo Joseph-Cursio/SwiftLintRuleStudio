@@ -34,7 +34,8 @@ extension RuleStudioWorld {
         let workspace = try workspace(in: app)
         let swiftLint = StandInSwiftLint(swiftFiles: [], rules: [])
         swiftLint.report = try report.map { report in
-            try JSONSerialization.data(withJSONObject: report.map { $0.json(in: files) })
+            try writeCode(of: report)
+            return try JSONSerialization.data(withJSONObject: report.map { $0.json(in: files) })
         }
         let analyzer = WorkspaceAnalyzer(
             swiftLintCLI: swiftLint,
@@ -51,6 +52,23 @@ extension RuleStudioWorld {
         } catch WorkspaceAnalyzerError.analysisFailed where report == nil {
             // The app goes on showing what it has.
             return
+        }
+    }
+
+    /// Writes the files the violations are in, since the app reads the lines of code. A line the feature doesn't give
+    /// is one that no other line is like, and that stays as it is from one report to the next.
+    private func writeCode(of report: [ReportedViolation]) throws {
+        let places = report.compactMap { violation in violation.place.map { (place: $0, code: violation.code) } }
+        for (file, found) in Dictionary(grouping: places, by: \.place.file) {
+            var lines = (1...max(found.map(\.place.line).max() ?? 1, 1)).map { "// Line \($0)" }
+            for (line, sameLine) in Dictionary(grouping: found, by: \.place.line) {
+                let code = Set(sameLine.compactMap(\.code))
+                guard line > 0, code.count < 2 else {
+                    throw StepFailure("\(file):\(line) can't be \(code.sorted().joined(separator: " and ")).")
+                }
+                lines[line - 1] = code.first ?? lines[line - 1]
+            }
+            try files.write(lines.joined(separator: "\n") + "\n", to: file)
         }
     }
 
@@ -91,6 +109,24 @@ extension RuleStudioWorld {
     func resolve(_ rule: String, at place: ViolationPlace) async throws {
         let violation = try await violation(of: rule, at: place)
         try await app().storage.resolveViolations([violation.id])
+    }
+
+    /// `When the user unsuppresses …`. The app offers this only for a suppressed one.
+    func unsuppress(_ rule: String, at place: ViolationPlace) async throws {
+        let violation = try await violation(of: rule, at: place)
+        guard violation.suppressed else {
+            throw StepFailure("The \(rule) at \(place.text) isn't suppressed, so the app has no Unsuppress for it.")
+        }
+        try await app().storage.unsuppressViolations([violation.id])
+    }
+
+    /// `When the user reopens …`. The app offers this only for a resolved one.
+    func reopen(_ rule: String, at place: ViolationPlace) async throws {
+        let violation = try await violation(of: rule, at: place)
+        guard violation.resolvedAt != nil else {
+            throw StepFailure("The \(rule) at \(place.text) isn't resolved, so the app has no Reopen for it.")
+        }
+        try await app().storage.reopenViolations([violation.id])
     }
 
     /// The Dashboard's Errors and Warnings tiles.

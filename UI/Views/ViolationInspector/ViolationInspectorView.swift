@@ -88,8 +88,15 @@ struct ViolationInspectorView: View {
                     onSuppress: { reason in
                         Task { try? await viewModel.suppressSelectedViolations(reason: reason) }
                     },
+                    // Only the one shown: the reasons of others that are selected would go unseen.
+                    onUnsuppress: {
+                        Task { try? await viewModel.unsuppressViolations([violation.id]) }
+                    },
                     onResolve: {
                         Task { try? await viewModel.resolveSelectedViolations() }
+                    },
+                    onReopen: {
+                        Task { try? await viewModel.reopenViolations([violation.id]) }
                     }
                 )
             } else {
@@ -213,13 +220,20 @@ struct ViolationInspectorView: View {
     private var actionsMenu: some View {
         if !viewModel.selectedViolationIds.isEmpty {
             ViolationActionsMenu(
+                selection: viewModel.selectedViolations,
                 canSuppress: capabilities.contains(.suppressViolations),
                 onSuppress: {
                     let suppressReason = "Suppressed via Violation Inspector"
                     Task { try? await viewModel.suppressSelectedViolations(reason: suppressReason) }
                 },
+                onUnsuppress: {
+                    Task { try? await viewModel.unsuppressViolations(viewModel.selectedViolationIds) }
+                },
                 onResolve: {
                     Task { try? await viewModel.resolveSelectedViolations() }
+                },
+                onReopen: {
+                    Task { try? await viewModel.reopenViolations(viewModel.selectedViolationIds) }
                 }
             )
         }

@@ -125,7 +125,7 @@ Code samples that would be flagged (triggering) and compliant alternatives (non-
 
 **Current Violations**
 
-A count badge shows how many violations this rule has found in your current workspace, updated after each analysis run.
+A count badge shows how many open violations this rule has in your current workspace, updated after each analysis run. It leaves out the ones you suppressed or marked as resolved.
 
 **Related Rules & Swift Evolution Links**
 
@@ -292,6 +292,8 @@ Suppress is in SwiftLint Rule Studio only. Rule Explorer for SwiftLint, the App 
 4. The violation stays in the list, and in its totals, with a "Suppressed" badge. The Dashboard and Rule Detail no longer count it, and it stays suppressed when the workspace is analyzed again.
 
 To bulk-suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
+
+The mark stays with its line of code, also when you add or remove lines above it. Only if the file has other lines just like it can an edit make the app lose track. If you edit the line itself, the violation is listed as a new one. To take the mark off yourself, click **Unsuppress** in the detail panel. A violation you marked as resolved has **Reopen** there.
 
 ---
 

@@ -56,6 +56,17 @@ struct ViolationDetailViewInteractionTests {
         }
     }
 
+    @MainActor
+    private func makeView(of violation: Violation) -> ViolationDetailView {
+        ViolationDetailView(
+            violation: violation,
+            onSuppress: { _ in },
+            onUnsuppress: {},
+            onResolve: {},
+            onReopen: {}
+        )
+    }
+
     // Workaround for Swift 6 strict concurrency: Return ViewResult instead of 'some View'
     @MainActor
     func createViolationDetailView(
@@ -64,10 +75,13 @@ struct ViolationDetailViewInteractionTests {
         onResolve: @escaping () -> Void = {}
     ) -> ViewResult {
         let container = DependencyContainer.createForTesting()
+        let doNothing: () -> Void = {}
         let view = ViolationDetailView(
             violation: violation,
             onSuppress: onSuppress,
-            onResolve: onResolve
+            onUnsuppress: doNothing,
+            onResolve: onResolve,
+            onReopen: doNothing
         )
         .environment(\.dependencies, container)
 
@@ -147,7 +161,7 @@ struct ViolationDetailViewInteractionTests {
     func testSuppressButtonShowsDialog() async throws {
         let violation = makeTestViolation(suppressed: false)
         let hasDialog = await MainActor.run {
-            let view = ViolationDetailView(violation: violation, onSuppress: { _ in }, onResolve: {})
+            let view = makeView(of: violation)
             let dialogView = view.suppressDialogForTesting
             let dialogHeader = try? dialogView.inspect().find(text: "Suppression Reason")
             return dialogHeader != nil
@@ -160,7 +174,7 @@ struct ViolationDetailViewInteractionTests {
     func testSuppressDialogHasCancelButton() async throws {
         let violation = makeTestViolation(suppressed: false)
         let hasCancelButton = await MainActor.run {
-            let view = ViolationDetailView(violation: violation, onSuppress: { _ in }, onResolve: {})
+            let view = makeView(of: violation)
             let dialogView = view.suppressDialogForTesting
             let cancelButton = try? dialogView.inspect().find(ViewType.Button.self) { button in
                 let text = try? button.labelView().find(ViewType.Text.self).string()
@@ -176,7 +190,7 @@ struct ViolationDetailViewInteractionTests {
     func testSuppressDialogHasSuppressButton() async throws {
         let violation = makeTestViolation(suppressed: false)
         let hasSuppressButton = try await MainActor.run {
-            let view = ViolationDetailView(violation: violation, onSuppress: { _ in }, onResolve: {})
+            let view = makeView(of: violation)
             let dialogView = view.suppressDialogForTesting
             _ = try dialogView.inspect().find(ViewType.Button.self) { button in
                 let text = try? button.labelView().find(ViewType.Text.self).string()
@@ -192,7 +206,7 @@ struct ViolationDetailViewInteractionTests {
     func testSuppressDialogHasTextField() async throws {
         let violation = makeTestViolation(suppressed: false)
         let hasTextField = await MainActor.run {
-            let view = ViolationDetailView(violation: violation, onSuppress: { _ in }, onResolve: {})
+            let view = makeView(of: violation)
             let dialogView = view.suppressDialogForTesting
             let textField = try? dialogView.inspect().find(ViewType.TextField.self)
             return textField != nil

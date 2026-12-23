@@ -28,6 +28,12 @@ private final class StubViolationStorage: ViolationStorageProtocol, @unchecked S
     func resolveViolations(_: [UUID]) throws {
         // The stub ignores this call.
     }
+    func unsuppressViolations(_: [UUID]) throws {
+        // The stub ignores this call.
+    }
+    func reopenViolations(_: [UUID]) throws {
+        // The stub ignores this call.
+    }
     func deleteViolations(for _: UUID) throws {
         // The stub ignores this call.
     }

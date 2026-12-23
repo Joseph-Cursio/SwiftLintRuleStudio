@@ -7,7 +7,7 @@ import Foundation
 import Observation
 import SwiftLintRuleStudioCore
 
-/// The rule detail view's "Current Violations" figure: how many unsuppressed violations of one
+/// The rule detail view's "Current Violations" figure: how many open violations of one
 /// rule the open workspace's stored analysis holds. `RuleDetailView` owns one and loads it from
 /// a `.task` keyed on the rule, the workspace and the analyses finished while it is shown.
 @MainActor

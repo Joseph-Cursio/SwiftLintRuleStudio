@@ -48,7 +48,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo | ../Shared/A.swift:3        |      |
         | todo | Shared/A.swift:3           |      |
 
-  Rule: A violation keeps its mark for as long as SwiftLint reports it
+  Rule: A violation keeps its mark for as long as SwiftLint reports it in the same line of code
 
     Scenario: Marks outlast an analysis, and the app itself
       Given the user analyzes the project, and SwiftLint reports:
@@ -70,7 +70,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo       | Sources/B.swift:3  | Resolved                            |
         | todo       | Sources/B.swift:9  |                                     |
 
-    # Setting the rule's severity in the .swiftlint.yml does the first, and an edit earlier in the line the second.
+    # Setting the rule's severity in the .swiftlint.yml does the first, and indenting the line the second.
     Scenario: It is the same violation with another severity or in another column
       Given the user analyzes the project, and SwiftLint reports:
         | rule       | at                    | severity |
@@ -102,19 +102,46 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | force_cast | Sources/A.swift:12:17 |                                     |
         | force_cast | Sources/A.swift:12:42 | Suppressed: Objective-C returns Any |
 
-    Scenario: A second violation in a line with a suppressed one isn't suppressed
+    Scenario: A violation keeps its mark when its line moves
       Given the user analyzes the project, and SwiftLint reports:
-        | rule       | at                    |
-        | force_cast | Sources/A.swift:12:17 |
-      And the user suppresses force_cast at Sources/A.swift:12:17, since "Objective-C returns Any"
+        | rule       | at                 | code                         |
+        | force_cast | Sources/A.swift:12 | let view = object as! NSView |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
       When the user analyzes the project, and SwiftLint reports:
-        | rule       | at                    |
-        | force_cast | Sources/A.swift:12:17 |
-        | force_cast | Sources/A.swift:12:42 |
+        | rule       | at                 | code                         |
+        | force_cast | Sources/A.swift:12 | let cell = item as! NSCell   |
+        | force_cast | Sources/A.swift:16 | let view = object as! NSView |
       Then Violations lists:
-        | rule       | at                    | mark                                |
-        | force_cast | Sources/A.swift:12:17 | Suppressed: Objective-C returns Any |
-        | force_cast | Sources/A.swift:12:42 |                                     |
+        | rule       | at                 | mark                                |
+        | force_cast | Sources/A.swift:12 |                                     |
+        | force_cast | Sources/A.swift:16 | Suppressed: Objective-C returns Any |
+
+    Scenario: A violation keeps its mark when SwiftLint counts something else in it
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule                  | at                 | message                                                                | code           |
+        | cyclomatic_complexity | Sources/A.swift:12 | Function should have complexity 10 or less; currently complexity is 12 | func parse() { |
+      And the user suppresses cyclomatic_complexity at Sources/A.swift:12, since "It reads best in one piece"
+      When the user analyzes the project, and SwiftLint reports:
+        | rule                  | at                 | message                                                                | code           |
+        | cyclomatic_complexity | Sources/A.swift:14 | Function should have complexity 10 or less; currently complexity is 13 | func parse() { |
+      Then Violations lists:
+        | rule                  | at                 | mark                                   | message                                                                |
+        | cyclomatic_complexity | Sources/A.swift:14 | Suppressed: It reads best in one piece | Function should have complexity 10 or less; currently complexity is 13 |
+
+    Scenario: Lines that are the same each keep their own mark when they move together
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | code                    |
+        | force_cast | Sources/A.swift:12 | return value as! String |
+        | force_cast | Sources/A.swift:15 | return value as! String |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
+      When the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | code                    |
+        | force_cast | Sources/A.swift:15 | return value as! String |
+        | force_cast | Sources/A.swift:18 | return value as! String |
+      Then Violations lists:
+        | rule       | at                 | mark                                |
+        | force_cast | Sources/A.swift:15 | Suppressed: Objective-C returns Any |
+        | force_cast | Sources/A.swift:18 |                                     |
 
     # The toolbar's Suppress Selected takes everything that is selected, and asks for no reason.
     Scenario: A violation that is suppressed again keeps its first reason
@@ -162,44 +189,97 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | rule       | at                 | mark | found    |
         | force_cast | Sources/A.swift:12 |      | 10:00:00 |
 
-    # The app knows a violation by its rule, file, line and message. The question is whether an edit elsewhere in the
-    # file, or a new name for it, should cost the user the mark.
-    @undecided
-    Scenario Outline: A violation with <what> is a new one, without the mark
+    Scenario: A violation in a line that was edited is a new one
       Given the user analyzes the project, and SwiftLint reports:
-        | rule                  | at                 | message                                                                |
-        | cyclomatic_complexity | Sources/A.swift:12 | Function should have complexity 10 or less; currently complexity is 12 |
-      And the user suppresses cyclomatic_complexity at Sources/A.swift:12, since "It reads best in one piece"
+        | rule       | at                 | code                         |
+        | force_cast | Sources/A.swift:12 | let view = object as! NSView |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
       When the user analyzes the project, and SwiftLint reports:
-        | rule                  | at   | message   |
-        | cyclomatic_complexity | <at> | <message> |
+        | rule       | at                 | code                         |
+        | force_cast | Sources/A.swift:12 | let view = window as! NSView |
       Then Violations lists:
-        | rule                  | at   | mark | message   |
-        | cyclomatic_complexity | <at> |      | <message> |
+        | rule       | at                 | mark |
+        | force_cast | Sources/A.swift:12 |      |
 
-      Examples:
-        | what            | at                 | message                                                                |
-        | another line    | Sources/A.swift:13 | Function should have complexity 10 or less; currently complexity is 12 |
-        | another message | Sources/A.swift:12 | Function should have complexity 10 or less; currently complexity is 13 |
-        | another file    | Sources/B.swift:12 | Function should have complexity 10 or less; currently complexity is 12 |
-
-    # Here the user has put another cast at the start of the line. Any of them could be the suppressed one, and a mark
-    # on the wrong one would hide a violation nobody has looked at.
-    Scenario: Where an edit leaves it unclear which violation in a line had the mark, none has it
+    Scenario: A violation in a file with a new name is a new one
       Given the user analyzes the project, and SwiftLint reports:
-        | rule       | at                    |
-        | force_cast | Sources/A.swift:12:17 |
-      And the user suppresses force_cast at Sources/A.swift:12:17, since "Objective-C returns Any"
+        | rule       | at                 | code                         |
+        | force_cast | Sources/A.swift:12 | let view = object as! NSView |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
       When the user analyzes the project, and SwiftLint reports:
-        | rule       | at                    |
-        | force_cast | Sources/A.swift:12:5  |
-        | force_cast | Sources/A.swift:12:30 |
+        | rule       | at                 | code                         |
+        | force_cast | Sources/B.swift:12 | let view = object as! NSView |
       Then Violations lists:
-        | rule       | at                    | mark |
-        | force_cast | Sources/A.swift:12:5  |      |
-        | force_cast | Sources/A.swift:12:30 |      |
+        | rule       | at                 | mark |
+        | force_cast | Sources/B.swift:12 |      |
 
-  Rule: A marked violation stays in the list, and the Dashboard leaves it out
+    # Here the user has copied the line, and moved both. A mark on the wrong one would hide a violation nobody has
+    # looked at.
+    Scenario: Where it isn't clear which of several equal lines had the mark, none has it
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | code                    |
+        | force_cast | Sources/A.swift:12 | return value as! String |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
+      When the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | code                    |
+        | force_cast | Sources/A.swift:15 | return value as! String |
+        | force_cast | Sources/A.swift:18 | return value as! String |
+      Then Violations lists:
+        | rule       | at                 | mark |
+        | force_cast | Sources/A.swift:15 |      |
+        | force_cast | Sources/A.swift:18 |      |
+
+  Rule: The user can take a mark off again
+
+    Scenario: An unsuppressed violation counts again, without the reason
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | severity |
+        | force_cast | Sources/A.swift:12 | error    |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
+      When the user unsuppresses force_cast at Sources/A.swift:12
+      Then the Dashboard shows 1 for Errors and 0 for Warnings
+      And Violations lists:
+        | rule       | at                 | mark |
+        | force_cast | Sources/A.swift:12 |      |
+      When the user suppresses force_cast at Sources/A.swift:12, since "Checked just above"
+      Then Violations lists:
+        | rule       | at                 | mark                           |
+        | force_cast | Sources/A.swift:12 | Suppressed: Checked just above |
+
+    # A resolved violation that SwiftLint still reports stays resolved until the user reopens it.
+    Scenario: A reopened violation stays open in the next analysis
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      And the user marks todo at Sources/B.swift:3 as resolved
+      When the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      Then Violations lists:
+        | rule | at                | mark     |
+        | todo | Sources/B.swift:3 | Resolved |
+      When the user reopens todo at Sources/B.swift:3
+      And the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      Then Violations lists:
+        | rule | at                | mark |
+        | todo | Sources/B.swift:3 |      |
+
+    Scenario: Taking one mark off leaves the other
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      And the user suppresses todo at Sources/B.swift:3, since "Tracked elsewhere"
+      And the user marks todo at Sources/B.swift:3 as resolved
+      When the user reopens todo at Sources/B.swift:3
+      Then Violations lists:
+        | rule | at                | mark                          |
+        | todo | Sources/B.swift:3 | Suppressed: Tracked elsewhere |
+
+  # The Dock badge and the notification after an analysis count as the Dashboard does. The cards above the list, and an
+  # export, have every violation.
+  Rule: A marked violation stays in the list, and the Dashboard and Rule Detail leave it out
 
     Scenario: The Dashboard counts neither suppressed nor resolved violations
       Given the user analyzes the project, and SwiftLint reports:
@@ -218,9 +298,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo       | Sources/B.swift:3  | Resolved                            |
         | todo       | Sources/B.swift:9  |                                     |
 
-    # The question is whether Rule Detail should leave out resolved violations too, as the Dashboard does.
-    @undecided
-    Scenario: Rule Detail leaves out suppressed violations, but counts resolved ones
+    Scenario: Rule Detail counts neither suppressed nor resolved violations
       Given the user analyzes the project, and SwiftLint reports:
         | rule | at                 |
         | todo | Sources/B.swift:3  |
@@ -228,7 +306,7 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | todo | Sources/B.swift:15 |
       When the user suppresses todo at Sources/B.swift:3, since "Tracked elsewhere"
       And the user marks todo at Sources/B.swift:9 as resolved
-      Then Rule Detail shows "2" for the violations of todo
+      Then Rule Detail shows "1" for the violations of todo
       And the Dashboard shows 0 for Errors and 1 for Warnings
 
   Rule: A project with no violations is not the same as one that hasn't been analyzed

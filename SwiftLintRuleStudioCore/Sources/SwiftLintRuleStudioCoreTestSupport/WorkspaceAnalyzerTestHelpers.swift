@@ -39,6 +39,14 @@ public final class MockViolationStorage: ViolationStorageProtocol, @unchecked Se
         await Task.yield()
     }
 
+    public func unsuppressViolations(_: [UUID]) async throws {
+        await Task.yield()
+    }
+
+    public func reopenViolations(_: [UUID]) async throws {
+        await Task.yield()
+    }
+
     public func deleteViolations(for _: UUID) async throws {
         await Task.yield()
     }

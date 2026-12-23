@@ -110,11 +110,16 @@ final class HTMLReportSnippetTests {
         #expect(snippet(in: report(filePath: "File.swift", line: 4)) == "     3 | three\n>    4 | four")
     }
 
-    @Test("Windows line endings count as one line each")
+    @Test("Windows line endings count as two lines each, as SwiftLint has them")
     func windowsLineEndings() throws {
         try write("one\r\ntwo\r\nthree", to: "File.swift")
 
-        #expect(snippet(in: report(filePath: "File.swift", line: 3)) == "     2 | two\n>    3 | three")
+        #expect(snippet(in: report(filePath: "File.swift", line: 3)) == """
+             2 |\(" ")
+        >    3 | two
+             4 |\(" ")
+             5 | three
+        """)
     }
 
     @Test("Source is escaped, so it can't become part of the page")

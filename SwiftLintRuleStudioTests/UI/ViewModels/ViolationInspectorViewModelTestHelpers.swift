@@ -82,6 +82,10 @@ class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sen
             filtered = filtered.filter { !$0.suppressed }
         }
 
+        if filter.onlyOpen {
+            filtered = filtered.filter(\.isOpen)
+        }
+
         if let filePaths = filter.filePaths {
             filtered = filtered.filter { filePaths.contains($0.filePath) }
         }
@@ -131,6 +135,19 @@ class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sen
                 suppressed: violation.suppressed,
                 suppressionReason: violation.suppressionReason
             )
+        }
+    }
+
+    func unsuppressViolations(_ violationIds: [UUID]) throws {
+        for index in storedViolations.indices where violationIds.contains(storedViolations[index].id) {
+            storedViolations[index].suppressed = false
+            storedViolations[index].suppressionReason = nil
+        }
+    }
+
+    func reopenViolations(_ violationIds: [UUID]) throws {
+        for index in storedViolations.indices where violationIds.contains(storedViolations[index].id) {
+            storedViolations[index].resolvedAt = nil
         }
     }
 

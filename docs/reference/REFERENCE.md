@@ -186,7 +186,7 @@ After a successful save, a "Configuration Saved" alert confirms the write. The a
 
 ### Current Violations Count
 
-Shows how many violations the rule currently has in the workspace, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange.
+Shows how many open violations the rule has in the workspace, neither suppressed nor resolved, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange.
 
 ### Related Rules
 
@@ -241,6 +241,8 @@ Three count badges are always visible above the violation list:
 | **Total** | Count of violations matching current filters |
 | **Errors** | Count of `.error` severity violations in the filtered set |
 | **Warnings** | Count of `.warning` severity violations in the filtered set |
+
+These count suppressed and resolved violations too, since the list has them. The number on the app's Dock icon and the notification after an analysis count only open ones, as the Dashboard does.
 
 ### Warning Threshold Banner
 
@@ -298,19 +300,29 @@ Selecting a violation opens its detail in the right panel.
 | **Rule** | `ruleID` as a title |
 | **Location** | File path, line number, column (optional) |
 | **Message** | Full violation message text |
-| **Actions** | Suppress button (SwiftLint Rule Studio only, if not already suppressed); Mark as Resolved button (if not already resolved) |
+| **Actions** | Suppress button, or Unsuppress if the violation is suppressed (SwiftLint Rule Studio only); Mark as Resolved button, or Reopen if it is resolved |
 
 ### Suppress Action
 
 Clicking **Suppress** opens a dialog with an optional "Suppression Reason" text field (3–6 lines). If no reason is entered, the default reason "Suppressed via Violation Inspector" is used.
 
-The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark while the rule, file, line and message stay the same.
+The violation is marked as suppressed in the app's own database, with the reason. The source isn't changed, so SwiftLint still reports the violation outside the app. Suppressed violations remain in the list, and in its totals, with a "Suppressed" badge; the Dashboard and Rule Detail don't count them. A later analysis keeps the mark: see [How Long a Mark Lasts](#how-long-a-mark-lasts).
 
 To suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 
-Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the button, the menu item and the Suppressed count.
+**Unsuppress** in the detail panel takes the mark off the violation shown there, and the reason with it. For several violations, use **Actions → Unsuppress Selected**, which is in the menu when a selected violation is suppressed.
 
-To mark violations as resolved, use **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected.
+Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the buttons, the menu items and the Suppressed count.
+
+### Mark as Resolved
+
+To mark violations as resolved, use the button in the detail panel, or **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected. A violation that SwiftLint still reports stays resolved until you click **Reopen**, or use **Actions → Reopen** for several.
+
+### How Long a Mark Lasts
+
+A suppressed or resolved violation keeps its mark for as long as SwiftLint reports the same rule in the same line of code of the same file. The line can move, and its indentation and the numbers in SwiftLint's message can change. An edit to the line itself, or a new name for the file, makes it a new violation. If a file has several equal lines with violations of the rule, the app goes by how the lines before and after your edit moved. If it is still unclear which line is which, for example because you deleted one of them, they can count as new.
+
+The app keeps a hash of the line for this, not its text. If it can't read the file, or you saved the file while the analysis ran, the line number and the message have to be the same instead.
 
 ### Open in Xcode
 

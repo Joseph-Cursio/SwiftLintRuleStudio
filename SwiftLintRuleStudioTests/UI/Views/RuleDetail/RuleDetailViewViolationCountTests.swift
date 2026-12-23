@@ -25,6 +25,8 @@ private final class FailingViolationStorage: ViolationStorageProtocol, @unchecke
     func fetchViolations(filter _: ViolationFilter, workspaceId _: UUID?) throws -> [Violation] { throw ReadError() }
     func suppressViolations(_: [UUID], reason _: String) throws { throw ReadError() }
     func resolveViolations(_: [UUID]) throws { throw ReadError() }
+    func unsuppressViolations(_: [UUID]) throws { throw ReadError() }
+    func reopenViolations(_: [UUID]) throws { throw ReadError() }
     func deleteViolations(for _: UUID) throws { throw ReadError() }
     func getViolationCount(filter _: ViolationFilter, workspaceId _: UUID?) throws -> Int { throw ReadError() }
     func recordAnalysis(of _: UUID, at _: Date) throws { throw ReadError() }
@@ -59,7 +61,10 @@ struct RuleDetailViewViolationCountTests {
     /// one of the same rule and two of another rule.
     private static func storageWithViolations() -> MockViolationStorageForViewModel {
         let storage = MockViolationStorageForViewModel()
+        var resolved = ViolationInspectorViewModelTestHelpers.createTestViolation(line: 7)
+        resolved.resolvedAt = .now
         storage.storedViolations = [
+            resolved,
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 1),
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 2),
             ViolationInspectorViewModelTestHelpers.createTestViolation(line: 3),
@@ -123,8 +128,8 @@ struct RuleDetailViewViolationCountTests {
 
     // MARK: - Loading
 
-    @Test("Counts the rule's unsuppressed stored violations")
-    func countsUnsuppressedViolationsOfTheRule() async {
+    @Test("Counts the rule's open stored violations")
+    func countsOpenViolationsOfTheRule() async {
         let count = RuleViolationCount()
         await Self.load(count, storage: Self.storageWithViolations())
         #expect(count.state == .loaded(3))

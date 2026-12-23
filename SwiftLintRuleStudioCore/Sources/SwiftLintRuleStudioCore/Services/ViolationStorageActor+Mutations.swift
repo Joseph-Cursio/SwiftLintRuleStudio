@@ -1,21 +1,5 @@
 import Foundation
 
-/// A finding's cross-run identity, used to carry suppression/resolution state
-/// forward when a re-analysis re-reports the same issue: rule, file, line, and
-/// message. It leaves out `id` (regenerated every parse), and `column` and
-/// `severity`, which can change while the issue stays the same. A rule broken more
-/// than once in a line gives several findings one key; `carryingForwardStates`
-/// tells those apart.
-private extension Violation {
-    nonisolated var contentKey: String {
-        Self.contentKey(ruleID: ruleID, filePath: filePath, line: line, message: message)
-    }
-
-    nonisolated static func contentKey(ruleID: String, filePath: String, line: Int, message: String) -> String {
-        [ruleID, filePath, String(line), message].joined(separator: "\u{1}")
-    }
-}
-
 extension ViolationStorageActor {
     /// Store violations for a workspace, reconciling against any existing rows.
     ///
@@ -40,9 +24,11 @@ extension ViolationStorageActor {
         }
 
         // Read the prior state *before* deleting, then carry it forward onto the
-        // freshly-reported findings that match by content.
-        let preservedStates = try existingStatesByContentKey(for: workspaceId, in: database)
-        let reconciled = carryingForwardStates(violations, from: preservedStates)
+        // freshly-reported findings that are the same.
+        let reconciled = try ViolationMatching.carryingForward(
+            onto: violations,
+            from: existingStates(for: workspaceId, in: database)
+        )
 
         let deleted = try deleteExistingViolations(for: workspaceId, in: database)
         logDeletedViolations(deleted)
@@ -60,114 +46,6 @@ extension ViolationStorageActor {
         // Commit transaction
         try executeSQL("COMMIT")
         transactionCommitted = true
-    }
-
-    /// The suppression/resolution state of a finding as it currently stands in storage.
-    private struct PreservedViolationState {
-        let column: Int?
-        let detectedAt: Date
-        let resolvedAt: Date?
-        let suppressed: Bool
-        let suppressionReason: String?
-
-        func hasSameMarks(as other: Self) -> Bool {
-            suppressed == other.suppressed && (resolvedAt == nil) == (other.resolvedAt == nil)
-        }
-    }
-
-    /// Snapshot the current per-finding states for a workspace, keyed by content, so
-    /// they can be reapplied to the next analysis's freshly-reported findings. A key has
-    /// several where a rule is broken more than once in a line, in the order they were stored.
-    private func existingStatesByContentKey(
-        for workspaceId: UUID,
-        in database: SQLiteDatabase
-    ) throws -> [String: [PreservedViolationState]] {
-        let sql = """
-        SELECT rule_id, file_path, line, message, detected_at, resolved_at, suppressed, suppression_reason, column
-        FROM violations WHERE workspace_id = ? ORDER BY rowid;
-        """
-        let statement = try database.prepare(sql)
-        statement.bind(workspaceId.uuidString, at: 1)
-
-        var statesByKey: [String: [PreservedViolationState]] = [:]
-        while statement.step() == .row {
-            guard let ruleID = statement.columnText(at: 0),
-                  let filePath = statement.columnText(at: 1),
-                  let message = statement.columnText(at: 3) else {
-                continue
-            }
-            let line = statement.columnInt(at: 2)
-            let key = Violation.contentKey(ruleID: ruleID, filePath: filePath, line: line, message: message)
-            let detectedAt = Date(timeIntervalSince1970: statement.columnDouble(at: 4))
-            let resolvedAt = statement.columnIsNull(at: 5)
-                ? nil
-                : Date(timeIntervalSince1970: statement.columnDouble(at: 5))
-            let suppressed = statement.columnInt(at: 6) != 0
-            let reason = statement.columnIsNull(at: 7) ? nil : statement.columnText(at: 7)
-            statesByKey[key, default: []].append(PreservedViolationState(
-                column: statement.columnIsNull(at: 8) ? nil : statement.columnInt(at: 8),
-                detectedAt: detectedAt,
-                resolvedAt: resolvedAt,
-                suppressed: suppressed,
-                suppressionReason: reason
-            ))
-        }
-        return statesByKey
-    }
-
-    /// Reapply preserved states to the freshly-reported findings, each to one finding. A finding
-    /// with none left for it is stored as-is (a genuinely new, unsuppressed violation).
-    ///
-    /// Several findings can share a key, where a rule is broken more than once in a line. Each
-    /// takes the state from its own column. An edit to the line can move them, so those left over
-    /// take the remaining states in order, unless that could put a mark on the wrong one.
-    private func carryingForwardStates(
-        _ violations: [Violation],
-        from preservedStates: [String: [PreservedViolationState]]
-    ) -> [Violation] {
-        var reconciled = violations
-        for (key, indices) in Dictionary(grouping: violations.indices, by: { violations[$0].contentKey }) {
-            guard var states = preservedStates[key] else { continue }
-            var moved: [Int] = []
-            for index in indices {
-                if let same = states.firstIndex(where: { $0.column == violations[index].column }) {
-                    reconciled[index] = carrying(states.remove(at: same), onto: violations[index])
-                } else {
-                    moved.append(index)
-                }
-            }
-            guard canPairInOrder(states, withFindings: moved.count) else { continue }
-            for (index, state) in zip(moved, states) {
-                reconciled[index] = carrying(state, onto: violations[index])
-            }
-        }
-        return reconciled
-    }
-
-    /// Whether findings that moved in their line can take `states` in order. Where the edit added or
-    /// removed one as well, nothing says which is which, and a mark on the wrong one would hide a
-    /// finding the user hasn't dealt with. Then all of them count as new.
-    private func canPairInOrder(_ states: [PreservedViolationState], withFindings count: Int) -> Bool {
-        if count > states.count {
-            return states.allSatisfy { !$0.suppressed && $0.resolvedAt == nil }
-        }
-        return count == states.count || states.dropFirst().allSatisfy { $0.hasSameMarks(as: states[0]) }
-    }
-
-    private func carrying(_ state: PreservedViolationState, onto violation: Violation) -> Violation {
-        Violation(
-            ruleID: violation.ruleID,
-            filePath: violation.filePath,
-            line: violation.line,
-            severity: violation.severity,
-            message: violation.message,
-            id: violation.id,
-            column: violation.column,
-            detectedAt: state.detectedAt,
-            resolvedAt: state.resolvedAt,
-            suppressed: state.suppressed,
-            suppressionReason: state.suppressionReason
-        )
     }
 
     private struct InsertionResult {
@@ -250,8 +128,8 @@ extension ViolationStorageActor {
         let insertSQL = """
         INSERT OR REPLACE INTO violations
         (id, workspace_id, rule_id, file_path, line, column, severity, message,
-         detected_at, resolved_at, suppressed, suppression_reason)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+         detected_at, resolved_at, suppressed, suppression_reason, line_fingerprint)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
         """
         return try database.prepare(insertSQL)
     }
@@ -280,6 +158,11 @@ extension ViolationStorageActor {
             statement.bind(reason, at: 12)
         } else {
             statement.bindNull(at: 12)
+        }
+        if let fingerprint = violation.lineFingerprint {
+            statement.bind(fingerprint, at: 13)
+        } else {
+            statement.bindNull(at: 13)
         }
     }
 
@@ -330,6 +213,26 @@ extension ViolationStorageActor {
         let statement = try database.prepare(sql)
         statement.bind(Date.now.timeIntervalSince1970, at: 1)
         try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 2)
+    }
+
+    /// Take the suppression off violations, and the reason with it
+    public func unsuppressViolations(_ violationIds: [UUID]) throws {
+        try clearMark("suppressed = 0, suppression_reason = NULL", of: violationIds)
+    }
+
+    /// Mark resolved violations as open again
+    public func reopenViolations(_ violationIds: [UUID]) throws {
+        try clearMark("resolved_at = NULL", of: violationIds)
+    }
+
+    private func clearMark(_ assignments: String, of violationIds: [UUID]) throws {
+        guard let database else {
+            throw ViolationStorageError.databaseNotOpen
+        }
+
+        let placeholders = violationIds.map { _ in "?" }.joined(separator: ", ")
+        let statement = try database.prepare("UPDATE violations SET \(assignments) WHERE id IN (\(placeholders));")
+        try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 1)
     }
 
     /// Delete all violations for a workspace, and the record of its analysis: with the results

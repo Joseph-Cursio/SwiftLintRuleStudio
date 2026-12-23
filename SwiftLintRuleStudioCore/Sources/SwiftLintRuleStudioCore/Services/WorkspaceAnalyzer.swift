@@ -175,12 +175,17 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
             return result
         }
 
+        let lintStart = Date.now
         let filesToAnalyzeURLs = filesToAnalyze.map { URL(fileURLWithPath: $0) }
-        let allViolations = try await analyzeBatches(
-            filesToAnalyzeURLs,
-            in: workspace,
-            configPath: configPath,
-            detectedAt: startedAt
+        let allViolations = try await ViolationSource.fingerprinting(
+            analyzeBatches(
+                filesToAnalyzeURLs,
+                in: workspace,
+                configPath: configPath,
+                detectedAt: startedAt
+            ),
+            in: workspace.path,
+            lintedSince: lintStart
         )
 
         try fileTracker.updateTracking(for: filesToAnalyze)
