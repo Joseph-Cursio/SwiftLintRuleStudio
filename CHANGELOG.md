@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Branch Diff compares the `.swiftlint.yml` of the project that is open (#291). For a project in a folder of its repository, it read the branch's file at the top of the repository instead. It now also reads the files a `parent_config` or `child_config` names as the branch has them, and follows links
 - Branch Diff says that no branch is checked out while a tag or a single commit is, and offers every branch (#294). It listed "(HEAD detached at …)" as a branch
 - Branch Diff clears the comparison when another branch is chosen (#295). The old one stayed, under the new branch's name
 - Branch Diff follows the workspace when another one is opened with it on screen (#293). It went on showing the one before

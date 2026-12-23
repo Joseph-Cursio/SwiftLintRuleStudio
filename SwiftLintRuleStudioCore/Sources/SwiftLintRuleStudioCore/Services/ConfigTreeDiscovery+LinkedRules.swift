@@ -21,9 +21,15 @@ public extension ConfigTreeDiscovery {
     ///
     /// This reads only those files, not the whole workspace. The rules of a remote config SwiftLint hasn't
     /// fetched yet, or of a file the app can't read, stay unknown.
-    static func knowingLinkedRules(_ config: YAMLConfig, at configPath: URL) -> YAMLConfig {
+    ///
+    /// `copies` has the files of another version of the project.
+    static func knowingLinkedRules(
+        _ config: YAMLConfig,
+        at configPath: URL,
+        copies: ConfigFileCopies = ConfigFileCopies()
+    ) -> YAMLConfig {
         var knowing = config
-        let linked = linkedConfigs(of: config, at: configPath)
+        let linked = linkedConfigs(of: config, at: configPath, copies: copies)
         knowing.linkedCustomRuleIds = Set(linked.flatMap { $0.config?.customRuleIds ?? [] })
         knowing.linkedRules = LinkedRuleLists(linked)
         return knowing

@@ -176,9 +176,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
 
   Rule: The branch's file is the one in the project's folder, with the files it pulls in
 
-    # The app takes the file at the top of the repository:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
     Scenario: A project in a folder of the repository has a file of its own there
       Given the project is a folder in a git repository, on the branch main
       And the .swiftlint.yml:
@@ -229,9 +226,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | section              | rule | line |
         | Runs Only on release | todo |      |
 
-    # The app takes only the .swiftlint.yml from the branch, and the files it pulls in from the project's folder:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
     Scenario: A parent_config that the branch has changed counts as the branch has it
       Given the project is a git repository, on the branch main
       And the file team.yml:
@@ -283,9 +277,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | section            | rule        | line                              |
         | Different Settings | line_length | warning: Current 120, release 160 |
 
-    # The app takes the link's path for the file's content, which it can't read:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/291
-    @wip
     Scenario: A .swiftlint.yml that is a link stands for the file it leads to
       Given the project is a git repository, on the branch main
       And the .swiftlint.yml:

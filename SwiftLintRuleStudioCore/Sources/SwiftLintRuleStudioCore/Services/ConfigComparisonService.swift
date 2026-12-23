@@ -77,11 +77,14 @@ public struct ComparedConfig: Sendable {
     public let label: String
     /// Where the configs it pulls in are found from: the file's own path, unless it is a copy of another.
     public let path: URL
+    /// Those configs, where they aren't to be read from their own places either.
+    public let linkedFiles: ConfigFileCopies
 
-    public init(file: URL, label: String, path: URL? = nil) {
+    public init(file: URL, label: String, path: URL? = nil, linkedFiles: ConfigFileCopies = ConfigFileCopies()) {
         self.file = file
         self.label = label
         self.path = path ?? file
+        self.linkedFiles = linkedFiles
     }
 }
 
@@ -153,11 +156,13 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         let (label1, label2) = (first.label, second.label)
         let cfg1 = try ConfigTreeDiscovery.knowingLinkedRules(
             YAMLConfigurationEngine.loadConfig(at: first.file),
-            at: first.path
+            at: first.path,
+            copies: first.linkedFiles
         )
         let cfg2 = try ConfigTreeDiscovery.knowingLinkedRules(
             YAMLConfigurationEngine.loadConfig(at: second.file),
-            at: second.path
+            at: second.path,
+            copies: second.linkedFiles
         )
         let summary = ConfigChangeSummary(
             from: cfg1,
