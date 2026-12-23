@@ -134,7 +134,7 @@ struct SimulationWorkspaceEnableTests {
         #expect(MirrorBaseline.move("Users/me/Other/O.swift", to: places) == nil)
     }
 
-    @Test("a baseline's key in a folder inside another is moved to the inner one's copies, whatever the order")
+    @Test("a baseline's key in a folder inside another is moved to every copy that may hold it, whatever the order")
     func baselineKeysInNestedFolders() {
         let places = [
             MirrorBaseline.Place(real: "/Users/me", mirror: "/m/outside/0/tree"),
@@ -148,9 +148,84 @@ struct SimulationWorkspaceEnableTests {
             let inner = MirrorBaseline.move("Users/me/top/P.swift", to: ordered) ?? []
             #expect(inner.contains("m/P.swift"))
             #expect(inner.contains("m/outside/1/tree/P.swift"))
-            #expect(!inner.contains("m/outside/0/tree/top/P.swift"))
+            #expect(inner.contains("m/outside/0/tree/top/P.swift"))
+            #expect(Set(inner).count == inner.count)
             #expect(MirrorBaseline.move("Users/me/F.swift", to: ordered)?.contains("m/outside/0/tree/F.swift") == true)
         }
+    }
+
+    @Test("a baseline's key in no copied folder is moved below the container, spelled as it is (#205)")
+    func baselineKeysAsSpelled() {
+        let places = [
+            MirrorBaseline.Place(real: "/Users/me/Kit", mirror: "/m/Kit"),
+            MirrorBaseline.Place(real: "/Users/me", mirror: "/m"),
+            MirrorBaseline.Place(real: "/Users/me/App", mirror: nil),
+        ]
+
+        // `KIT` is another folder than `Kit` where the disk minds case, so not moved to that one's copy.
+        for file in ["near/Link/F.swift", "KIT/K.swift", "Kit/K.swift"] {
+            let moved = MirrorBaseline.move("Users/me/\(file)", to: places)
+            #expect(moved == ["Users/me/\(file)", "m/\(file)"])
+        }
+        #expect(MirrorBaseline.move("Users/you/Y.swift", to: places) == nil)
+        #expect(MirrorBaseline.move("Users/me/App/Sources/A.swift", to: places) == ["Sources/A.swift"])
+    }
+
+    @Test("the copy of a baseline names a file `included` reaches through a link where the mirror has it (#205)")
+    func baselineCopyThroughLink() throws {
+        let base = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let workspace = base.appendingPathComponent("top/ws")
+        try write("let a = 1\n", to: workspace.appendingPathComponent("Sources/A.swift"))
+        try write("let a = 1\n", to: base.appendingPathComponent("far/F.swift"))
+        let near = base.appendingPathComponent("near")
+        try FileManager.default.createDirectory(at: near, withIntermediateDirectories: true)
+        let link = near.appendingPathComponent("Link").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "../far")
+        try write(
+            "included: [Sources, \"../../near/Link/*\"]\nbaseline: baseline.json\n",
+            to: workspace.appendingPathComponent(".swiftlint.yml")
+        )
+        let entries = ["Sources/A.swift", String(link.dropFirst()) + "/F.swift"].map { file in
+            ["text": "", "violation": ["location": ["file": file]]] as [String: Any]
+        }
+        let baseline = try JSONSerialization.data(withJSONObject: entries)
+        try baseline.write(to: workspace.appendingPathComponent("baseline.json"))
+
+        let shadow = try makeShadow(for: workspace, applying: "identifier_name")
+        defer { shadow.cleanup() }
+
+        let copy = try Data(contentsOf: shadow.root.appendingPathComponent(MirrorBaseline.copyName(index: 0)))
+        let copied = try #require(try JSONSerialization.jsonObject(with: copy) as? [[String: Any]])
+        let files = copied.compactMap { ($0["violation"] as? [String: [String: String]])?["location"]?["file"] }
+        #expect(files.contains("Sources/A.swift"))
+        let mirrored = shadow.root.deletingLastPathComponent().deletingLastPathComponent().path + "/near/Link/F.swift"
+        #expect(FileManager.default.fileExists(atPath: mirrored))
+        #expect(files.contains(String(MirrorPaths.unprivate(mirrored).dropFirst())))
+    }
+
+    @Test("a baseline's key keeps or lacks the /private macOS hides, where its file's copy can too")
+    func baselineKeysUnderPrivate() {
+        let places = [
+            MirrorBaseline.Place(real: "/tmp/top/Kit", mirror: "/private/var/m/Kit"),
+            MirrorBaseline.Place(real: "/tmp/far", mirror: "/Users/me/far"),
+        ]
+
+        #expect(MirrorBaseline.move("tmp/top/Kit/K.swift", to: places) == ["tmp/top/Kit/K.swift", "var/m/Kit/K.swift"])
+        #expect(MirrorBaseline.move("private/tmp/top/Kit/K.swift", to: places)
+            == ["private/tmp/top/Kit/K.swift", "private/var/m/Kit/K.swift"])
+        #expect(MirrorBaseline.move("private/tmp/far/F.swift", to: places)
+            == ["private/tmp/far/F.swift", "Users/me/far/F.swift"])
+    }
+
+    @Test("a container standing for the whole disk takes every whole path, and leaves a relative one too")
+    func baselineKeysBelowTheTop() {
+        let places = [MirrorBaseline.Place(real: "/", mirror: "/m")]
+
+        #expect(MirrorBaseline.move("opt/kit/K.swift", to: places)?.contains("m/opt/kit/K.swift") == true)
+        #expect(MirrorBaseline.move("private/tmp/K.swift", to: places)?.contains("m/tmp/K.swift") == true)
+        let relative = MirrorBaseline.move("Sources/A.swift", to: places)
+        #expect(relative?.contains("Sources/A.swift") == true, "it may be the workspace's")
     }
 
     // MARK: - Lists SwiftLint doesn't read

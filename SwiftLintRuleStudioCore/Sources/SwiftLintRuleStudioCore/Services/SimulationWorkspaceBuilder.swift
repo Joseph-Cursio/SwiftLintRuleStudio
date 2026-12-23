@@ -187,11 +187,12 @@ final class SimulationWorkspace {
 
     /// Where the real folders a baseline may name by their whole path are in the mirror now.
     private var baselinePlaces: [MirrorBaseline.Place] {
-        let folders = externalFolders.map {
+        var places = externalFolders.map {
             MirrorBaseline.Place(real: $0.original.path, mirror: movingFolder.appendingPathComponent($0.path).path)
         }
-        guard let workspaceRoot else { return folders }
-        return [MirrorBaseline.Place(real: workspaceRoot, mirror: nil)] + folders
+        if let anchor { places.append(MirrorBaseline.Place(real: anchor, mirror: movingFolder.path)) }
+        if let workspaceRoot { places.append(MirrorBaseline.Place(real: workspaceRoot, mirror: nil)) }
+        return places
     }
 
     /// Removes the shadow tree, then lets go of its lock. Safe to call more than once.
