@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- An HTML export shows the right line of code for a violation in a file with Windows line endings. SwiftLint counts each of those as two lines, and the export counted one
 - A workspace keeps its violations, and the ones suppressed or resolved, when it is no longer among the 10 recent workspaces (#281). Before, they were forgotten once it dropped off the list, was removed from it, or was on a disk that wasn't connected when the app started
 - A suppressed or resolved violation keeps its own mark when the same rule is broken more than once in its line. Before, the next analysis put the first one's mark on all of them, so suppressing the second one was forgotten, and suppressing the first also hid any other. If an edit to the line leaves it unclear which of them had the mark, they are all listed as new
 - **Suppress Selected** no longer replaces the reason of a violation that is already suppressed

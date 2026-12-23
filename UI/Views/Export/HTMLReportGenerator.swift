@@ -129,7 +129,7 @@ enum HTMLReportGenerator {
         for file in sortedFiles {
             let fileViolations = grouped[file] ?? []
             let fileName = URL(fileURLWithPath: file).lastPathComponent
-            let lines = includeCodeSnippets ? sourceLines(of: file, in: workspaceFolder) : nil
+            let lines = includeCodeSnippets ? ViolationSource.lines(of: file, in: workspaceFolder) : nil
             html += """
               <div class="file-group">
                 <h3>\(HTMLEscaping.escape(fileName))
@@ -207,21 +207,6 @@ enum HTMLReportGenerator {
     }
 
     // MARK: - Helpers
-
-    /// The lines of a violation's file, or nil when it can't be read.
-    ///
-    /// Analysis stores a path relative to the workspace for a file inside it, and an absolute
-    /// path for any other.
-    private static func sourceLines(of filePath: String, in workspaceFolder: URL?) -> [Substring]? {
-        let file = filePath.hasPrefix("/")
-            ? URL(fileURLWithPath: filePath)
-            : workspaceFolder?.appendingPathComponent(filePath)
-        guard let file, let content = try? String(contentsOf: file, encoding: .utf8) else {
-            return nil
-        }
-        // Not `components(separatedBy: .newlines)`, which counts a Windows line ending as two.
-        return content.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-    }
 
     /// The violation's line, marked, with the line before it and the two after. Nil when the file
     /// no longer has that line.
