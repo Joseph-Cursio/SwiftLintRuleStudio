@@ -127,4 +127,12 @@ struct CustomRulesToggleTests {
         #expect(config.disabledRules == ["no_dump"])
         #expect(config.optInRules == nil)
     }
+
+    @Test("A custom rule that only one side's parent config defines is a difference between the two")
+    func definedByOneParent() throws {
+        let team = "only_rules: [force_cast, custom_rules]\ncustom_rules:\n  no_print: {regex: print}\n"
+        let before = try Self.config(parents: team)
+        let after = try Self.config(parents: team + "  no_dump: {regex: dump}\n")
+        #expect(ConfigChangeSummary(from: before, to: after) == ConfigChangeSummary(turnedOn: ["no_dump"]))
+    }
 }

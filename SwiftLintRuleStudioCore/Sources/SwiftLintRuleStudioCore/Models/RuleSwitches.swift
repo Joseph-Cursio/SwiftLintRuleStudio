@@ -66,6 +66,11 @@ struct RuleSwitches {
         return lists.run(ruleId, kind: kind)
     }
 
+    /// Whether SwiftLint runs `ruleId`, one of the custom rules in reach.
+    func isCustomRuleOn(_ ruleId: String) -> Bool {
+        lists.customRulesThatRun.contains(ruleId)
+    }
+
     /// The rule's current name. Only SwiftLint's own aliases count: a rule that was "replaced
     /// by" another but still exists stays a rule of its own.
     static func canonical(_ ruleId: String) -> String {

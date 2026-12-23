@@ -100,6 +100,12 @@ struct CustomRulesAgreementTests {
             #expect(after.rules.subtracting(["custom_rules"]) == before.rules.subtracting(["custom_rules"]), label)
             let reread = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: file)
             #expect(reread.ruleListSequence.customRulesThatRun == after.customRules, label)
+
+            let changes = ConfigChangeSummary(from: config, to: reread, knownRules: [Self.customRules])
+            let started = Set(changes.turnedOn).subtracting(["custom_rules"])
+            let stopped = Set(changes.turnedOff).subtracting(["custom_rules"])
+            #expect(started.isSubset(of: after.customRules.subtracting(before.customRules)), label)
+            #expect(stopped.isSubset(of: before.customRules.subtracting(after.customRules)), label)
         }
     }
 }
