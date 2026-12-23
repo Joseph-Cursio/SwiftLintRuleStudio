@@ -194,10 +194,13 @@ nonisolated struct MirrorScopeBuilder {
 
     // MARK: - Placing
 
-    /// Picks the anchor — as far up as the furthest path climbs, and above `holder`, when there is
-    /// one — and places every path there.
-    func place(below holder: String? = nil) throws -> Placed {
-        var climb = 1
+    /// Picks the anchor — as far up as the furthest path climbs, at least `least` folders above the workspace,
+    /// and above `holder`, when there is one — and places every path there.
+    ///
+    /// With `pastReferenced` it isn't a folder whose config the configuration pulls in: SwiftLint looking up
+    /// from the workspace's files passes over that one, and the container's top is where it must stop.
+    func place(below holder: String? = nil, climbing least: Int = 1, pastReferenced: Bool = false) throws -> Placed {
+        var climb = least
         let climbs = includedTargets.map { ($0, climbThroughLinks(to: $0)) } + referencedTargets.map { ($0.target, 0) }
         for (target, throughLinks) in climbs {
             let top = min(commonPrefixCount(target.components), commonPrefixCount(target.highest))
@@ -214,6 +217,7 @@ nonisolated struct MirrorScopeBuilder {
             climb = max(climb, rootComponents.count - URL(fileURLWithPath: holder).pathComponents.count + 1)
         }
         if isHolderShort(ofConfigAbove: climb) { climb += 1 }
+        while pastReferenced, climb < rootComponents.count - 1, isReferencedConfig(above: climb) { climb += 1 }
         climb = min(climb, rootComponents.count - 1)
         let anchorCount = rootComponents.count - climb
         let anchor = "/" + rootComponents.prefix(anchorCount).dropFirst().joined(separator: "/")

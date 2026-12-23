@@ -43,8 +43,8 @@ nonisolated struct MirrorScope: Sendable {
     /// The folder the container stands for: the workspace's parent, or further up.
     let anchor: String
     /// The lint root's path in the container: the folders from the anchor down to the
-    /// workspace, by their own names, so an entry that climbs out and back in by name
-    /// (`../App/Sources`) still resolves.
+    /// workspace, by their own names as stored (see ``StoredSpelling``), so an entry that climbs out
+    /// and back in by name (`../App/Sources`) still resolves.
     let lintRoot: String
     /// The config this was made from; see ``make(workspaceRoot:rootConfig:below:)``.
     let rootConfig: URL?
@@ -81,6 +81,13 @@ nonisolated struct MirrorScope: Sendable {
     /// path there under two spellings, which changes what it does; see
     /// ``SimulationWorkspaceBuilder``.
     let isUnderPrivate: Bool
+    /// Whether the configuration excludes something, and a folder's name on the way to the workspace, or its
+    /// own, isn't stored as a `URL` spells it (see ``StoredSpelling``).
+    let isSpelledApart: Bool
+
+    /// Whether SwiftLint, looking for the nested config of a file in the workspace, goes on past the
+    /// workspace's folder.
+    var looksAboveWorkspace: Bool { isUnderPrivate || isSpelledApart }
 
     /// The scope for mirroring the workspace at `workspaceRoot`, whose root config is
     /// `rootConfig` — the workspace's own, or the seed the mirror's root will get; either is
@@ -111,11 +118,19 @@ nonisolated struct MirrorScope: Sendable {
         if let rejection = builder.references?.rejection {
             throw RejectedConfigurationError(rejection: rejection, workspaceRoot: root.path)
         }
-        let placed = try builder.place(below: holder)
+        let stored = StoredSpelling.realPath(of: workspaceRoot) ?? root.path
+        let isApart = builder.excludesAnything && StoredSpelling.differsFromURL(stored)
+        // With nothing excluded SwiftLint compares no paths, so their names don't matter.
+        let placed = try builder.place(
+            below: holder,
+            climbing: builder.excludesAnything ? StoredSpelling.climb(aboveNamesOf: stored) : 1,
+            pastReferenced: isApart
+        )
+        let storedNames = stored.split(separator: "/").suffix(placed.lintRoot.split(separator: "/").count)
         return Self(
             workspaceRoot: root.path,
             anchor: placed.anchor,
-            lintRoot: placed.lintRoot,
+            lintRoot: storedNames.joined(separator: "/"),
             rootConfig: rootConfig,
             reach: builder.excludesAnything
                 ? .everyLink
@@ -130,7 +145,8 @@ nonisolated struct MirrorScope: Sendable {
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
             excludedPatterns: Set(builder.excludedPatterns),
-            isUnderPrivate: underPrivate
+            isUnderPrivate: underPrivate,
+            isSpelledApart: isApart
         )
     }
 
@@ -201,8 +217,6 @@ nonisolated struct MirrorScope: Sendable {
     /// Whether `url`'s real path starts with `/private/`. `resolvingSymlinksInPath()` drops
     /// that prefix, so this asks `realpath`.
     static func isUnderPrivate(_ url: URL) -> Bool {
-        guard let resolved = realpath(url.path, nil) else { return url.path.hasPrefix("/private/") }
-        defer { free(resolved) }
-        return String(cString: resolved).hasPrefix("/private/")
+        (StoredSpelling.realPath(of: url) ?? url.path).hasPrefix("/private/")
     }
 }

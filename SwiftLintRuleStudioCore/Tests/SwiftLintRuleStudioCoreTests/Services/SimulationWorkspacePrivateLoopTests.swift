@@ -141,11 +141,11 @@ struct SimulationWorkspacePrivateLoopTests {
         try check(loopCase)
     }
 
-    @Test("a mirror SwiftLint would lint other files in than the workspace is refused")
-    func mirrorReadDifferently() async throws {
+    @Test("SwiftLint lints the same files in the mirror of a workspace below an emoji")
+    func emojiAboveWorkspace() async throws {
         // SwiftLint reads Vendor's path two units short, as `…/Vend`, for the emoji above the
-        // workspace and the one in it. In a mirror only the second counts: it reads `…/Vendo`,
-        // which `excluded` names. That lib is Lib only its walk settles.
+        // workspace and the one in it. With only the second it would read `…/Vendo`, which
+        // `excluded` names, and the mirror would be refused. That lib is Lib only its walk settles.
         let layout = try makeLayout(
             config: "excluded:\n  - lib\n  - G😀/Vendo\n",
             workspace: "w😀/ws",
@@ -155,7 +155,10 @@ struct SimulationWorkspacePrivateLoopTests {
         try write("let x = 1\n", to: layout.workspace.appendingPathComponent("G😀/Vendor/V.swift"))
         try link(layout.workspace.appendingPathComponent("Lib/loop"), to: "..")
 
-        try await expectRefusedMirror(of: layout.workspace, saying: "differently in a copy of it")
+        let mirror = try await SimulationWorkspaceBuilder()
+            .makeWorkspace(for: Workspace(path: layout.workspace), baseConfigPath: nil)
+        defer { mirror.cleanup() }
+        #expect(mirror.root.path.hasSuffix("/w😀/ws"))
     }
 
     @Test("a mirror that holds the folder a link leads to, but not where `excluded` misses it, is refused")

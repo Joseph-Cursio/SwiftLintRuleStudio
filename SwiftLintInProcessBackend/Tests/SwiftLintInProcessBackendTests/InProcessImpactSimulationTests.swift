@@ -190,4 +190,37 @@ struct InProcessImpactSimulationTests {
         #expect(byRule["unused_import"]?.measurement == .unmeasurable(.analyzerRule))
         #expect(batch.safeRules.isEmpty, "neither rule may be offered as safe to enable")
     }
+
+    /// Where the disk has an accent in the workspace's path as one character, SwiftLint applies the
+    /// configuration above the workspace when something is excluded, and excludes nothing (#209). `mkdir` keeps
+    /// the accent so; `FileManager` doesn't.
+    @Test("An audit under a folder with an accented name counts as SwiftLint does there")
+    func accentAboveWorkspace() async throws {
+        let base = URL.cachesDirectory.appending(path: "InProcessImpactSimulationTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        for folder in ["D\u{E9}v", "D\u{E9}v/ws", "D\u{E9}v/ws/Generated"] {
+            #expect(mkdir(base.path + "/" + folder, 0o755) == 0)
+        }
+        let root = base.appending(path: "D\u{E9}v/ws", directoryHint: .isDirectory)
+        for file in ["Sample.swift", "Generated/Made.swift"] {
+            try Self.source.write(to: root.appending(path: file), atomically: true, encoding: .utf8)
+        }
+        try "disabled_rules: [force_cast]\nexcluded: [Generated]\n"
+            .write(to: root.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+        try "disabled_rules: [empty_count]\n"
+            .write(to: base.appending(path: ".swiftlint.yml"), atomically: true, encoding: .utf8)
+        let workspace = Workspace(path: root)
+
+        let batch = try await ImpactSimulator(swiftLintCLI: SwiftLintInProcessActor()).simulateRules(
+            ruleIds: ["empty_count", "force_cast"],
+            workspace: workspace,
+            baseConfigPath: workspace.configPath,
+            classification: RuleClassification(optInRuleIds: ["empty_count"])
+        )
+
+        let counts = Dictionary(uniqueKeysWithValues: batch.results.map { ($0.ruleId, $0.violationCount) })
+        #expect(counts["empty_count"] == 0, "the configuration above turns it off")
+        #expect(counts["force_cast"] == 2, "the excluded folder's counts too")
+    }
 }

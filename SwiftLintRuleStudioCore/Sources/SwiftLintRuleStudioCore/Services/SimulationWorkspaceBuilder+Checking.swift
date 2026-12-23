@@ -11,10 +11,10 @@ extension SimulationWorkspaceBuilder {
     /// Refuses the mirror at `root` when SwiftLint wouldn't lint there the copies of `expected`,
     /// the files it lints in the workspace.
     ///
-    /// The mirror is elsewhere, so a path there differs in the part above the workspace, and
-    /// SwiftLint matching an exclusion can come out differently: it looks at less of a path that
-    /// holds an emoji or an accent (see ``SwiftLintFilenameMatcher``). ``WorkspaceMirrorPlan`` asks
-    /// for the check where it took more than the configs to tell that SwiftLint gets out of a loop.
+    /// The mirror is elsewhere, so a path there differs in the part above the workspace, and so may an
+    /// exclusion as the mirror writes it: SwiftLint matching one can come out differently.
+    /// ``WorkspaceMirrorPlan`` asks for the check where it took more than the configs to tell that SwiftLint
+    /// gets out of a loop.
     /// `missingLink` is what the mirror leaves out, if it does (``WorkspaceMirrorPlan/missingLink``).
     nonisolated static func check(
         mirrorAt root: URL,

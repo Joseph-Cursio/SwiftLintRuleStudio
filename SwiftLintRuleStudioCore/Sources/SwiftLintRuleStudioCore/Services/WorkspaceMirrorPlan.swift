@@ -206,9 +206,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     ///   workspace's folder, at their own places too, and at the container — which stands for
     ///   that folder — the nearest config at or above it.
     ///
-    /// A workspace under `/private` gets that last one too: there SwiftLint climbs out of the
-    /// workspace for the files in it as well (see ``SimulationWorkspaceBuilder``), as it climbs
-    /// out of the mirror's lint root, under `/private` with it.
+    /// A workspace SwiftLint climbs out of for the files in it as well gets that last one too (see
+    /// ``MirrorScope/looksAboveWorkspace``): it climbs out of the mirror's lint root the same way.
     private mutating func placeConfigsAbove(
         _ regions: MirrorRegions,
         scope: MirrorScope,
@@ -236,19 +235,20 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         for folder in scope.hosted.configFolders {
             placeConfigsBetween(URL(fileURLWithPath: folder), scope: scope, fileManager: fileManager)
         }
-        if scope.isUnderPrivate {
+        if scope.looksAboveWorkspace {
             // The files in the workspace climb out of it too, through the folders up to the anchor.
             let workspaceParent = URL(fileURLWithPath: scope.workspaceRoot).deletingLastPathComponent()
             placeConfigsBetween(workspaceParent, scope: scope, fileManager: fileManager)
         }
         let anchorURL = URL(fileURLWithPath: scope.anchor)
-        guard Self.reachesBeside(regions, scope: scope) || scope.isUnderPrivate,
+        guard Self.reachesBeside(regions, scope: scope) || scope.looksAboveWorkspace,
               let above = Self.nearestConfig(from: anchorURL, fileManager: fileManager, skipping: graph)
         else { return }
         if let referenced = configs.first(where: Self.isAtTop) {
             throw MirrorUnsupportedSetupError(
                 reason: "The configuration pulls in \(referenced.source.path), and SwiftLint also applies "
-                    + "\(above.path) to the files beside the workspace; one copy can't hold both."
+                    + "\(above.path) to files \(scope.looksAboveWorkspace ? "in" : "beside") the workspace; one "
+                    + "copy can't hold both."
             )
         }
         configs.append(File(source: above, path: ConfigTreeDiscovery.configFileName))
@@ -277,7 +277,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
         let atContainer = configs.first(where: Self.isAtTop)
         if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
-        return scope.isUnderPrivate || Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
+        return scope.looksAboveWorkspace || Self.placesBeside(regions, scope: scope).contains { !stopsLookup(from: $0) }
     }
 
     // MARK: - Placing

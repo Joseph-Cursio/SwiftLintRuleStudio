@@ -72,6 +72,12 @@ nonisolated extension MirrorScopeBuilder {
         return above.deletingLastPathComponent().path != folder
     }
 
+    /// Whether the folder `climb` levels above the workspace has a config the configuration pulls in.
+    func isReferencedConfig(above climb: Int) -> Bool {
+        let folder = rootComponents.dropLast(climb).dropFirst() + [ConfigTreeDiscovery.configFileName]
+        return configGraph.contains("/" + folder.joined(separator: "/"))
+    }
+
     /// `components`, an absolute path's, as ``MirrorLinkReach`` holds an entry.
     func relativeToRoot(_ components: [String]) -> [String] {
         let common = commonPrefixCount(components)
