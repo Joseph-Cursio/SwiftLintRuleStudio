@@ -197,7 +197,7 @@ public struct ConfigMapPresenter {
         guard let onlyRules = resolved.onlyRules else { return nil }
         let count = onlyRules.rules.count
         let declaredBy = onlyRules.declaredBy.displayName
-        return "Only \(count) rule\(count == 1 ? "" : "s") run here — only_rules set by \(declaredBy)."
+        return "Only \(count) \(count == 1 ? "rule runs" : "rules run") here — only_rules set by \(declaredBy)."
     }
 
     /// What the root configuration excludes, each entry with the config that
