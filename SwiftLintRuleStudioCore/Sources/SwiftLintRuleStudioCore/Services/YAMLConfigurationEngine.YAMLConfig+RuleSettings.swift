@@ -102,6 +102,14 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
     }
 
+    /// See ``emptyBlockRules``.
+    static func emptyBlockRuleKeys(in dict: [String: Any]) -> Set<String> {
+        Set(dict.filter { key, value in
+            !YAMLConfigurationEngine.reservedTopLevelKeys.contains(key)
+                && (value as? [String: Any])?.keys.allSatisfy { $0 == "enabled" } == true
+        }.keys)
+    }
+
     /// Rules whose settings SwiftLint can't read, by their current names: nothing at all, or a
     /// bare `true` or `false`. It calls the line invalid and runs the rule with its defaults, so
     /// `force_cast: false` doesn't turn a rule off. Beside `disabled_rules`, which does, such a

@@ -53,6 +53,7 @@ extension YAMLConfigurationEngine {
                 .union(config.unreadNodes.keys)
             config.passthroughNodes = Self.passthroughNodes(from: node, modeledKeys: modeledKeys)
             config.scalarShorthandRules = Self.scalarShorthandRuleKeys(in: dict)
+            config.emptyBlockRules = YAMLConfig.emptyBlockRuleKeys(in: dict)
             config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
 
             // Layout, recovered from the raw text rather than the tree.

@@ -44,6 +44,11 @@ extension YAMLConfigurationEngine.YAMLConfig {
     /// A setting for all the custom rules, though it is among them in the file.
     private static let defaultExecutionModeKey = "default_execution_mode"
 
+    /// What `custom_rules` holds, by key.
+    var customRulesNodes: [String: Node] {
+        Dictionary(customRulesEntries.map { ($0.name, $0.value) }) { first, _ in first }
+    }
+
     private var customRuleEntries: [(name: String, value: Node)] {
         customRulesEntries.filter { $0.name != Self.defaultExecutionModeKey }
     }

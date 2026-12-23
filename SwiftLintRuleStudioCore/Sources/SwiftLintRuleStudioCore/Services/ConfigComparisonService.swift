@@ -147,7 +147,7 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         )
     }
 
-    /// Each config is read with those it pulls in, which can turn its rules on and off.
+    /// Each config is read with those it pulls in, which can turn its rules on and off, and set them.
     public func compare(
         _ first: ComparedConfig,
         with second: ComparedConfig,
@@ -172,15 +172,13 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
         )
 
         // SwiftLint takes nothing from a file it ignores.
-        let read1 = cfg1.asSwiftLintReadsIt
-        let read2 = cfg2.asSwiftLintReadsIt
-        let settings1 = read1.ruleSettings
-        let settings2 = read2.ruleSettings
+        let settings1 = RuleSwitches(cfg1.asSwiftLintReadsIt).settings
+        let settings2 = RuleSwitches(cfg2.asSwiftLintReadsIt).settings
         let inBothDifferent = summary.settingsChanged.map { change in
             buildRuleDiff(
                 ruleId: change.ruleId,
-                rc1: settings1[change.ruleId],
-                rc2: settings2[change.ruleId],
+                rc1: settings1.rules[change.ruleId],
+                rc2: settings2.rules[change.ruleId],
                 label1: label1,
                 label2: label2
             )
@@ -203,8 +201,9 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
                 before: content1,
                 after: content2
             ),
-            pathDifferences: Self.listDifferences(read1.excluded, read2.excluded, noun: "Excluded", label1, label2)
-                + Self.includedDifferences(read1.included, read2.included, label1, label2),
+            pathDifferences: Self
+                .listDifferences(settings1.excluded, settings2.excluded, noun: "Excluded", label1, label2)
+                + Self.includedDifferences(settings1.included, settings2.included, label1, label2),
             otherDifferences: summary.otherChanges
         )
     }
@@ -250,16 +249,14 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
     // MARK: - Helpers
 
     private static func listDifferences(
-        _ list1: [String]?,
-        _ list2: [String]?,
+        _ first: [String],
+        _ second: [String],
         noun: String,
         _ label1: String,
         _ label2: String
     ) -> [String] {
-        let first = list1 ?? []
-        let second = list2 ?? []
-        let onlyFirst = first.filter { !second.contains($0) }
-        let onlySecond = second.filter { !first.contains($0) }
+        let onlyFirst = ConfiguredPath.entries(first, notIn: second)
+        let onlySecond = ConfiguredPath.entries(second, notIn: first)
         return (onlyFirst.isEmpty ? [] : ["\(noun) only in \(label1): \(ConfigChangeSummary.listed(onlyFirst))"])
             + (onlySecond.isEmpty ? [] : ["\(noun) only in \(label2): \(ConfigChangeSummary.listed(onlySecond))"])
     }
@@ -267,13 +264,11 @@ public final class ConfigComparisonService: ConfigComparisonServiceProtocol {
     /// `included` limits linting to its paths; without it every path is linted, so a config
     /// with the list and one without differ in far more than the paths it names.
     private static func includedDifferences(
-        _ list1: [String]?,
-        _ list2: [String]?,
+        _ first: [String],
+        _ second: [String],
         _ label1: String,
         _ label2: String
     ) -> [String] {
-        let first = list1 ?? []
-        let second = list2 ?? []
         switch (first.isEmpty, second.isEmpty) {
         case (true, true):
             return []

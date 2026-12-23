@@ -64,6 +64,10 @@ public class YAMLConfigurationEngine {
         /// re-emits the scalar form instead of expanding it to a mapping.
         var scalarShorthandRules: Set<String> = []
 
+        /// The rules whose settings are a block with nothing in it, or only `enabled`: `rules` has the same for them
+        /// as for `identifier_name: true`, which SwiftLint can't read.
+        var emptyBlockRules: Set<String> = []
+
         /// The lists written as one string (`excluded: Pods`), which SwiftLint reads as a list of one. A
         /// save writes each that way again, as long as it has one entry.
         var singleStringLists: Set<String> = []
@@ -76,6 +80,9 @@ public class YAMLConfigurationEngine {
         /// What the configs this file pulls in say about which rules run. Like ``linkedCustomRuleIds``, it
         /// isn't in the file itself.
         var linkedRules = LinkedRuleLists()
+
+        /// What the configs this file pulls in set besides. Not in the file itself either.
+        var linkedSettings = LinkedSettings()
 
         /// Create an empty YAML configuration
         public init() {

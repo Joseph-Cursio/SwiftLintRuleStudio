@@ -520,7 +520,7 @@ Auto-applicable steps can be applied in bulk. Manual steps are flagged for human
 
 The Compare Configs panel compares two configurations, typically from two projects. The left side starts as the open workspace's `.swiftlint.yml`. **Browse…** accepts either a project folder, whose `.swiftlint.yml` is used, or the YAML file itself; hidden files are shown so `.swiftlint.yml` can be picked directly.
 
-The comparison is by what SwiftLint does with each config, counting `opt_in_rules`, `disabled_rules`, `analyzer_rules` and `only_rules`, not just per-rule settings blocks:
+The comparison is by what SwiftLint does with each config, counting `opt_in_rules`, `disabled_rules`, `analyzer_rules` and `only_rules`, not just per-rule settings blocks. What a `parent_config` or `child_config` sets counts as well, the way SwiftLint merges it:
 
 | Section | Content |
 |---------|---------|

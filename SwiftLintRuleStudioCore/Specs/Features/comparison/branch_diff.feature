@@ -251,9 +251,6 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         | Runs Only on the Current Branch | force_cast |      |
         | Runs Only on release            | todo       |      |
 
-    # The app compares only the settings in the .swiftlint.yml itself:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/296
-    @wip
     Scenario: A rule's settings can come from a parent_config
       Given the project is a git repository, on the branch main
       And the file team.yml:
@@ -261,6 +258,54 @@ Feature: Comparing the project's .swiftlint.yml with the one on another git bran
         line_length: 160
         """
       And the branch release has this team.yml:
+        """yaml
+        line_length: 160
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        line_length: 120
+        """
+      And the branch release has this .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      Then Branch Diff with release shows:
+        | section            | rule        | line                              |
+        | Different Settings | line_length | warning: Current 120, release 160 |
+
+    Scenario: Paths and other options can come from a parent_config
+      Given the project is a git repository, on the branch main
+      And the file team.yml:
+        """yaml
+        reporter: json
+        excluded:
+          - Pods
+        """
+      And the branch release has this team.yml:
+        """yaml
+        warning_threshold: 10
+        excluded:
+          - Pods
+          - Generated
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And the branch release has this .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      Then Branch Diff with release shows:
+        | section                            | rule | line                                |
+        | Paths                              |      | Excluded only in release: Generated |
+        | Other Settings (Current → release) |      | reporter: json → default            |
+        | Other Settings (Current → release) |      | warning_threshold added             |
+
+    Scenario: A file git doesn't track is there on every branch
+      Given the project is a git repository, on the branch main
+      And the file team.yml:
         """yaml
         line_length: 160
         """

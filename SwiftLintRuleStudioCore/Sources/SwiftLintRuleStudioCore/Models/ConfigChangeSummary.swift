@@ -5,8 +5,6 @@
 //  What changed between two configurations, in terms of what SwiftLint does.
 //
 
-import Yams
-
 /// What changes between two configurations, in terms of what SwiftLint does: which rules
 /// start or stop running, which rule settings change, and which paths and other settings
 /// change.
@@ -102,10 +100,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         // those of another version. None runs by default. Without the catalog only the former are known.
         let customRules = before.customRuleIdsInReach.union(after.customRuleIdsInReach).subtracting(known)
         let foreignRules = known.isEmpty ? customRules : named.subtracting(known)
-        let readBefore = before.asSwiftLintReadsIt
-        let readAfter = after.asSwiftLintReadsIt
-        let old = RuleSwitches(readBefore)
-        let new = RuleSwitches(readAfter)
+        let old = RuleSwitches(before.asSwiftLintReadsIt)
+        let new = RuleSwitches(after.asSwiftLintReadsIt)
         func wasOn(_ ruleId: String) -> Bool {
             if before.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
             if customRules.contains(ruleId) { return old.isCustomRuleOn(ruleId) }
@@ -129,11 +125,11 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         let rulesTurnedOff = ruleIds.filter { wasOn($0) && !isOn($0) }
 
         // A rule switched on or off isn't also reported as reconfigured.
-        let reconfigurable = Set(old.rules.keys).union(new.rules.keys)
+        let reconfigurable = Set(old.settings.rules.keys).union(new.settings.rules.keys)
             .subtracting(rulesTurnedOn)
             .subtracting(rulesTurnedOff)
         let changedSettings = reconfigurable.sorted().compactMap { ruleId -> SettingChange? in
-            let details = Self.settingDetails(before: old.rules[ruleId], after: new.rules[ruleId])
+            let details = Self.settingDetails(before: old.settings.rules[ruleId], after: new.settings.rules[ruleId])
             return details.isEmpty ? nil : SettingChange(ruleId: ruleId, details: details)
         }
 
@@ -141,15 +137,15 @@ public struct ConfigChangeSummary: Equatable, Sendable {
             turnedOn: rulesTurnedOn,
             turnedOff: rulesTurnedOff,
             settingsChanged: changedSettings,
-            pathChanges: Self.excludedChanges(readBefore.excluded, readAfter.excluded)
-                + Self.includedChanges(readBefore.included, readAfter.included),
+            pathChanges: Self.excludedChanges(old.settings.excluded, new.settings.excluded)
+                + Self.includedChanges(old.settings.included, new.settings.included),
             otherChanges: Self.ruleListNotes(
                 old: old,
                 new: new,
                 ignored: (before: before.hasOnlyRulesConflict, after: after.hasOnlyRulesConflict),
                 isSameFile: before == after,
                 labels: labels
-            ) + Self.otherSettingChanges(before: readBefore, after: readAfter)
+            ) + Self.otherSettingChanges(old.settings, new.settings, switched: rulesTurnedOn + rulesTurnedOff)
         )
     }
 
@@ -193,20 +189,16 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         paths.map { $0.isEmpty ? "\"\"" : $0 }.joined(separator: ", ")
     }
 
-    private static func excludedChanges(_ before: [String]?, _ after: [String]?) -> [String] {
-        let old = before ?? []
-        let new = after ?? []
-        let added = new.filter { !old.contains($0) }
-        let removed = old.filter { !new.contains($0) }
+    private static func excludedChanges(_ old: [String], _ new: [String]) -> [String] {
+        let added = ConfiguredPath.entries(new, notIn: old)
+        let removed = ConfiguredPath.entries(old, notIn: new)
         return (added.isEmpty ? [] : ["Now excluded: \(listed(added))"])
             + (removed.isEmpty ? [] : ["No longer excluded: \(listed(removed))"])
     }
 
     /// `included` limits linting to its paths; without it — or with an empty list — every
     /// path is linted. So adding or removing the list changes far more than the paths it names.
-    private static func includedChanges(_ before: [String]?, _ after: [String]?) -> [String] {
-        let old = before ?? []
-        let new = after ?? []
+    private static func includedChanges(_ old: [String], _ new: [String]) -> [String] {
         switch (old.isEmpty, new.isEmpty) {
         case (true, true):
             return []
@@ -218,8 +210,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
             return ["included removed: every path is linted again"]
 
         case (false, false):
-            let added = new.filter { !old.contains($0) }
-            let removed = old.filter { !new.contains($0) }
+            let added = ConfiguredPath.entries(new, notIn: old)
+            let removed = ConfiguredPath.entries(old, notIn: new)
             return (added.isEmpty ? [] : ["Now included: \(listed(added))"])
                 + (removed.isEmpty ? [] : ["No longer included: \(listed(removed))"])
         }
@@ -292,50 +284,6 @@ public struct ConfigChangeSummary: Equatable, Sendable {
                 : "analyzer_rules no longer lists all: only the analyzer rules it names run")
         }
         return lines
-    }
-
-    private static func otherSettingChanges(
-        before: YAMLConfigurationEngine.YAMLConfig,
-        after: YAMLConfigurationEngine.YAMLConfig
-    ) -> [String] {
-        var lines: [String] = []
-        if before.reporter != after.reporter {
-            lines.append("reporter: \(before.reporter ?? "default") → \(after.reporter ?? "default")")
-        }
-        // `enabled_rules` is read as `opt_in_rules` above, and a rule's `[warning, error]` list or
-        // bare severity as its settings, so their changes are already counted.
-        let keys = Set(before.passthroughNodes.keys).union(after.passthroughNodes.keys)
-            .subtracting(["enabled_rules"])
-            .subtracting(before.shorthandRules.keys)
-            .subtracting(after.shorthandRules.keys)
-        for key in keys.sorted() {
-            switch (before.passthroughNodes[key], after.passthroughNodes[key]) {
-            case let (old?, new?) where !sameValue(old, new):
-                if let oldScalar = old.scalar?.string, let newScalar = new.scalar?.string {
-                    lines.append("\(key): \(oldScalar) → \(newScalar)")
-                } else {
-                    lines.append("\(key) changed")
-                }
-
-            case (nil, _?):
-                lines.append("\(key) added")
-
-            case (_?, nil):
-                lines.append("\(key) removed")
-
-            default:
-                break
-            }
-        }
-        return lines
-    }
-
-    /// Whether two settings the engine doesn't model hold the same value, whatever order their
-    /// keys are written in. Comparing the nodes themselves counts key order.
-    private static func sameValue(_ lhs: Node, _ rhs: Node) -> Bool {
-        guard let left = try? YAMLConfigurationEngine.nodeToAny(lhs),
-              let right = try? YAMLConfigurationEngine.nodeToAny(rhs) else { return lhs == rhs }
-        return LayoutPreservingEdit.sameValue(left, right)
     }
 }
 
