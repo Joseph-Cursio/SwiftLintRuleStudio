@@ -155,6 +155,7 @@ struct RuleStudioStepsTests {
         mapping,
         history,
         scoring,
+        auditing,
     ]
 
     @Test(arguments: failingCases.flatMap(\.self))

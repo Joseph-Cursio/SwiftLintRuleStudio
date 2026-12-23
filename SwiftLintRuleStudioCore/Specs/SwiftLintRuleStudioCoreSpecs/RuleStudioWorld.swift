@@ -23,6 +23,8 @@ final class RuleStudioWorld {
     var leftOut: [String] = []
     /// The config at the URL the user imports, from `Given a config to import:`.
     var configToImport: String?
+    /// The project's Swift files, from `Given the project's Swift files break these rules:`.
+    var swiftFiles: [StandInSwiftLint.SwiftFile] = []
     /// The time by the app's clock, which stands still until a step moves it.
     var now = AppClock.start
     /// Whether macOS lets the app move files to the Trash.

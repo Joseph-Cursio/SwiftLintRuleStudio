@@ -100,6 +100,7 @@ let package = Package(
         .testTarget(
             name: "SwiftLintRuleStudioCoreSpecs",
             dependencies: [
+                "SwiftLintCLISeam",
                 "SwiftLintRuleStudioCore",
                 .product(name: "Gherkin", package: "SwiftGherkin"),
                 .product(name: "GherkinTesting", package: "SwiftGherkin"),
