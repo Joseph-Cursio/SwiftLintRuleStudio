@@ -136,7 +136,9 @@ enum SwiftLintConfigurationProbe {
         let rules = try rules(for: file, in: workspace)
         let description = rules.first { type(of: $0).identifier == "custom_rules" }
             .flatMap { ($0 as? any CacheDescriptionProvider)?.cacheDescription } ?? ""
-        let customRules = try description.split(separator: "\n").map { line in
+        // `default_execution_mode` comes first, on a line of its own that isn't JSON.
+        let lines = description.split(separator: "\n").filter { !$0.hasPrefix("default_execution_mode:") }
+        let customRules = try lines.map { line in
             let fields = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any]
             guard let identifier = fields?.first as? String else { throw CocoaError(.coderReadCorrupt) }
             return identifier

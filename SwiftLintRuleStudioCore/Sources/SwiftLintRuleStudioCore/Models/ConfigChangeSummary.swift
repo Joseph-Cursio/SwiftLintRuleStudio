@@ -271,9 +271,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
 
     private static func ruleModeChanges(old: RuleSwitches, new: RuleSwitches) -> [String] {
         var lines: [String] = []
-        switch (old.only, new.only) {
-        case let (nil, only?):
-            let count = only.count
+        switch (old.only, new.onlyRulesCount) {
+        case let (nil, count?):
             lines.append("only_rules added: only the \(count) rule\(count == 1 ? "" : "s") it lists run now")
 
         case (_?, nil):

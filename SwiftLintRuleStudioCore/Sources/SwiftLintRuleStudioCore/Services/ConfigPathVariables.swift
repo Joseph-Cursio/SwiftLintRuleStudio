@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// The environment variables in a config's paths.
+/// The environment variables in a config's paths and its other texts.
 nonisolated enum ConfigPathVariables {
     /// `path` as SwiftLint reads it, but for a `${PWD}` it starts with, which stays for
     /// ``WorkingDirectoryVariable/expand(_:in:workspaceRoot:)``: in a copy of the workspace that names
@@ -21,9 +21,19 @@ nonisolated enum ConfigPathVariables {
     ) -> String {
         guard path.contains("${") else { return path }
         let start = WorkingDirectoryVariable.starts(path) ? WorkingDirectoryVariable.reference : ""
-        let variables = environment().merging(["PWD": workspaceRoot.path]) { $1 }
-        return start + variables.reduce(into: String(path.dropFirst(start.count))) { rest, variable in
-            rest = rest.replacingOccurrences(of: "${\(variable.key)}", with: variable.value)
+        let rest = String(path.dropFirst(start.count))
+        return start + fillEvery(rest, workspacePath: workspaceRoot.path, environment: environment())
+    }
+
+    /// `text`, a path or any other in a config, with each variable filled in, a `${PWD}` it starts with too.
+    static func fillEvery(
+        _ text: String,
+        workspacePath: String,
+        environment: @autoclosure () -> [String: String] = ProcessInfo.processInfo.environment
+    ) -> String {
+        guard text.contains("${") else { return text }
+        return environment().merging(["PWD": workspacePath]) { $1 }.reduce(into: text) { filled, variable in
+            filled = filled.replacingOccurrences(of: "${\(variable.key)}", with: variable.value)
         }
     }
 

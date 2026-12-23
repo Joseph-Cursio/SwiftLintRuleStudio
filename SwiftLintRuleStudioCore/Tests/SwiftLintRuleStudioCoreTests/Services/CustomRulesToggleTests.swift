@@ -65,7 +65,62 @@ struct CustomRulesToggleTests {
         let config = try YAMLConfigurationEngine.parse(
             "shared: &shared {regex: print}\ncustom_rules:\n  no_print: {<<: *shared, name: No print}\n"
         )
-        #expect(config.readableCustomRuleIds == ["no_print"])
+        #expect(config.usableCustomRuleIds == ["no_print"])
+    }
+
+    @Test("A custom rule whose settings hold a variable is one SwiftLint can use, as the workspace's path is in it")
+    func workingDirectory() throws {
+        let config = try YAMLConfigurationEngine.parse(
+            "custom_rules:\n  no_print: {regex: print, included: '${PWD}/Sources/.*'}\n"
+                + "  no_dump: {regex: dump, included: '${NO_SUCH_VARIABLE}/.*'}\n"
+        )
+        #expect(config.usableCustomRuleIds == ["no_print"])
+    }
+
+    @Test("Turning custom_rules on leaves out a custom rule SwiftLint rejects, until its settings are put right")
+    func rejected() throws {
+        let parent = "only_rules: [force_cast]\ncustom_rules:\n  no_print: {regex: print}\n"
+        var before = try Self.config(parents: parent + "  no_dump: {regex: dump, severity: high}\n")
+        before.turnOnRule("custom_rules", kind: .standard)
+        #expect(before.optInRules == ["custom_rules", "no_print"])
+
+        let listed = parent.replacingOccurrences(of: "cast]", with: "cast, no_dump, no_print]")
+        let broken = try Self.config(parents: listed + "  no_dump: {regex: dump, severity: high}\n")
+        let mended = try Self.config(parents: listed + "  no_dump: {regex: dump, severity: error}\n")
+        #expect(ConfigChangeSummary(from: broken, to: mended) == ConfigChangeSummary(turnedOn: ["no_dump"]))
+    }
+
+    @Test("Turning custom_rules off takes a custom rule SwiftLint rejects off the list too, so it can't start later")
+    func rejectedAndTurnedOff() throws {
+        let rules = "custom_rules:\n  no_print: {regex: print}\n  no_dump: {regex: dump, severity: high}\n"
+        var config = try YAMLConfigurationEngine.parse("only_rules: [force_cast, no_print, no_dump]\n" + rules)
+        try config.turnOffRules(["custom_rules"]) { _ in .standard }
+        #expect(config.onlyRules == ["force_cast"])
+
+        var others = try YAMLConfigurationEngine.parse("only_rules: [no_print, no_dump]\n" + rules)
+        #expect(throws: YAMLConfigError.self) { try others.turnOffRules(["custom_rules"]) { _ in .standard } }
+    }
+
+    @Test("Turning custom_rules on again takes back the name of a custom rule SwiftLint has come to reject")
+    func rejectedSinceTurnedOff() throws {
+        let parent = "only_rules: [force_cast, custom_rules]\ncustom_rules:\n  no_print: {regex: print}\n"
+        var config = try Self.config(parents: parent + "  no_dump: {regex: dump, severity: high}\n")
+        config.disabledRules = ["custom_rules", "no_dump", "no_print"]
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.disabledRules == nil)
+        #expect(config.ruleListSequence.customRulesThatRun == ["no_print"])
+    }
+
+    @Test("The change summary counts the custom rules that run, not custom_rules or one SwiftLint rejects", arguments: [
+        ("force_cast, custom_rules", 2), ("force_cast, no_dump", 1), ("force_cast, no_print, no_dump, custom_rules", 2),
+    ])
+    func countInSummary(listed: String, count: Int) throws {
+        let after = try YAMLConfigurationEngine.parse(
+            "only_rules: [\(listed)]\ncustom_rules:\n  no_print: {regex: print}\n  no_dump: {message: No regex}\n"
+        )
+        let changes = ConfigChangeSummary(from: .init(), to: after)
+        let rules = count == 1 ? "1 rule" : "\(count) rules"
+        #expect(changes.otherChanges.contains("only_rules added: only the \(rules) it lists run now"))
     }
 
     @Test("Turning custom_rules on leaves off the custom rules a parent config turns off by name", arguments: [

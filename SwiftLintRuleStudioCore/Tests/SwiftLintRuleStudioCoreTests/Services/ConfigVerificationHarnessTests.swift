@@ -50,6 +50,7 @@ struct ConfigVerificationHarnessTests {
                 )
             },
             rulesWithoutEffect: [],
+            rejectedCustomRules: [],
             ruleConfigurations: [],
             notOptedInRules: [],
             lacksRuleKinds: false,

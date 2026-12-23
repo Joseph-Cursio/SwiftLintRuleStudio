@@ -16,6 +16,7 @@ extension ResolvedConfigurationEngine.Accumulator {
     mutating func settleCustomRules() {
         let ruleLists = lists.map(\.lists)
         let customRules = ruleLists.reduce(into: Set()) { $0.formUnion($1.customRules) }
+        leaveOutRejectedCustomRules(besides: customRules)
         guard only != nil || !customRules.isEmpty else { return }
 
         let start = ruleLists.lastIndex { $0.only != nil } ?? 0
@@ -46,6 +47,20 @@ extension ResolvedConfigurationEngine.Accumulator {
             let listedAt = ruleLists.lastIndex { $0.turnedOnByName.contains(RuleLists.customRulesId) } ?? start
             let wereStopped = merge.decidedBy > start && listedAt <= merge.decidedBy
             turnOff(RuleLists.customRulesId, by: wereStopped ? decidedBy : nil)
+        }
+    }
+
+    /// Takes each custom rule SwiftLint rejects out of the lists, unless another layer defines one it can use.
+    private mutating func leaveOutRejectedCustomRules(besides customRules: Set<String>) {
+        for (ruleLists, layer) in lists {
+            // A list that has the name of one of SwiftLint's own rules means that one.
+            let rejected = ruleLists.rejectedCustomRules.subtracting(customRules).subtracting(ruleKinds.identifiers)
+            for rule in rejected where !disabled.contains(rule) {
+                optIn.remove(rule)
+                analyzer.remove(rule)
+                only?.rules.remove(rule)
+                rejectedCustomRules.insert(rule, setBy: layer)
+            }
         }
     }
 

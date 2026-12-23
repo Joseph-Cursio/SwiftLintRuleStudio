@@ -18,19 +18,38 @@ extension YAMLConfigurationEngine.YAMLConfig {
         customRuleEntries.map(\.name)
     }
 
-    /// Those of them SwiftLint can read. To it no rule has the name of one without a `regex`.
-    var readableCustomRuleIds: [String] {
-        customRuleEntries.filter { entry in
-            let settings = entry.value.mapping.map(Self.entriesWithMerged) ?? []
-            return settings.contains { $0.name == "regex" && $0.value.string != nil }
-        }
-        .map(\.name)
+    /// Those of them SwiftLint can use (``CustomRuleSettings``). To it no rule has the name of another.
+    var usableCustomRuleIds: [String] {
+        guard let node = passthroughNodes[Self.customRulesKey] else { return [] }
+        if let known = Self.usableCustomRules[node] { return known }
+        // Each change to the rules adds one.
+        if Self.usableCustomRules.count >= 100 { Self.usableCustomRules.removeAll() }
+        let ruleIds = checkedCustomRuleIds
+        Self.usableCustomRules[node] = ruleIds
+        return ruleIds
     }
 
-    /// `default_execution_mode` is among them in the file, but it's a setting for them all.
+    /// ``usableCustomRuleIds`` by the file's `custom_rules`. They are asked for again with each rule the app shows,
+    /// and checking them takes too long for that: each regex is compiled.
+    private static var usableCustomRules: [Node: [String]] = [:]
+
+    private var checkedCustomRuleIds: [String] {
+        let mode = customRulesEntries.first { $0.name == Self.defaultExecutionModeKey }?.value
+        guard CustomRuleSettings.isExecutionMode(mode) else { return [] }
+        return customRuleEntries
+            .filter { CustomRuleSettings($0.value.mapping.map(Self.entriesWithMerged) ?? []).areUsable }
+            .map(\.name)
+    }
+
+    /// A setting for all the custom rules, though it is among them in the file.
+    private static let defaultExecutionModeKey = "default_execution_mode"
+
     private var customRuleEntries: [(name: String, value: Node)] {
-        let entries = passthroughNodes[Self.customRulesKey]?.mapping.map(Self.entriesWithMerged) ?? []
-        return entries.filter { $0.name != "default_execution_mode" }
+        customRulesEntries.filter { $0.name != Self.defaultExecutionModeKey }
+    }
+
+    private var customRulesEntries: [(name: String, value: Node)] {
+        passthroughNodes[Self.customRulesKey]?.mapping.map(Self.entriesWithMerged) ?? []
     }
 
     /// What `mapping` holds, each key once, with the entries of the mappings it merges in place of each `<<`.

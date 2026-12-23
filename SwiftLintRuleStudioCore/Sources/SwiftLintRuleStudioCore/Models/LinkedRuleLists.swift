@@ -28,6 +28,8 @@ nonisolated struct RuleLists: Equatable, Sendable {
     /// The custom rules the configuration defines that a list can name. One named like a rule's deprecated alias
     /// SwiftLint takes for that rule there, and ``all`` for every opt-in rule.
     let customRules: Set<String>
+    /// Those a list could name, but for settings SwiftLint can't use.
+    let rejectedCustomRules: Set<String>
 
     @MainActor
     init(_ config: YAMLConfigurationEngine.YAMLConfig) {
@@ -41,8 +43,10 @@ nonisolated struct RuleLists: Equatable, Sendable {
         disabled = Self.currentNames(config.disabledRules)
         optIn = Self.currentNames(optInRules)
         analyzer = Self.currentNames(config.analyzerRules)
-        customRules = Set(config.readableCustomRuleIds)
+        let nameable = Set(config.customRuleIds)
             .filter { $0 != Self.all && SwiftLintDeprecations.currentName(of: $0) == $0 }
+        customRules = nameable.intersection(config.usableCustomRuleIds)
+        rejectedCustomRules = nameable.subtracting(customRules)
     }
 
     /// Every rule the lists name.
@@ -89,12 +93,16 @@ nonisolated struct RuleListSequence: Equatable, Sendable {
     let effective: ArraySlice<RuleLists>
     /// Every custom rule the configs define, those before ``effective`` included.
     let customRules: Set<String>
-    /// Those of them that run.
+    /// Those that no config defines with settings SwiftLint can use, so that they never run.
+    let rejectedCustomRules: Set<String>
+    /// Those of ``customRules`` that run.
     let customRulesThatRun: Set<String>
 
     init(_ lists: [RuleLists]) {
         effective = lists[(lists.lastIndex { $0.only != nil } ?? 0)...]
         customRules = lists.reduce(into: []) { $0.formUnion($1.customRules) }
+        rejectedCustomRules = lists.reduce(into: Set()) { $0.formUnion($1.rejectedCustomRules) }
+            .subtracting(customRules)
         customRulesThatRun = customRules.isEmpty
             ? []
             : Set(CustomRuleMerge(lists, from: effective.startIndex).running.keys)

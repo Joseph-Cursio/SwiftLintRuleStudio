@@ -86,7 +86,9 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         let customRules = listsBeforeChildren.customRules
         if let disabled = disabledRules, let start = disabled.firstIndex(of: Self.customRulesKey) {
             // Turning it off lists the names after `custom_rules`, so one before it is the user's.
-            let written = customRules.intersection(disabled[start...]).subtracting(disabled[..<start])
+            // SwiftLint may have come to reject one of them since.
+            let defined = customRules.union(listsBeforeChildren.rejectedCustomRules)
+            let written = defined.intersection(disabled[start...]).subtracting(disabled[..<start])
             for ruleId in written.union([Self.customRulesKey]) {
                 Self.remove(ruleId, from: &disabledRules)
             }
@@ -158,10 +160,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     /// added a second time.
     ///
     /// Beneath an `only_rules`, turning off `custom_rules` takes each custom rule the same way, by its name. In
-    /// `disabled_rules` the names follow `custom_rules`, by which turning it on again knows them.
+    /// `disabled_rules` the names follow `custom_rules`, by which turning it on again knows them. One whose settings
+    /// SwiftLint rejects leaves the lists as well, or it would start once they are put right.
     mutating func disableRules(_ ruleIds: [String], kind: (String) -> RuleListKind) throws {
         let takesCustomRules = ruleIds.contains(Self.customRulesKey) && listsBeforeChildren.isBeneathOnlyRules
-        let customRules = takesCustomRules ? listsBeforeChildren.customRules : []
+        let customRules = takesCustomRules
+            ? listsBeforeChildren.customRules.union(listsBeforeChildren.rejectedCustomRules)
+            : []
         if usesOnlyRules {
             let removing = customRules.union(ruleIds.map(SwiftLintDeprecations.currentName(of:)))
             let only = onlyRules ?? []
