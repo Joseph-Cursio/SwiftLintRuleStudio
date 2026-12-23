@@ -29,6 +29,9 @@ struct ImpactSimulatorBaselineEndToEndTests {
         /// The folder that leads to; nil for `Sources`.
         let folder: String?
         var more = ""
+        /// The entry in its place when the baseline was made, if another.
+        var oldEntry: String?
+
         var testDescription: String { (entry + " " + more).trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
@@ -53,6 +56,13 @@ struct ImpactSimulatorBaselineEndToEndTests {
         Layout(entry: "<climb><base>/top/KIT", folder: "top/Kit"),
     ]
 
+    /// Those whose baseline names the same files by another path, which SwiftLint takes for others.
+    nonisolated static let respelledLayouts = [
+        Layout(entry: "../KitLink/Sub", folder: "top/Kit/Sub", oldEntry: "../Kit/Sub"),
+        Layout(entry: "../Kit/Sub", folder: "top/Kit/Sub", oldEntry: "../KitLink/Sub"),
+        Layout(entry: "../KIT/Sub", folder: "top/Kit/Sub", oldEntry: "../Kit/Sub"),
+    ]
+
     @Test("a baseline covers the files `included` names through a link or in another case", arguments: layouts)
     func baselineCoversFilesAsSpelled(layout: Layout) async throws {
         try await check(layout, in: .cachesDirectory, isCovered: true)
@@ -62,6 +72,19 @@ struct ImpactSimulatorBaselineEndToEndTests {
     func baselineUnderPrivate(layout: Layout) async throws {
         // Excluding something there, SwiftLint 0.65.1 takes its own keys for files in the workspace for others.
         try await check(layout, in: FileManager.default.temporaryDirectory, isCovered: layout.more.isEmpty)
+    }
+
+    @Test("a baseline doesn't cover files that `included` has since come to name by another path",
+          arguments: respelledLayouts)
+    func baselineOfAnotherPath(layout: Layout) async throws {
+        try await check(layout, in: .cachesDirectory, isCovered: true)
+        try await check(layout, in: FileManager.default.temporaryDirectory, isCovered: true)
+    }
+
+    @Test("nor under /private, where SwiftLint spells a file it lists in a folder another way than one named")
+    func baselineOfNamedFile() async throws {
+        let layout = Layout(entry: "../Kit/Sub", folder: "top/Kit/Sub", oldEntry: "../Kit/Sub/Old.swift")
+        try await check(layout, in: FileManager.default.temporaryDirectory, isCovered: true)
     }
 
     /// Makes `layout` in a new folder in `holder`, with a baseline of the violations in it, and a file with one
@@ -87,7 +110,7 @@ struct ImpactSimulatorBaselineEndToEndTests {
             return "included:\n  - Sources\n  - \"\(path)\"\n" + layout.more
         }
         let config = workspace.appending(path: ".swiftlint.yml")
-        try write(text(layout.entry), to: config)
+        try write(text(layout.oldEntry ?? layout.entry), to: config)
         try await writeBaseline(in: workspace)
         try write(text(layout.entry) + "baseline: baseline.json\n", to: config)
         let folders = ["top/ws/Sources", layout.folder].compactMap(\.self)
@@ -108,7 +131,8 @@ struct ImpactSimulatorBaselineEndToEndTests {
             options: RuleSimulationOptions(isOptIn: false)
         )
 
-        let expected = folders.map { $0 + "/New.swift" }.sorted()
+        let uncovered = layout.oldEntry == nil ? [] : [layout.folder].compactMap { $0.map { $0 + "/Old.swift" } }
+        let expected = (folders.map { $0 + "/New.swift" } + uncovered).sorted()
         let real = onDisk(files, workspace: workspace, base: base)
         if isCovered { #expect(real == expected) }
         #expect(real.count { $0.hasSuffix("New.swift") } == folders.count)

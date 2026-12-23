@@ -165,7 +165,7 @@ struct SimulationWorkspaceEnableTests {
         // `KIT` is another folder than `Kit` where the disk minds case, so not moved to that one's copy.
         for file in ["near/Link/F.swift", "KIT/K.swift", "Kit/K.swift"] {
             let moved = MirrorBaseline.move("Users/me/\(file)", to: places)
-            #expect(moved == ["Users/me/\(file)", "m/\(file)", "private/m/\(file)"])
+            #expect(moved == ["Users/me/\(file)", "m/\(file)"])
         }
         #expect(MirrorBaseline.move("Users/you/Y.swift", to: places) == nil)
         #expect(MirrorBaseline.move("Users/me/App/Sources/A.swift", to: places) == ["Sources/A.swift"])
@@ -202,6 +202,20 @@ struct SimulationWorkspaceEnableTests {
         let mirrored = shadow.root.deletingLastPathComponent().deletingLastPathComponent().path + "/near/Link/F.swift"
         #expect(FileManager.default.fileExists(atPath: mirrored))
         #expect(files.contains(String(MirrorPaths.unprivate(mirrored).dropFirst())))
+    }
+
+    @Test("a baseline's key keeps or lacks the /private macOS hides, where its file's copy can too")
+    func baselineKeysUnderPrivate() {
+        let places = [
+            MirrorBaseline.Place(real: "/tmp/top/Kit", mirror: "/private/var/m/Kit"),
+            MirrorBaseline.Place(real: "/tmp/far", mirror: "/Users/me/far"),
+        ]
+
+        #expect(MirrorBaseline.move("tmp/top/Kit/K.swift", to: places) == ["tmp/top/Kit/K.swift", "var/m/Kit/K.swift"])
+        #expect(MirrorBaseline.move("private/tmp/top/Kit/K.swift", to: places)
+            == ["private/tmp/top/Kit/K.swift", "private/var/m/Kit/K.swift"])
+        #expect(MirrorBaseline.move("private/tmp/far/F.swift", to: places)
+            == ["private/tmp/far/F.swift", "Users/me/far/F.swift"])
     }
 
     @Test("a container standing for the whole disk takes every whole path, and leaves a relative one too")
