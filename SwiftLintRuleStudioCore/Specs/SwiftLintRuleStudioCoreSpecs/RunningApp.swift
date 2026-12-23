@@ -2,7 +2,7 @@ import Foundation
 import SwiftLintRuleStudioCore
 
 /// The app with a project open, from its start until the user quits it. What it saves outlasts it: the violations in
-/// their database, and the recent projects in its settings.
+/// their database, and which projects it knows in its settings.
 final class RunningApp {
     let workspaces: WorkspaceManager
     let storage: ViolationStorageActor

@@ -13,6 +13,10 @@ nonisolated final class ScenarioSettings: UserDefaults, @unchecked Sendable {
         object(forKey: name) as? Data
     }
 
+    override func dictionary(forKey name: String) -> [String: Any]? {
+        object(forKey: name) as? [String: Any]
+    }
+
     override func set(_ value: Any?, forKey name: String) {
         lock.withLock { values[name] = value }
     }

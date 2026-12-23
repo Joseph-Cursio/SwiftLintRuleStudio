@@ -544,7 +544,8 @@ If none of these are present, a `notASwiftProject` error is shown with a descrip
 ### Recent Workspaces
 
 - The app stores up to **10** recent workspaces in `UserDefaults`.
-- Re-opening a workspace that is already in the recent list moves it to the top and updates its `lastAnalyzed` timestamp.
+- Re-opening a workspace that is already in the recent list moves it to the top and updates its `lastOpened` timestamp.
+- A workspace that is no longer in the list keeps its violations, and which of them are suppressed or resolved, for when it is opened again. This goes for removing it and for **Clear** too.
 - Recent workspaces are listed in the Workspace Selection screen after onboarding.
 
 ### Re-Analysis Triggers

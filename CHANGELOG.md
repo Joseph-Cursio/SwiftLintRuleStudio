@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A workspace keeps its violations, and the ones suppressed or resolved, when it is no longer among the 10 recent workspaces (#281). Before, they were forgotten once it dropped off the list, was removed from it, or was on a disk that wasn't connected when the app started
 - A suppressed or resolved violation keeps its own mark when the same rule is broken more than once in its line. Before, the next analysis put the first one's mark on all of them, so suppressing the second one was forgotten, and suppressing the first also hid any other. If an edit to the line leaves it unclear which of them had the mark, they are all listed as new
 - **Suppress Selected** no longer replaces the reason of a violation that is already suppressed
 - The Violation Inspector shows the right path for a file in a folder beside the workspace whose name starts with the workspace's, such as `../AppShared` for a workspace `App`. Before, it cut the path to `Shared/A.swift`, so Open in Xcode couldn't find the file. A suppressed or resolved violation in such a file has to be marked again once
