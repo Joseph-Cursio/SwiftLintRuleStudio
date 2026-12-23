@@ -37,7 +37,7 @@ public struct ResolvedConfigurationEngine {
     ///
     /// `excluded`, `included` and `reporter` are read from the root configuration
     /// alone — the root config and the configs it pulls in — as SwiftLint reads
-    /// them (see ``mergeRootConfigurationKeys(config:of:layer:workspaceRoot:into:)``).
+    /// them (see ``mergeRootConfigurationKeys(of:isFirst:workspaceRoot:into:)``).
     ///
     /// `ruleKinds` says what `all` in a list stands for, and which rules' settings turn nothing on. Without it the
     /// result says so where that matters (``ResolvedConfiguration/lacksRuleKinds``).
@@ -58,9 +58,8 @@ public struct ResolvedConfigurationEngine {
             Self.merge(config: config, layer: layer, into: &accumulator)
             if tree.appliesRootConfiguration, discovered.isRoot || discovered.rootGraphPosition != nil {
                 Self.mergeRootConfigurationKeys(
-                    config: config,
                     of: discovered,
-                    layer: layer,
+                    isFirst: discovered.id == tree.rootGraph.first?.id,
                     workspaceRoot: tree.workspaceRoot,
                     into: &accumulator
                 )
@@ -207,27 +206,12 @@ public struct ResolvedConfigurationEngine {
     /// the path SwiftLint compares it by.
     struct PathEntry {
         let entry: AttributedValue<String>
-        /// Absolute and standardized, with a trailing `/` if the entry is written as a folder:
-        /// SwiftLint compares entries as URLs, which tell `Pods/` from `Pods`, and `.`, or an
-        /// empty one, from `../Foo`.
+        /// See ``ConfiguredPath/path``.
         let path: String
 
-        init(written: String, folder: URL, layer: ConfigLayer, workspaceRoot: URL) {
-            let filled = ConfigPathVariables.fill(written, workspaceRoot: workspaceRoot)
-            let (relative, base) = WorkingDirectoryVariable.expand(filled, in: folder, workspaceRoot: workspaceRoot)
-            let isAbsolute = relative.hasPrefix("/") || relative.hasPrefix("~/")
-            // The folder is standardized before the entry joins it: that drops a
-            // `/private` the file walk spells and the workspace's path may not, which
-            // standardizing does only for a path that exists.
-            let url = isAbsolute
-                ? LinkedConfigPath.file(relative, in: base, workspaceRoot: workspaceRoot)
-                : base.standardizedFileURL.appendingPathComponent(relative)
-            let trailing = MirrorPaths.namesFolder(filled) ? "/" : ""
-            path = url.standardizedFileURL.path + trailing
-            entry = AttributedValue(
-                value: isAbsolute ? relative : ConfigTreeDiscovery.path(of: url, from: workspaceRoot),
-                setBy: layer
-            )
+        init(_ configured: ConfiguredPath, layer: ConfigLayer) {
+            path = configured.path
+            entry = AttributedValue(value: configured.value, setBy: layer)
         }
     }
 
@@ -374,19 +358,26 @@ public struct ResolvedConfigurationEngine {
     /// writes it — a remote config's, the folder of the config that pulled it in — or,
     /// where it starts with `${PWD}`, to the workspace. Other environment variables are filled in first.
     private static func mergeRootConfigurationKeys(
-        config: YAMLConfig,
         of discovered: DiscoveredConfig,
-        layer: ConfigLayer,
+        isFirst: Bool,
         workspaceRoot: URL,
         into accumulator: inout Accumulator
     ) {
         func entries(_ written: [String]?) -> [PathEntry] {
             (written ?? []).map {
-                PathEntry(written: $0, folder: discovered.directoryPath, layer: layer, workspaceRoot: workspaceRoot)
+                PathEntry(
+                    ConfiguredPath(
+                        written: $0,
+                        folder: discovered.directoryPath,
+                        workspaceRoot: workspaceRoot,
+                        isFirst: isFirst
+                    ),
+                    layer: ConfigLayer(discovered)
+                )
             }
         }
-        let included = entries(config.included)
-        let excluded = entries(config.excluded)
+        let included = entries(discovered.config?.included)
+        let excluded = entries(discovered.config?.excluded)
         let includedPaths = Set(included.map(\.path))
         let excludedPaths = Set(excluded.map(\.path))
         accumulator.included = accumulator.included.filter { !excludedPaths.contains($0.path) } + included

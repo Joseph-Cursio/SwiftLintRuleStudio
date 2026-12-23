@@ -187,6 +187,15 @@ struct ResolvedConfigReferencedAgreementTests {
             included: ["Sources"]
         ),
         RootSettingsCase(
+            name: "The package's included doesn't take back its parent's exclusion where both are written with a slash",
+            files: [
+                ".swiftlint.yml": "parent_config: ../../.swiftlint.yml\nincluded:\n  - Sources/\n",
+                "../../.swiftlint.yml": "excluded:\n  - Packages/Foo/Sources/\n",
+            ],
+            excluded: ["Sources"],
+            included: ["Sources"]
+        ),
+        RootSettingsCase(
             name: "A child_config's exclusion drops the root's inclusion of the same folder",
             files: [
                 ".swiftlint.yml": "child_config: ../Shared/strict.yml\nincluded:\n  - Sources\n  - Tests\n",
