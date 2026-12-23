@@ -25,11 +25,11 @@ extension SimulationWorkspaceBuilder {
     /// somewhere to live.
     ///
     /// A config with nothing in it, or only comments, is mirrored empty: SwiftLint finds it and
-    /// looks no further up, so leaving it out would hand its folder a config further up. A root
-    /// config SwiftLint can't read it replaces with its defaults, and so does the mirror. One that
-    /// config pulls in it replaces with its defaults too, the root config with it, so turning a rule on
-    /// there may change nothing; and a nested one it stops on. For either the simulation stops
-    /// (``MirrorUnsupportedSetupError``).
+    /// looks no further up, so leaving it out would hand its folder a config further up. One that the
+    /// root config pulls in and SwiftLint can't read it replaces with its defaults, the root config with it,
+    /// so turning a rule on there may change nothing; and a nested one it stops on. For either the simulation
+    /// stops (``MirrorUnsupportedSetupError``), as it has by now for a root config SwiftLint can't read
+    /// (``RejectedConfigurationError``).
     func loadConfigs(
         of plan: WorkspaceMirrorPlan,
         for workspace: Workspace,
@@ -46,7 +46,7 @@ extension SimulationWorkspaceBuilder {
                 ? String(file.path.dropFirst(rootPrefix.count))
                 : WorkspaceMirrorPlan.relative(from: plan.lintRoot, to: file.path)
             let isRoot = relative == ConfigTreeDiscovery.configFileName
-            // The seed below stands in for an unreadable root config.
+            // The seed below stands in for a root config that holds no mapping, which SwiftLint reads as empty.
             let isPulledIn = plan.referencedConfigPaths.contains(file.path)
             guard var config = try Self.read(file, isRoot: isRoot, isPulledIn: isPulledIn) else { continue }
             Self.prepare(&config, readFrom: file.source, workspaceRoot: plan.workspaceRoot)
@@ -91,8 +91,8 @@ extension SimulationWorkspaceBuilder {
         return LoadedConfigs(entries: entries, customRuleIds: customRuleIds)
     }
 
-    /// The config `file` holds; empty for one with nothing in it, nil for a root config SwiftLint
-    /// can't read. For any other it can't read, the simulation stops.
+    /// The config `file` holds; empty for one with nothing in it, nil for a root config that isn't a
+    /// mapping. For any other that can't be read, the simulation stops.
     private static func read(
         _ file: WorkspaceMirrorPlan.File,
         isRoot: Bool,

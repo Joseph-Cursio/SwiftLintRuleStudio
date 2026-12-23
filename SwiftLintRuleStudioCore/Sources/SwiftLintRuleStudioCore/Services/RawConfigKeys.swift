@@ -23,6 +23,10 @@ nonisolated struct RawConfigKeys: Sendable {
     /// The names `custom_rules` defines: SwiftLint reports each one's violations under its own
     /// name, not `custom_rules`.
     let customRuleIds: [String]
+    /// Whether it has `only_rules` beside `opt_in_rules` or `disabled_rules`, which SwiftLint rejects.
+    let hasOnlyRulesConflict: Bool
+    /// A rule with settings under more than one of its names, which SwiftLint rejects.
+    let ruleConfiguredTwice: String?
     /// Whether SwiftLint surely reads the keys that decide the files the same. Not when one holds
     /// anything but text: Yams reads `0x10` as a number, and SwiftLint as a name.
     let isExact: Bool
@@ -39,9 +43,23 @@ nonisolated struct RawConfigKeys: Sendable {
             parentConfig: dictionary["parent_config"] as? String,
             childConfig: dictionary["child_config"] as? String,
             customRuleIds: ((dictionary["custom_rules"] as? [String: Any])?.keys).map { Array($0).sorted() } ?? [],
+            hasOnlyRulesConflict: hasOnlyRulesConflict(dictionary),
+            ruleConfiguredTwice: ruleConfiguredTwice(dictionary),
             isExact: ["excluded", "included"].allSatisfy { isText(dictionary[$0], orList: true) }
                 && ["parent_config", "child_config"].allSatisfy { isText(dictionary[$0], orList: false) }
         )
+    }
+
+    /// SwiftLint reads the deprecated `enabled_rules` only where there is no `opt_in_rules` at all.
+    private static func hasOnlyRulesConflict(_ dictionary: [String: Any]) -> Bool {
+        let optIn = strings(dictionary["opt_in_rules"] ?? dictionary["enabled_rules"])
+        return !strings(dictionary["only_rules"]).isEmpty
+            && !(optIn.isEmpty && strings(dictionary["disabled_rules"]).isEmpty)
+    }
+
+    private static func ruleConfiguredTwice(_ dictionary: [String: Any]) -> String? {
+        Dictionary(grouping: dictionary.keys, by: SwiftLintDeprecations.currentName(of:))
+            .filter { $0.value.count > 1 }.keys.min()
     }
 
     /// Whether `value` is missing, text, or, when `orList`, a list of nothing else.

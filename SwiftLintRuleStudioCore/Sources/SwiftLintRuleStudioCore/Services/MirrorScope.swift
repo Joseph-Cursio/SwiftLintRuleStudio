@@ -18,7 +18,8 @@ import Foundation
 /// by the folders' own names, so a path climbing out of the workspace — `included:
 /// [../Shared]`, `parent_config: ../../.swiftlint.yml` — lands in the container just as it lands
 /// beside the real workspace. An absolute path is written that way in the mirror. Anything it can't
-/// place (a path climbing further, a remote config) is refused with ``MirrorUnsupportedSetupError``.
+/// place (a path climbing further, a remote config) is refused with ``MirrorUnsupportedSetupError``, and a
+/// configuration SwiftLint drops for its defaults with ``RejectedConfigurationError``.
 nonisolated struct MirrorScope: Sendable {
     /// Where the mirrors of folders outside the workspace that links point into are kept, in
     /// the container. Not a name a workspace's neighbour is likely to have.
@@ -105,6 +106,11 @@ nonisolated struct MirrorScope: Sendable {
             )
         }
         let (builder, fileWalk) = try read(rootConfig, root: root, workspaceRoot: workspaceRoot)
+        // Refused also where SwiftLint finds the root config again as a nested one, under /private or through a
+        // link to it in a subfolder. Its own lists do apply there, but not the configs it pulls in.
+        if let rejection = builder.references?.rejection {
+            throw RejectedConfigurationError(rejection: rejection, workspaceRoot: root.path)
+        }
         let placed = try builder.place(below: holder)
         return Self(
             workspaceRoot: root.path,
@@ -149,6 +155,11 @@ nonisolated struct MirrorScope: Sendable {
             $0.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent($0.lastPathComponent)
         }) {
             builder.configGraph.insert(resolvedConfig.standardizedFileURL.path)
+            builder.references = ConfigReferenceGraph(
+                root: resolvedConfig.path,
+                workspace: root.path,
+                isUnderPrivate: isUnderPrivate(workspaceRoot)
+            )
             try builder.visit(resolvedConfig, base: root)
         }
         let fileWalk = SwiftLintFileWalk(

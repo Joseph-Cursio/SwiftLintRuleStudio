@@ -78,6 +78,8 @@ nonisolated struct MirrorScopeBuilder {
     /// ``merge(as:)`` has run: every entry through one goes by it, as nothing else can be in its place.
     private(set) var recreatedLinks: Set<String> = []
     private var visited: Set<String> = []
+    /// How the configs name each other. Set it, with the root config alone, before visiting that.
+    var references: ConfigReferenceGraph?
 
     /// The workspace's path as the app hands it to SwiftLint, which `${PWD}` stands for.
     let workingDirectory: URL
@@ -115,7 +117,9 @@ nonisolated struct MirrorScopeBuilder {
 
     mutating func visit(_ config: URL, base: URL, order: Int = 0) throws {
         guard visited.insert(config.standardizedFileURL.path).inserted else { return }
-        guard let keys = RawConfigKeys.read(config) else {
+        let read = RawConfigKeys.read(config)
+        references?.check(read, at: config.path)
+        guard let keys = read else {
             readsAllConfigs = false
             return
         }
@@ -141,16 +145,16 @@ nonisolated struct MirrorScopeBuilder {
         }
         layers.append(layer)
         if let parent = keys.parentConfig {
-            try follow(parent, from: config, order: order - 1)
+            try follow(parent, from: config, order: order, step: -1)
         }
         if let child = keys.childConfig {
-            try follow(child, from: config, order: order + 1)
+            try follow(child, from: config, order: order, step: 1)
         }
     }
 
-    /// Records a `parent_config`/`child_config` the mirror must hold, and walks it; `order` is its
-    /// place in the chain SwiftLint merges (see ``Layer``).
-    private mutating func follow(_ written: String, from config: URL, order: Int) throws {
+    /// Records a `parent_config` (a `step` of -1) or `child_config` (1) the mirror must hold, and walks it.
+    /// `order` is `config`'s place in the chain SwiftLint merges (see ``Layer``).
+    private mutating func follow(_ written: String, from config: URL, order: Int, step: Int) throws {
         let reference = filled(written)
         if reference.hasPrefix("http://") || reference.hasPrefix("https://") {
             // SwiftLint fetches it in the mirror as it does in the workspace, but the mirror
@@ -173,14 +177,19 @@ nonisolated struct MirrorScopeBuilder {
         // folder. `standardizedFileURL` would follow it when `path` holds a `..`, as SwiftLint does only for
         // one written absolute, which `path` has followed already.
         let file = URL(fileURLWithPath: target.path)
+        references?.add(
+            parent: step < 0 ? file.path : config.path,
+            child: step < 0 ? config.path : file.path,
+            namedBy: config.path
+        )
         guard FileManager.default.fileExists(atPath: file.path) else {
             // SwiftLint goes on as if it were empty, and only the first config's paths it spells its own way.
-            layers.append(Layer(order: order, written: .init(file: file, included: [], excluded: [])))
+            layers.append(Layer(order: order + step, written: .init(file: file, included: [], excluded: [])))
             return
         }
         referencedTargets.append((target, file))
         configGraph.insert(file.path)
-        try visit(file, base: file.deletingLastPathComponent(), order: order)
+        try visit(file, base: file.deletingLastPathComponent(), order: order + step)
     }
 
     // MARK: - Placing
