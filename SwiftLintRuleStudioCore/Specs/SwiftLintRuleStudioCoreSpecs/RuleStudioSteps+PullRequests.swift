@@ -20,8 +20,12 @@ extension RuleStudioSteps {
             )
         }
         try registry.define("the comment links these rules:") { @MainActor world, context in
+            // A rule's line starts with [+], [-] or [~]. Elsewhere, code is a path or a setting.
+            let rules = try blocks(of: world.pullRequestComment()).filter { block in
+                ["[+]", "[-]", "[~]"].contains(String(block.characters.prefix(3)))
+            }
             // A name with a link is a link to Foundation, no longer code.
-            let names = try blocks(of: world.pullRequestComment()).flatMap { block in
+            let names = rules.flatMap { block in
                 block.runs
                     .filter { $0.link != nil || $0.inlinePresentationIntent?.contains(.code) == true }
                     .map { [String(block[$0.range].characters), $0.link?.absoluteString ?? ""] }

@@ -116,7 +116,7 @@ struct ConfigChangeSummaryTests {
     func bareSeverity(before: String, after: String, details: [String]) throws {
         let changes = try summary(before, after)
 
-        #expect(changes.settingsChanged.flatMap(\.details) == details)
+        #expect(changes.settingsChanged.flatMap(\.details).map(\.text) == details)
         #expect(changes.otherChanges.isEmpty)
     }
 

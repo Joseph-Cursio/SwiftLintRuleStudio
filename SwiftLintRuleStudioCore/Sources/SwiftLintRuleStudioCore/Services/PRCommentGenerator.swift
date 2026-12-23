@@ -133,7 +133,7 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
             lines.append("")
             for change in changes.settingsChanged {
                 lines.append("- [~] \(ruleReference(change.ruleId, linked: options.includeRuleLinks))")
-                lines.append(contentsOf: change.details.map { "  - \($0)" })
+                lines.append(contentsOf: change.details.map { "  - \(PRCommentMarkdown.text(of: $0))" })
             }
             lines.append("")
         }
@@ -141,7 +141,7 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
         where !entries.isEmpty {
             lines.append("### \(title)")
             lines.append("")
-            lines.append(contentsOf: entries.map { "- \($0)" })
+            lines.append(contentsOf: entries.map { "- \(PRCommentMarkdown.text(of: $0))" })
             lines.append("")
         }
         return lines

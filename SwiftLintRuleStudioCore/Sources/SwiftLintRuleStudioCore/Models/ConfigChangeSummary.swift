@@ -30,11 +30,11 @@ public struct ConfigChangeSummary: Equatable, Sendable {
     public struct SettingChange: Equatable, Sendable, Identifiable {
         public let ruleId: String
         /// One line per changed setting, e.g. "warning: 160 → 120".
-        public let details: [String]
+        public let details: [ChangeLine]
 
         public var id: String { ruleId }
 
-        public init(ruleId: String, details: [String]) {
+        public init(ruleId: String, details: [ChangeLine]) {
             self.ruleId = ruleId
             self.details = details
         }
@@ -46,10 +46,10 @@ public struct ConfigChangeSummary: Equatable, Sendable {
     public let turnedOff: [String]
     public let settingsChanged: [SettingChange]
     /// Lines such as "Now excluded: Pods".
-    public let pathChanges: [String]
+    public let pathChanges: [ChangeLine]
     /// Everything else that changes what SwiftLint does: `only_rules`, `all`, the reporter,
     /// and settings the app doesn't model, such as `custom_rules` or `warning_threshold`.
-    public let otherChanges: [String]
+    public let otherChanges: [ChangeLine]
 
     /// True when nothing that affects SwiftLint changes — though the text may still differ.
     public var isEmpty: Bool {
@@ -61,8 +61,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         turnedOn: [String] = [],
         turnedOff: [String] = [],
         settingsChanged: [SettingChange] = [],
-        pathChanges: [String] = [],
-        otherChanges: [String] = []
+        pathChanges: [ChangeLine] = [],
+        otherChanges: [ChangeLine] = []
     ) {
         self.turnedOn = turnedOn
         self.turnedOff = turnedOff
@@ -151,8 +151,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
 
     // MARK: - Settings
 
-    private static func settingDetails(before: RuleConfiguration?, after: RuleConfiguration?) -> [String] {
-        var details: [String] = []
+    private static func settingDetails(before: RuleConfiguration?, after: RuleConfiguration?) -> [ChangeLine] {
+        var details: [ChangeLine] = []
         if before?.severity != after?.severity {
             let old = before?.severity?.rawValue ?? "default"
             let new = after?.severity?.rawValue ?? "default"
@@ -189,22 +189,22 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         paths.map { $0.isEmpty ? "\"\"" : $0 }.joined(separator: ", ")
     }
 
-    private static func excludedChanges(_ old: [String], _ new: [String]) -> [String] {
+    private static func excludedChanges(_ old: [String], _ new: [String]) -> [ChangeLine] {
         let added = ConfiguredPath.entries(new, notIn: old)
         let removed = ConfiguredPath.entries(old, notIn: new)
-        return (added.isEmpty ? [] : ["Now excluded: \(listed(added))"])
-            + (removed.isEmpty ? [] : ["No longer excluded: \(listed(removed))"])
+        return (added.isEmpty ? [] : ["Now excluded: \(paths: added)"])
+            + (removed.isEmpty ? [] : ["No longer excluded: \(paths: removed)"])
     }
 
     /// `included` limits linting to its paths; without it — or with an empty list — every
     /// path is linted. So adding or removing the list changes far more than the paths it names.
-    private static func includedChanges(_ old: [String], _ new: [String]) -> [String] {
+    private static func includedChanges(_ old: [String], _ new: [String]) -> [ChangeLine] {
         switch (old.isEmpty, new.isEmpty) {
         case (true, true):
             return []
 
         case (true, false):
-            return ["Only these paths are linted now: \(listed(new))"]
+            return ["Only these paths are linted now: \(paths: new)"]
 
         case (false, true):
             return ["included removed: every path is linted again"]
@@ -212,8 +212,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         case (false, false):
             let added = ConfiguredPath.entries(new, notIn: old)
             let removed = ConfiguredPath.entries(old, notIn: new)
-            return (added.isEmpty ? [] : ["Now included: \(listed(added))"])
-                + (removed.isEmpty ? [] : ["No longer included: \(listed(removed))"])
+            return (added.isEmpty ? [] : ["Now included: \(paths: added)"])
+                + (removed.isEmpty ? [] : ["No longer included: \(paths: removed)"])
         }
     }
 
@@ -226,7 +226,7 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         ignored: (before: Bool, after: Bool),
         isSameFile: Bool,
         labels: (before: String, after: String)?
-    ) -> [String] {
+    ) -> [ChangeLine] {
         switch ignored {
         case (false, false):
             return ruleModeChanges(old: old, new: new)
@@ -248,21 +248,21 @@ public struct ConfigChangeSummary: Equatable, Sendable {
 
         case (true, false):
             if let labels { return [ignoredNote(labels.before)] + ruleModeChanges(old: old, new: new) }
-            let note = "SwiftLint ignored the file before, since only_rules clashed with another list, "
+            let note: ChangeLine = "SwiftLint ignored the file before, since only_rules clashed with another list, "
                 + "and ran its default rules"
             // One line, since the import preview counts them.
             guard let rules = new.onlyRulesText else { return [note] + ruleModeChanges(old: old, new: new) }
-            return ["\(note). Now it runs only \(rules)"]
+            return [note + ". Now it runs only \(rules)"]
         }
     }
 
-    private static func ignoredNote(_ label: String) -> String {
+    private static func ignoredNote(_ label: String) -> ChangeLine {
         "SwiftLint ignores the file of \(label), since only_rules clashes with another list, "
             + "and runs its default rules"
     }
 
-    private static func ruleModeChanges(old: RuleSwitches, new: RuleSwitches) -> [String] {
-        var lines: [String] = []
+    private static func ruleModeChanges(old: RuleSwitches, new: RuleSwitches) -> [ChangeLine] {
+        var lines: [ChangeLine] = []
         switch (old.only, new.onlyRulesCount) {
         case let (nil, count?):
             lines.append("only_rules added: only the \(count) rule\(count == 1 ? "" : "s") it lists run now")

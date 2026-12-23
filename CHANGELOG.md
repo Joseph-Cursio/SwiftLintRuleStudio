@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- **Copy for PR** keeps the stars and underscores of paths and settings, such as `Sources/**/Generated`, which GitHub took for bold or italic type (#292). A line with such a value has its values in code, so GitHub doesn't take `@objc` for a person either
 - Branch Diff compares the `.swiftlint.yml` of the project that is open (#291). For a project in a folder of its repository, it read the branch's file at the top of the repository instead. It now also reads the files a `parent_config` or `child_config` names as the branch has them, and follows links
 - Compare Configs, Branch Diff and the change summary count what a `parent_config` or `child_config` sets, as SwiftLint merges it: rules' settings, custom rules, paths, the reporter and options such as `warning_threshold` (#296). They compared only the file's own, so a rule whose settings moved to the parent looked changed. `Pods/` and `Pods` no longer count as two paths
 - The Config Map no longer takes back a folder that a `parent_config` excludes when the project includes it and both write it with a `/` at the end, as SwiftLint goes on excluding it
