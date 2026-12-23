@@ -135,4 +135,11 @@ struct CancellableSwiftLintRunTests {
         #expect(try await failure(of: "echo ' no such rule ' >&2; exit 1") == "swiftlint failed: no such rule")
         #expect(try await failure(of: "exit 3") == "exit code 3")
     }
+
+    @Test("A crash is told from a failure, whether of the process or of one a wrapper ran")
+    func crash() async throws {
+        #expect(try await failure(of: "echo 'Linting' >&2; kill -TRAP $$") == "swiftlint crashed: Linting")
+        #expect(try await failure(of: "kill -INT $$") == "swiftlint crashed: exit code 130")
+        #expect(try await failure(of: "exit 133") == "swiftlint crashed: exit code 133")
+    }
 }

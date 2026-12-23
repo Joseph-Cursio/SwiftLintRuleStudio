@@ -158,7 +158,8 @@ enum SwiftLintConfigurationProbe {
             guard let lintable = files.first(where: { $0.path?.path.hasSuffix("/" + file) == true }) else {
                 throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file])
             }
-            try InProcessConfiguration.checkNestedConfigs(for: [lintable], root: root, fileGraph: fileGraph)
+            // Checked first: SwiftLint would end the test process on a nested config it can't read.
+            _ = try NestedConfigurations(for: [lintable], root: root, fileGraph: fileGraph)
             return SwiftLintInProcessActor.withConfigurationCaches { root.configuration(for: lintable) }.rules
         }
     }

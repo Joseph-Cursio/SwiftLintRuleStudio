@@ -16,6 +16,7 @@ import Testing
 struct UnusableNestedConfigTests {
     nonisolated private static let clash = "only_rules: [force_cast]\ndisabled_rules: [todo]\n"
     nonisolated private static let notYAML = "line_length: [\n"
+    nonisolated private static let listAsKey = "? [a, b]\n: c\n"
     nonisolated private static let twice = "variable_name: error\nidentifier_name: error\n"
     /// Written in Latin-1, as `simulate` does, the comment isn't UTF-8.
     nonisolated private static let notUTF8 = "disabled_rules: [todo] # café\n"
@@ -95,6 +96,7 @@ struct UnusableNestedConfigTests {
             (clash, "It has `only_rules` together with `opt_in_rules` or `disabled_rules`."),
             (twice, "It has settings for `identifier_name` under more than one of the rule's names."),
             (notYAML, "It isn't valid YAML."),
+            (listAsKey, "It has a list or a mapping where a key should be."),
             (notUTF8, "It isn't UTF-8 text."),
         ]
     )
@@ -113,7 +115,7 @@ struct UnusableNestedConfigTests {
     @Test(
         "one SwiftLint doesn't need is no matter",
         .enabled(if: isSwiftLintAvailable),
-        arguments: [clash, twice, notYAML, notUTF8]
+        arguments: [clash, twice, notYAML, listAsKey, notUTF8]
     )
     func notNeeded(nested: String) async throws {
         let (results, _) = try await simulate([

@@ -53,6 +53,7 @@ let package = Package(
         // Swift versions. See the file header.
         .target(
             name: "SwiftLintCLISeam",
+            dependencies: ["Yams"],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
                 .enableUpcomingFeature("MemberImportVisibility"),

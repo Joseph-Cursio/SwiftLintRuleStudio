@@ -1,7 +1,6 @@
 import Foundation
 import SwiftLintCLISeam
 import SwiftLintFramework
-import Yams
 
 enum InProcessConfigurationError: LocalizedError, ConfigurationFileError {
     case unreadable(file: URL, reason: String)
@@ -52,7 +51,8 @@ enum InProcessConfigurationError: LocalizedError, ConfigurationFileError {
 /// - A process that ends is the app. SwiftLint ends the process for a config whose
 ///   `swiftlint_version` doesn't match, and for an invalid config it loads from a file —
 ///   a nested config, or one in a `parent_config`/`child_config` chain. Every config the
-///   lint will load is checked here first, so those become errors instead.
+///   lint will load is checked first, so those become errors instead: the root and its chain
+///   here, nested ones in ``NestedConfigurations``.
 enum InProcessConfiguration {
     /// The root configuration for a lint of `workspacePath`, and its file graph: the config
     /// files SwiftLint's loader built it from, spelled as that loader spells them. SwiftLint's
@@ -63,9 +63,9 @@ enum InProcessConfiguration {
     /// - `configPath` given: that file alone, like `swiftlint --config`. The caller should
     ///   not apply nested configs.
     /// - `configPath` nil: the workspace's own `.swiftlint.yml`, or SwiftLint's defaults
-    ///   when there is none. Nested configs apply through `configuration(for:)`, after
-    ///   ``checkNestedConfigs(for:root:fileGraph:)``. Call this with `URL.cwd` overridden to
-    ///   `workspacePath`, which is where SwiftLint stops its nested-config search.
+    ///   when there is none. Nested configs apply through ``NestedConfigurations``. Call this
+    ///   with `URL.cwd` overridden to `workspacePath`, which is where SwiftLint stops its
+    ///   nested-config search.
     ///
     /// `onlyRule` turns every rule off but that one, as `swiftlint lint --only-rule` does: in the
     /// root configuration and the configs it pulls in, whatever they list. Nested configs merged
@@ -82,8 +82,7 @@ enum InProcessConfiguration {
         }
 
         // Checked as written first, so a config SwiftLint rejects fails whichever rules run.
-        let dict = try checkedDictionary(at: file)
-        _ = try checkedConfiguration(dict, at: file)
+        let dict = try checkedContents(of: file).dict
 
         // Then built by SwiftLint's file loader, as `swiftlint lint` builds it. Only the loader
         // follows parent/child references, and only its root has a file graph for the
@@ -95,57 +94,15 @@ enum InProcessConfiguration {
         let rootPath = graphPath(of: loaded.filepath, relativeTo: URL.cwd.filepath)
         var fileGraph: Set<String> = [rootPath]
         try checkReferencedConfigs(of: dict, at: rootPath, fileGraph: &fileGraph)
-        // Where SwiftLint can't build the chain (a cycle, say), it falls back with an empty
-        // file graph, and its search stops at a config of the chain where the nested-config
-        // check goes on: that check may then read more configs than SwiftLint loads, never fewer.
-        return (
-            Configuration(
-                configurationFiles: configPath.map { [$0] } ?? [],
-                onlyRule: onlyRules,
-                useDefaultConfigOnFailure: true
-            ),
-            fileGraph
+        let configuration = Configuration(
+            configurationFiles: configPath.map { [$0] } ?? [],
+            onlyRule: onlyRules,
+            useDefaultConfigOnFailure: true
         )
-    }
-
-    /// Checks the nested configs SwiftLint will load for `files`, retracing its search in
-    /// `configuration(for:)` step by step. From each file's folder, spelled as SwiftLint's file
-    /// walk spelled it, the search goes up one folder at a time:
-    ///
-    /// - It stops at `root`'s root directory, the workspace.
-    /// - It passes over a `.swiftlint.yml` in `fileGraph`; `root(configPath:workspacePath:)`
-    ///   has checked those.
-    /// - It loads the first other `.swiftlint.yml` it meets, and stops.
-    /// - Otherwise it goes on up to `/`.
-    ///
-    /// Since the folders are spelled as the walk spelled them, an `included` folder that is a
-    /// link is searched through the link, not its target. In a workspace under `/private`, the
-    /// walk can drop that prefix, so the search never meets the workspace and goes on above
-    /// it. SwiftLint loads these configs in a way that ends the process on any error, so each
-    /// one is checked first.
-    ///
-    /// `files` must be the ones the lint passes to `configuration(for:)`, and `root` and
-    /// `fileGraph` must come from ``root(configPath:workspacePath:)``.
-    static func checkNestedConfigs(
-        for files: [SwiftLintFile],
-        root: Configuration,
-        fileGraph: Set<String>
-    ) throws {
-        // A folder searched once has had every config above it, up to where the search stops,
-        // checked.
-        var searched: Set<URL> = []
-        for file in files {
-            guard var directory = file.path?.deletingLastPathComponent() else { continue }
-            while directory != root.rootDirectory, searched.insert(directory).inserted {
-                let candidate = directory.appending(path: Configuration.defaultFileName, directoryHint: .notDirectory)
-                if candidate.exists, !fileGraph.contains(candidate.filepath) {
-                    _ = try checkedConfiguration(checkedDictionary(at: candidate), at: candidate)
-                    break
-                }
-                guard directory.path != "/" else { break }
-                directory = directory.deletingLastPathComponent()
-            }
-        }
+        // Where SwiftLint can't build the chain (a cycle, say), it falls back to its defaults with
+        // an empty file graph, so its search passes over none of the chain. Those defaults alone
+        // name no reporter: one built from a file has SwiftLint's own when the file names none.
+        return (configuration, configuration.reporter == nil ? [] : fileGraph)
     }
 
     /// Checks that `configuration` won't run custom rules: SwiftLint ends the process if it does.
@@ -177,25 +134,14 @@ enum InProcessConfiguration {
         _ yaml: String,
         env: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> [String: Any] {
-        var scalars = Constructor.defaultScalarMap
-        scalars[.str] = { $0.string.expandingEnvVars(env: env) }
-        scalars[.bool] = {
-            switch $0.string.expandingEnvVars(env: env).lowercased() {
-            case "true": true
-            case "false": false
-            default: nil
-            }
-        }
-        scalars[.int] = { Int($0.string.expandingEnvVars(env: env)) }
-        scalars[.float] = { Double($0.string.expandingEnvVars(env: env)) }
-        return try Yams.load(yaml: yaml, .default, Constructor(scalars)) as? [String: Any] ?? [:]
+        try ConfigurationYAML.load(yaml) { $0.expandingEnvVars(env: env) } as? [String: Any] ?? [:]
     }
 
     // MARK: - Checks
 
-    /// The parsed contents of `file`, which must pin no SwiftLint version but the built-in
-    /// one: SwiftLint calls `exit` for any other.
-    private static func checkedDictionary(at file: URL) throws -> [String: Any] {
+    /// The contents of `file`, as text and parsed, which SwiftLint must accept. It must pin no
+    /// SwiftLint version but the built-in one: SwiftLint calls `exit` for any other.
+    static func checkedContents(of file: URL) throws -> (text: String, dict: [String: Any]) {
         let dict: [String: Any]
         let text: String
         do {
@@ -214,7 +160,12 @@ enum InProcessConfiguration {
            pinned != Version.current.value {
             throw InProcessConfigurationError.versionMismatch(file: file, pinned: pinned)
         }
-        return dict
+        do {
+            _ = try Configuration(dict: dict, location: file.deletingLastPathComponent())
+        } catch {
+            throw InProcessConfigurationError.unreadable(file: file, reason: String(describing: error))
+        }
+        return (text, dict)
     }
 
     /// Whether a key or value in `yaml`, rather than a comment, names `${PWD}`: once decoded,
@@ -237,36 +188,39 @@ enum InProcessConfiguration {
         return names(dict)
     }
 
-    private static func checkedConfiguration(_ dict: [String: Any], at file: URL) throws -> Configuration {
-        do {
-            return try Configuration(dict: dict, location: file.deletingLastPathComponent())
-        } catch {
-            throw InProcessConfigurationError.unreadable(file: file, reason: String(describing: error))
-        }
-    }
-
-    /// Checks the local configs `dict` names under `parent_config`/`child_config`, and
-    /// theirs in turn, adding each to `fileGraph`. `path` is where `dict` was read from, as
-    /// SwiftLint's file graph spells it. Remote ones are left to SwiftLint.
+    /// Checks the configs `dict` names under `parent_config`/`child_config`, and theirs in turn,
+    /// adding each to `fileGraph`. `path` is where `dict` was read from, as SwiftLint's file graph
+    /// spells it.
+    ///
+    /// The sandboxed app has no network access, so for a remote config SwiftLint falls back to the
+    /// copy that an earlier `swiftlint` run left in the workspace. That copy is what is checked.
+    /// `isRemote` says that `dict` is one: SwiftLint won't have it name a local config.
     private static func checkReferencedConfigs(
         of dict: [String: Any],
         at path: String,
-        fileGraph: inout Set<String>
+        fileGraph: inout Set<String>,
+        isRemote: Bool = false
     ) throws {
         for key in ["parent_config", "child_config"] {
+            guard let reference = dict[key] as? String else { continue }
             // SwiftLint's own test for a remote config; `http-base.yml` is a local file.
-            guard let reference = dict[key] as? String,
-                  !reference.hasPrefix("http://"), !reference.hasPrefix("https://") else { continue }
+            let namesRemote = reference.hasPrefix("http://") || reference.hasPrefix("https://")
+            guard namesRemote || !isRemote else { continue }
             // The folder as SwiftLint's `Vertex.rootDirectory` takes it.
             // swiftlint:disable:next legacy_objc_type - matches SwiftLint's own NSString path handling
             let folder = (path as NSString).deletingLastPathComponent
-            let referencedPath = graphPath(of: reference, relativeTo: folder)
+            let referencedPath = namesRemote
+                ? RemoteConfigCache.url(for: reference, in: URL.cwd).filepath
+                : graphPath(of: reference, relativeTo: folder)
             guard fileGraph.insert(referencedPath).inserted,
                   FileManager.default.fileExists(atPath: referencedPath) else { continue }
-            let referenced = URL(fileURLWithPath: referencedPath)
-            let referencedDict = try checkedDictionary(at: referenced)
-            _ = try checkedConfiguration(referencedDict, at: referenced)
-            try checkReferencedConfigs(of: referencedDict, at: referencedPath, fileGraph: &fileGraph)
+            let referencedDict = try checkedContents(of: URL(fileURLWithPath: referencedPath)).dict
+            try checkReferencedConfigs(
+                of: referencedDict,
+                at: referencedPath,
+                fileGraph: &fileGraph,
+                isRemote: namesRemote
+            )
         }
     }
 

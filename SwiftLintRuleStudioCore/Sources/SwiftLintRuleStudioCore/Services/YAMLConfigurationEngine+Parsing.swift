@@ -1,4 +1,5 @@
 import Foundation
+import SwiftLintCLISeam
 import Yams
 
 extension YAMLConfigurationEngine {
@@ -18,11 +19,11 @@ extension YAMLConfigurationEngine {
     /// - Returns: The parsed configuration.
     ///   Text with nothing in it — no more than comments, or a `---` with
     ///   nothing after it — is an empty one, as SwiftLint reads it.
-    /// - Throws: ``YAMLConfigError/parseError(_:)`` if the text is not YAML, or
-    ///   holds something other than a mapping.
+    /// - Throws: ``YAMLConfigError/parseError(_:)`` if the text is not YAML,
+    ///   holds something other than a mapping, or has a list or a mapping for a key.
     public static func parse(_ yaml: String) throws -> YAMLConfig {
         do {
-            guard let node = try Yams.compose(yaml: yaml), node.null == nil else {
+            guard let node = try ConfigurationYAML.compose(yaml), node.null == nil else {
                 return YAMLConfig()
             }
 

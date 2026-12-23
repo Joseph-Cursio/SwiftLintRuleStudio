@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import Yams
+import SwiftLintCLISeam
 
 // MARK: - Protocol
 
@@ -102,7 +102,7 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
 
         // Validate as YAML
         do {
-            _ = try Yams.compose(yaml: content)
+            _ = try ConfigurationYAML.compose(content)
         } catch {
             throw URLConfigFetcherError.invalidYAML(error.localizedDescription)
         }
