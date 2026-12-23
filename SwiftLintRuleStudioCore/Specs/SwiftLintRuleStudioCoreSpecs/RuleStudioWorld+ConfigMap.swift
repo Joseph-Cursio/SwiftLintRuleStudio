@@ -18,6 +18,21 @@ extension RuleStudioWorld {
         return ConfigMapPresenter().display(for: resolved, in: tree)
     }
 
+    /// The custom rules the yellow warning names while `folder`, one of those in the list, is selected.
+    func customRulesNamedLikeOthers(in folder: String) throws -> [String] {
+        let rules = try requireKnownRules()
+        let tree = try configTree()
+        let names = ConfigMapPresenter().treeRows(for: tree).filter { $0.displayName == folder }.map(\.id)
+        guard let config = tree.configs.first(where: { names.contains($0.id) }) else {
+            throw StepFailure("The Config Map doesn't list \(folder).")
+        }
+        return config.config.map { config in
+            CustomRuleConflictDetector()
+                .conflicts(in: config, builtInRuleIdentifiers: RuleKinds(rules).identifiers)
+                .map(\.ruleIdentifier)
+        } ?? []
+    }
+
     private func configTree() throws -> ConfigTree {
         try requireNothingRefused()
         let tree = ConfigTreeDiscovery().discover(in: files.project)

@@ -41,6 +41,7 @@ Specs/
 So far:
 
 - [rules/rule_enablement.feature](Features/rules/rule_enablement.feature): whether a rule runs under a config, and how the rule lists, the rule's kind, deprecated names and a rule's own settings decide it.
+- [rules/custom_rules.feature](Features/rules/custom_rules.feature): which of the rules a project defines under `custom_rules` run, and what the app says when one has the name of a rule SwiftLint has, or had.
 - [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
