@@ -110,6 +110,8 @@ The diff shows you added lines, removed lines, and modified lines — the same f
 
 One detail worth calling out: the YAML engine preserves your existing comments and key ordering. If you've been careful about organizing your config — grouping related rules with comments explaining the team's decisions — that structure survives through the save process. The app isn't re-generating your config from scratch on every save; it's making surgical edits to the existing file. This matters more than it might seem, because config files that live in version control often have meaningful comments that carry important context. Losing them is losing institutional knowledge.
 
+The same goes for edits made somewhere else while a preview is open. If `.swiftlint.yml` changed in another editor, or a `git pull` brought in a new version, saving from the rule list doesn't put the old file back. The app works your change out again on the file as it is now, and if that isn't what you reviewed, it shows you the new preview and waits for you to save again.
+
 After you click Save, the app writes a timestamped backup of your previous config before overwriting it. This is automatic and silent — you don't have to do anything to get it, and it doesn't touch your project: backups live in the app's own folder, so nothing new shows up in `git status`. Your recent versions — the very first one the app saw plus the 49 newest — are accessible through Version History. More on that shortly.
 
 ---
