@@ -120,19 +120,22 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
 
         if !changes.turnedOn.isEmpty {
             lines.append(contentsOf: generateRulesSection(
-                title: "Rules Turned On", emoji: "+", rules: changes.turnedOn, includeLinks: options.includeRuleLinks
+                title: "Rules Turned On", emoji: "+", rules: changes.turnedOn,
+                includeLinks: options.includeRuleLinks, customRules: changes.customRules
             ))
         }
         if !changes.turnedOff.isEmpty {
             lines.append(contentsOf: generateRulesSection(
-                title: "Rules Turned Off", emoji: "-", rules: changes.turnedOff, includeLinks: options.includeRuleLinks
+                title: "Rules Turned Off", emoji: "-", rules: changes.turnedOff,
+                includeLinks: options.includeRuleLinks, customRules: changes.customRules
             ))
         }
         if !changes.settingsChanged.isEmpty {
             lines.append("### Rule Settings Changed (\(changes.settingsChanged.count))")
             lines.append("")
             for change in changes.settingsChanged {
-                lines.append("- [~] \(ruleReference(change.ruleId, linked: options.includeRuleLinks))")
+                let isLinked = options.includeRuleLinks && !changes.customRules.contains(change.ruleId)
+                lines.append("- [~] \(ruleReference(change.ruleId, linked: isLinked))")
                 lines.append(contentsOf: change.details.map { "  - \(PRCommentMarkdown.text(of: $0))" })
             }
             lines.append("")
@@ -239,11 +242,13 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
         return lines
     }
 
+    /// `customRules` have no page in SwiftLint's documentation to link to.
     private func generateRulesSection(
         title: String,
         emoji: String,
         rules: [String],
-        includeLinks: Bool
+        includeLinks: Bool,
+        customRules: Set<String> = []
     ) -> [String] {
         var lines: [String] = []
 
@@ -251,7 +256,7 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
         lines.append("")
 
         for rule in rules.sorted() {
-            lines.append("- [\(emoji)] \(ruleReference(rule, linked: includeLinks))")
+            lines.append("- [\(emoji)] \(ruleReference(rule, linked: includeLinks && !customRules.contains(rule)))")
         }
 
         lines.append("")
@@ -266,8 +271,9 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
     /// the same bullet, so the branch was choosing a value and the repeated
     /// `- [emoji] ` prefix was two places to get the bullet shape wrong.
     private func ruleReference(_ rule: String, linked: Bool) -> String {
-        guard linked else { return "`\(rule)`" }
-        return "[`\(rule)`](\(swiftLintDocsBaseURL)/\(rule).html)"
+        let name = PRCommentMarkdown.code(rule)
+        guard linked else { return name }
+        return "[\(name)](\(swiftLintDocsBaseURL)/\(rule).html)"
     }
 }
 

@@ -87,7 +87,8 @@ struct CustomRulesToggleTests {
         let listed = parent.replacingOccurrences(of: "cast]", with: "cast, no_dump, no_print]")
         let broken = try Self.config(parents: listed + "  no_dump: {regex: dump, severity: high}\n")
         let mended = try Self.config(parents: listed + "  no_dump: {regex: dump, severity: error}\n")
-        #expect(ConfigChangeSummary(from: broken, to: mended) == ConfigChangeSummary(turnedOn: ["no_dump"]))
+        let noDump = ConfigChangeSummary(turnedOn: ["no_dump"], customRules: ["no_dump"])
+        #expect(ConfigChangeSummary(from: broken, to: mended) == noDump)
     }
 
     @Test("Turning custom_rules off takes a custom rule SwiftLint rejects off the list too, so it can't start later")
@@ -188,6 +189,7 @@ struct CustomRulesToggleTests {
         let team = "only_rules: [force_cast, custom_rules]\ncustom_rules:\n  no_print: {regex: print}\n"
         let before = try Self.config(parents: team)
         let after = try Self.config(parents: team + "  no_dump: {regex: dump}\n")
-        #expect(ConfigChangeSummary(from: before, to: after) == ConfigChangeSummary(turnedOn: ["no_dump"]))
+        let noDump = ConfigChangeSummary(turnedOn: ["no_dump"], customRules: ["no_dump"])
+        #expect(ConfigChangeSummary(from: before, to: after) == noDump)
     }
 }

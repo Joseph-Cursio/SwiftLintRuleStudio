@@ -139,9 +139,6 @@ Feature: The comment about a change that the app writes for a pull request
         | todo        | https://realm.github.io/SwiftLint/todo.html           |
         | line_length | https://realm.github.io/SwiftLint/line_length.html    |
 
-    # The app links it to a page that doesn't exist:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/292
-    @wip
     Scenario: The project's own custom rule has no page there
       Given the .swiftlint.yml:
         """yaml

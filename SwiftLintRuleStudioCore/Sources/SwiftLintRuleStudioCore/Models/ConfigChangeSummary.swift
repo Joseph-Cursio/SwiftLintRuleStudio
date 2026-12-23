@@ -50,6 +50,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
     /// Everything else that changes what SwiftLint does: `only_rules`, `all`, the reporter,
     /// and settings the app doesn't model, such as `custom_rules` or `warning_threshold`.
     public let otherChanges: [ChangeLine]
+    /// Those of the rules above that are custom rules, not SwiftLint's own.
+    public let customRules: Set<String>
 
     /// True when nothing that affects SwiftLint changes — though the text may still differ.
     public var isEmpty: Bool {
@@ -62,13 +64,15 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         turnedOff: [String] = [],
         settingsChanged: [SettingChange] = [],
         pathChanges: [ChangeLine] = [],
-        otherChanges: [ChangeLine] = []
+        otherChanges: [ChangeLine] = [],
+        customRules: Set<String> = []
     ) {
         self.turnedOn = turnedOn
         self.turnedOff = turnedOff
         self.settingsChanged = settingsChanged
         self.pathChanges = pathChanges
         self.otherChanges = otherChanges
+        self.customRules = customRules
     }
 
     public init(
@@ -98,18 +102,18 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         }
         // The rules SwiftLint doesn't have: those the project defines, here or in a linked config, and
         // those of another version. None runs by default. Without the catalog only the former are known.
-        let customRules = before.customRuleIdsInReach.union(after.customRuleIdsInReach).subtracting(known)
-        let foreignRules = known.isEmpty ? customRules : named.subtracting(known)
+        let definedRules = before.customRuleIdsInReach.union(after.customRuleIdsInReach).subtracting(known)
+        let foreignRules = known.isEmpty ? definedRules : named.subtracting(known)
         let old = RuleSwitches(before.asSwiftLintReadsIt)
         let new = RuleSwitches(after.asSwiftLintReadsIt)
         func wasOn(_ ruleId: String) -> Bool {
             if before.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
-            if customRules.contains(ruleId) { return old.isCustomRuleOn(ruleId) }
+            if definedRules.contains(ruleId) { return old.isCustomRuleOn(ruleId) }
             return old.isOn(ruleId, kind: kindOf(ruleId))
         }
         func isOn(_ ruleId: String) -> Bool {
             if after.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
-            if customRules.contains(ruleId) { return new.isCustomRuleOn(ruleId) }
+            if definedRules.contains(ruleId) { return new.isCustomRuleOn(ruleId) }
             return new.isOn(ruleId, kind: kindOf(ruleId))
         }
 
@@ -133,6 +137,7 @@ public struct ConfigChangeSummary: Equatable, Sendable {
             return details.isEmpty ? nil : SettingChange(ruleId: ruleId, details: details)
         }
 
+        let changedRules = Set(rulesTurnedOn + rulesTurnedOff + changedSettings.map(\.ruleId))
         self.init(
             turnedOn: rulesTurnedOn,
             turnedOff: rulesTurnedOff,
@@ -145,7 +150,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
                 ignored: (before: before.hasOnlyRulesConflict, after: after.hasOnlyRulesConflict),
                 isSameFile: before == after,
                 labels: labels
-            ) + Self.otherSettingChanges(old.settings, new.settings, switched: rulesTurnedOn + rulesTurnedOff)
+            ) + Self.otherSettingChanges(old.settings, new.settings, switched: rulesTurnedOn + rulesTurnedOff),
+            customRules: changedRules.intersection(definedRules)
         )
     }
 
