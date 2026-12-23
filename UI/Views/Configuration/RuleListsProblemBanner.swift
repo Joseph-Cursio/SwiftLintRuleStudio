@@ -63,6 +63,7 @@ struct RuleListsProblemBanner: View {
             ConfigDiffPreviewView(
                 diff: diff,
                 ruleName: ".swiftlint.yml",
+                note: viewModel.note,
                 onSave: viewModel.applyFix,
                 onCancel: viewModel.cancel,
                 selectedView: .full

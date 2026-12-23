@@ -132,7 +132,7 @@ The Bulk Operation Toolbar is visible only when multi-select mode is active. It 
 | **Preview** | Opens the YAML Diff Preview sheet showing the combined change for all selected rules |
 | **Clear Selection** | Deselects all rules without exiting multi-select mode |
 
-All bulk actions generate a diff and show the YAML Diff Preview sheet before writing anything to disk. Changes are saved as a single atomic write.
+All bulk actions generate a diff and show the YAML Diff Preview sheet before writing anything to disk. Changes are saved as a single atomic write. If the configuration was edited in another app while the preview was open, nothing is saved yet: the preview shows the change to the file as it is now, to review again.
 
 ### Rule Preset Picker
 

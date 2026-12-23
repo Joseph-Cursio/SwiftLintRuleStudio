@@ -142,7 +142,11 @@ struct RuleBrowserListView: View {
         ) {
             do {
                 try viewModel.saveBulkChanges()
+            } catch is OutdatedPreviewError {
+                // The preview is still up, and says so.
             } catch {
+                // Close the preview first: the alert can't appear over the sheet.
+                viewModel.bulkDiff = nil
                 bulkSaveError = error.localizedDescription
                 showBulkSaveError = true
             }

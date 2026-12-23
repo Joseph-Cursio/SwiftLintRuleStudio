@@ -94,12 +94,12 @@ class RuleBrowserViewModel {
     var isMultiSelectMode: Bool = false
     var selectedRuleIds: Set<String> = Set()
     var bulkDiff: YAMLConfigurationEngine.ConfigDiff?
-    /// The configuration `bulkDiff` changes.
-    private(set) var previewedEngine: (any YAMLConfigurationEngineProtocol)?
+    /// The change `bulkDiff` shows, and the configuration it is to.
+    private(set) var previewed: (change: BulkRuleChange, engine: any YAMLConfigurationEngineProtocol)?
     /// User-facing message when a bulk operation can't proceed (e.g. the
     /// `.swiftlint.yml` failed to load). `nil` when the last operation was clean.
     var bulkOperationError: String?
-    /// What `bulkDiff` leaves out, for its preview to say. `nil` when it covers every selected rule.
+    /// What the preview says beside `bulkDiff`: the rules it leaves out, or that the file was edited under it.
     private(set) var bulkNote: String?
 
     init(ruleRegistry: RuleRegistry) {
@@ -260,106 +260,16 @@ class RuleBrowserViewModel {
 
     // MARK: - Bulk Operations
 
-    /// Loads the config for a bulk operation. On success clears `bulkOperationError`
-    /// and returns true; on failure records a user-facing message and returns false
-    /// so the caller aborts instead of silently doing nothing.
-    private func loadConfig(_ yamlEngine: any YAMLConfigurationEngineProtocol) -> Bool {
-        do {
-            try yamlEngine.load()
-            bulkOperationError = nil
-            bulkNote = nil
-            return true
-        } catch {
-            bulkOperationError = "Couldn't read the SwiftLint configuration. \(error.localizedDescription)"
-            return false
-        }
-    }
-
     func enableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine) else { return }
-        changeSelected(to: true, in: yamlEngine) { config, ruleIds in
-            for ruleId in ruleIds {
-                // only_rules when the file has one, otherwise opt_in_rules / analyzer_rules.
-                // This used to ignore only_rules: an opt-in rule went into opt_in_rules beside
-                // it, which SwiftLint rejects (issue #83), and a default rule went nowhere.
-                config.turnOnRule(ruleId, kind: ruleListKind(of: ruleId))
-            }
-        }
-    }
-
-    /// Previews the selected rules turned on or off by `change`. Those a `child_config` decides, which no
-    /// change to this file can turn on or off, are left out, and a note says why.
-    private func changeSelected(
-        to enabled: Bool,
-        in yamlEngine: any YAMLConfigurationEngineProtocol,
-        by change: (inout YAMLConfigurationEngine.YAMLConfig, [String]) throws -> Void
-    ) {
-        var config = yamlEngine.getConfig()
-        let selected = ruleRegistry.rules.filter { selectedRuleIds.contains($0.id) }
-        let overruled = Set(config.overruledByLinkedConfigs(selected, enabled: enabled).map(\.id))
-        var note: String?
-        do {
-            do {
-                try config.checkLinkedConfigs(allow: selected, enabled: enabled)
-            } catch where overruled.count < selectedRuleIds.count {
-                note = error.localizedDescription
-            }
-            try change(&config, selectedRuleIds.subtracting(overruled).sorted())
-        } catch {
-            bulkOperationError = error.localizedDescription
-            return
-        }
-
-        guard canSave(config) else { return }
-        bulkNote = note
-        showPreview(of: config, in: yamlEngine)
+        preview(BulkRuleChange(action: .turnOn, ruleIds: selectedRuleIds), in: yamlEngine)
     }
 
     func disableSelectedRules(yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine) else { return }
-        // The whole selection at once: under only_rules, turning off every listed rule
-        // would empty the list, which SwiftLint reads as "run the default rules". Rule by
-        // rule, that would trip partway through and leave the earlier ones half-done.
-        changeSelected(to: false, in: yamlEngine) { config, ruleIds in
-            try config.turnOffRules(ruleIds, kind: ruleListKind(of:))
-        }
-    }
-
-    /// Whether the changed configuration can be saved; false after recording why it can't.
-    /// SwiftLint rejects a file with `only_rules` beside `opt_in_rules` or `disabled_rules`, and
-    /// saving one is refused. Checked before the preview rather than after the user has approved it.
-    ///
-    /// Asked of the result, not of the file as it is, since the change itself can empty the list
-    /// that clashes. Rule Detail and Rule Audit save such a change too.
-    private func canSave(_ changed: YAMLConfigurationEngine.YAMLConfig) -> Bool {
-        guard !changed.hasOnlyRulesConflict else {
-            bulkOperationError = YAMLConfigError.onlyRulesConflict.localizedDescription
-            return false
-        }
-        return true
-    }
-
-    /// Which list turns `ruleId` on. A rule missing from the registry is treated as a
-    /// default rule, so disabling it still takes effect.
-    private func ruleListKind(of ruleId: String) -> RuleListKind {
-        ruleRegistry.rules.first { $0.id == ruleId }.map(RuleListKind.init) ?? .standard
+        preview(BulkRuleChange(action: .turnOff, ruleIds: selectedRuleIds), in: yamlEngine)
     }
 
     func setSeverityForSelected(_ severity: Severity, yamlEngine: any YAMLConfigurationEngineProtocol) {
-        guard loadConfig(yamlEngine) else { return }
-        var config = yamlEngine.getConfig()
-        // A severity changes no list, so it can't settle a clash.
-        guard canSave(config) else { return }
-
-        let rules = ruleRegistry.rules.filter { selectedRuleIds.contains($0.id) }.sorted { $0.id < $1.id }
-        let skipped = config.setSeverity(severity, of: rules).map(\.id)
-        guard skipped.isEmpty || skipped.count < rules.count else {
-            bulkOperationError = SkippedRulesMessage.allSkipped(skipped)
-            return
-        }
-
-        bulkNote = skipped.isEmpty ? nil : SkippedRulesMessage.someSkipped(skipped)
-        showPreview(of: config, in: yamlEngine)
+        preview(BulkRuleChange(action: .setSeverity(severity), ruleIds: selectedRuleIds), in: yamlEngine)
     }
 
     /// Toggle a single rule's enabled/disabled state and show a diff preview.
@@ -375,11 +285,29 @@ class RuleBrowserViewModel {
         selectedRuleIds = previousSelection
     }
 
-    private func showPreview(
-        of config: YAMLConfigurationEngine.YAMLConfig,
-        in yamlEngine: any YAMLConfigurationEngineProtocol
-    ) {
-        previewedEngine = yamlEngine
-        bulkDiff = yamlEngine.generateDiff(proposedConfig: config)
+    /// Shows what `change` does to the configuration, or records a user-facing message saying why it can't be
+    /// made, so that the button doesn't silently do nothing.
+    private func preview(_ change: BulkRuleChange, in yamlEngine: any YAMLConfigurationEngineProtocol) {
+        do {
+            try yamlEngine.load()
+        } catch {
+            bulkOperationError = "Couldn't read the SwiftLint configuration. \(error.localizedDescription)"
+            return
+        }
+        bulkOperationError = nil
+        bulkNote = nil
+        do {
+            var config = yamlEngine.getConfig()
+            let note = try change.apply(to: &config, rules: ruleRegistry.rules)
+            previewed = (change, yamlEngine)
+            show(yamlEngine.generateDiff(proposedConfig: config), note: note)
+        } catch {
+            bulkOperationError = error.localizedDescription
+        }
+    }
+
+    func show(_ diff: YAMLConfigurationEngine.ConfigDiff, note: String?) {
+        bulkNote = note
+        bulkDiff = diff
     }
 }

@@ -36,7 +36,7 @@ public final class UnsavedChanges {
 
     /// When a change is saved, as a later one is made on top of what the earlier ones wrote.
     public enum Turn: Int, Sendable {
-        /// It was previewed as a whole configuration, and would undo what others had saved.
+        /// It is saved only if the file is as it was when the change was previewed.
         case first
         case second
         /// It is to one rule, whatever the rest of the configuration has become.
