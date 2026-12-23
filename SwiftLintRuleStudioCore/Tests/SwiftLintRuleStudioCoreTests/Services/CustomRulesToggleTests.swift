@@ -1,0 +1,130 @@
+//
+//  CustomRulesToggleTests.swift
+//  SwiftLintRuleStudioCoreTests
+//
+//  What turning `custom_rules` on or off writes beneath an `only_rules`, where SwiftLint goes by each custom
+//  rule's own name (issue #221). That it agrees with SwiftLint is checked in the backend package, in
+//  CustomRulesAgreementTests, and the common cases are in toggling_rules.feature.
+//
+
+import Foundation
+@testable import SwiftLintRuleStudioCore
+import Testing
+
+@MainActor
+struct CustomRulesToggleTests {
+    private static let customRules = Rule(
+        id: "custom_rules", name: "Custom Rules", description: "", category: .style, isOptIn: false
+    )
+    private static let twoRules = "custom_rules:\n  no_print: {regex: print}\n  no_dump: {regex: dump}\n"
+
+    /// A file with nothing in it but the names of its `parents`, the furthest first, and its `child`.
+    private static func config(parents: String..., child: String = "") throws -> YAMLConfigurationEngine.YAMLConfig {
+        let workspace = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CustomRulesToggleTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        for (index, parent) in parents.enumerated() {
+            let above = index == 0 ? "" : "parent_config: parent\(index - 1).yml\n"
+            try (above + parent)
+                .write(to: workspace.appendingPathComponent("parent\(index).yml"), atomically: true, encoding: .utf8)
+        }
+        try child.write(to: workspace.appendingPathComponent("child.yml"), atomically: true, encoding: .utf8)
+        let file = workspace.appendingPathComponent(".swiftlint.yml")
+        try "parent_config: parent\(parents.count - 1).yml\nchild_config: child.yml\n"
+            .write(to: file, atomically: true, encoding: .utf8)
+        return try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: file)
+    }
+
+    @Test("A setting for all the custom rules isn't one of them, nor is one named like a deprecated alias")
+    func notCustomRules() throws {
+        var config = try YAMLConfigurationEngine.parse(
+            "only_rules: [force_cast, custom_rules, variable_name]\ncustom_rules:\n"
+                + "  default_execution_mode: sourcekit\n  variable_name: {regex: print}\n"
+        )
+        #expect(config.customRuleIds == ["variable_name"])
+        try config.turnOffRules(["custom_rules"]) { _ in .standard }
+        // SwiftLint takes the name for identifier_name in a list.
+        #expect(config.onlyRules == ["force_cast", "variable_name"])
+    }
+
+    @Test("A custom rule no list can name isn't written: one without a regex, or one called all")
+    func unnameable() throws {
+        var config = try Self.config(
+            parents: "only_rules: [force_cast, broken]\ncustom_rules:\n  broken: {name: No regex}\n"
+                + "  all: {regex: print}\n  no_print: {regex: print}\n"
+        )
+        #expect(!RuleEnablementResolver.isRuleEnabled(Self.customRules, config: config))
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.optInRules == ["custom_rules", "no_print"])
+        #expect(RuleEnablementResolver.isRuleEnabled(Self.customRules, config: config))
+    }
+
+    @Test("A custom rule's regex counts when a YAML merge key brings it in")
+    func mergedRegex() throws {
+        let config = try YAMLConfigurationEngine.parse(
+            "shared: &shared {regex: print}\ncustom_rules:\n  no_print: {<<: *shared, name: No print}\n"
+        )
+        #expect(config.readableCustomRuleIds == ["no_print"])
+    }
+
+    @Test("Turning custom_rules on leaves off the custom rules a parent config turns off by name", arguments: [
+        ("disabled_rules: [custom_rules, no_dump]\n", ["custom_rules"]),
+        ("only_rules: [force_cast]\n", ["custom_rules", "no_dump", "no_print"]),
+    ])
+    func parentsDisabledRules(parent: String, listed: [String]) throws {
+        var config = try Self.config(parents: parent + Self.twoRules)
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.optInRules == listed)
+    }
+
+    @Test("Beneath a grandparent's only_rules too")
+    func parentsDisabledRulesBeneathOnlyRules() throws {
+        var config = try Self.config(
+            parents: "only_rules: [force_cast]\n" + Self.twoRules, "disabled_rules: [no_dump]\n"
+        )
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.optInRules == ["custom_rules", "no_print"])
+    }
+
+    @Test("A child config that turns off one custom rule doesn't keep another from starting")
+    func childTurnsOffOne() throws {
+        var config = try Self.config(
+            parents: "only_rules: [force_cast, no_print]\n" + Self.twoRules, child: "disabled_rules: [no_print]\n"
+        )
+        #expect(!RuleEnablementResolver.isRuleEnabled(Self.customRules, config: config))
+        #expect(throws: Never.self) { try config.checkLinkedConfigs(allow: [Self.customRules], enabled: true) }
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.ruleListSequence.customRulesThatRun == ["no_dump"])
+    }
+
+    @Test("Turning custom_rules off is refused when only_rules names nothing but custom rules")
+    func wouldEmptyOnlyRules() throws {
+        let before = try YAMLConfigurationEngine.parse("only_rules: [no_print, custom_rules]\n" + Self.twoRules)
+        var config = before
+        #expect(throws: YAMLConfigError.self) {
+            try config.turnOffRules(["custom_rules"]) { _ in .standard }
+        }
+        #expect(config == before)
+    }
+
+    @Test("Turned off together with another rule, the custom rules leave only_rules with it")
+    func together() throws {
+        var config = try YAMLConfigurationEngine.parse(
+            "only_rules: [no_print, force_cast, custom_rules, todo]\n" + Self.twoRules
+        )
+        try config.turnOffRules(["custom_rules", "todo"]) { _ in .standard }
+        #expect(config.onlyRules == ["force_cast"])
+        #expect(config.disabledRules == nil)
+    }
+
+    @Test("Without only_rules, custom_rules alone is written")
+    func defaultMode() throws {
+        var config = try YAMLConfigurationEngine.parse("disabled_rules: [no_dump]\n" + Self.twoRules)
+        try config.turnOffRules(["custom_rules"]) { _ in .standard }
+        #expect(config.disabledRules == ["no_dump", "custom_rules"])
+        config.turnOnRule("custom_rules", kind: .standard)
+        #expect(config.disabledRules == ["no_dump"])
+        #expect(config.optInRules == nil)
+    }
+}

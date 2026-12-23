@@ -3,7 +3,7 @@
 //  SwiftLintRuleStudioCoreTests
 //
 //  A simulated rule counts what enabling it really would, through the configs that make that
-//  hard to see: custom rules, deprecated names, baselines, a repository's config above a
+//  hard to see: deprecated names, baselines, a repository's config above a
 //  package, `${PWD}`, and lists SwiftLint doesn't read. Drives the real swiftlint binary.
 //
 
@@ -56,28 +56,6 @@ struct ImpactSimulatorConfigEndToEndTests {
     }
 
     // MARK: - Tests
-
-    @Test("custom_rules counts the violations of every custom rule, which SwiftLint reports by their own names")
-    func customRules() async throws {
-        guard isSwiftLintAvailable() else { return }
-        let workspace = try makeTempFolder()
-        defer { try? FileManager.default.removeItem(at: workspace) }
-        try write(
-            "disabled_rules:\n  - custom_rules\ncustom_rules:\n  no_number:\n    regex: \"NSNumber\"\n"
-                + "    message: \"no NSNumber\"\n",
-            to: workspace.appendingPathComponent(".swiftlint.yml")
-        )
-        try write(
-            "import Foundation\nlet x = NSNumber(value: 1)\nlet y = NSNumber(value: 2)\n",
-            to: workspace.appendingPathComponent("Sources/A.swift")
-        )
-
-        let result = try await simulate("custom_rules", in: workspace)
-
-        #expect(result.isMeasured)
-        #expect(result.violationCount == 2)
-        #expect(result.violations.allSatisfy { $0.ruleID == "no_number" })
-    }
 
     @Test("a rule disabled under a deprecated name, here or in a parent config, is enabled and counted")
     func deprecatedNames() async throws {

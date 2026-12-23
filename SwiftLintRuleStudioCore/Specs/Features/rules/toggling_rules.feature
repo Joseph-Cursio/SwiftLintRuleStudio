@@ -192,6 +192,189 @@ Feature: Turning a rule on or off
         | opt-in   | opt_in_rules   | empty_count   |
         | analyzer | analyzer_rules | unused_import |
 
+  Rule: Beneath an only_rules, custom_rules takes the names of the custom rules with it
+
+    SwiftLint goes by each custom rule's own name there, so custom_rules alone wouldn't start or stop them (issue 221).
+
+    Scenario: Custom rules a parent_config's only_rules turns on are turned off by name
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns off the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - custom_rules
+          - no_print
+        """
+      And these rules run or not:
+        | rule         | kind     | runs |
+        | custom_rules | standard | no   |
+      When the user turns on the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        """
+
+    Scenario: Custom rules a parent_config's only_rules leaves out are turned on by name
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns on the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules:
+          - custom_rules
+          - no_print
+        """
+      And these rules run or not:
+        | rule         | kind     | runs |
+        | custom_rules | standard | yes  |
+      When the user turns off the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        """
+
+    Scenario: A custom rule the file turns off itself stays off
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+          no_dump:
+            regex: 'dump\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - no_dump
+        """
+      When the user turns on the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - no_dump
+        opt_in_rules:
+          - custom_rules
+          - no_print
+        """
+
+    # Turning custom_rules off lists the names after it, so a name before it is the user's own.
+    Scenario Outline: Turned off and on again, the custom rules that ran before run again, and no others
+      Given the file team.yml:
+        """yaml
+        only_rules: [force_cast, <parent>]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+          no_dump:
+            regex: 'dump\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - <own>
+        """
+      When the user turns off the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - <own>
+          - custom_rules
+          - no_print
+        """
+      When the user turns on the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        disabled_rules:
+          - <own>
+        """
+
+      Examples:
+        | parent       | own     |
+        | custom_rules | no_dump |
+        | no_print     | todo    |
+
+    Scenario: In the file's own only_rules, custom_rules covers its own custom rules but not the parent_config's
+      Given the file team.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        only_rules:
+          - force_cast
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+        """
+      When the user turns on the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        only_rules:
+          - force_cast
+          - custom_rules
+          - no_print
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+        """
+      When the user turns off the standard rule custom_rules
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        only_rules:
+          - force_cast
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+        """
+
+    Scenario: A custom rule the child_config turns on can't be turned off
+      Given the file strict.yml:
+        """yaml
+        opt_in_rules: [no_print]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      When the user turns off the standard rule custom_rules
+      Then the app refuses, since strict.yml decides
+
   Rule: What a child_config decides can't be changed in the .swiftlint.yml
 
     SwiftLint reads a child_config last, so the app refuses the change and names that file.

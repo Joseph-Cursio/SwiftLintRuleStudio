@@ -11,23 +11,39 @@ extension YAMLConfigurationEngine.YAMLConfig {
 
     // MARK: - Custom rules
 
-    static let customRulesKey = "custom_rules"
+    nonisolated static let customRulesKey = "custom_rules"
 
     /// The names of the file's own rules, in its order, with those a YAML merge key (`<<: *shared`) brings in.
     var customRuleIds: [String] {
-        passthroughNodes[Self.customRulesKey]?.mapping.map(Self.keysWithMerged) ?? []
+        customRuleEntries.map(\.name)
     }
 
-    /// The keys of `mapping`, each once, with those of the mappings it merges in place of each `<<`.
-    private static func keysWithMerged(_ mapping: Node.Mapping) -> [String] {
-        var seen: Set<String> = []
-        return mapping.flatMap { key, value -> [String] in
-            guard let name = key.string else { return [] }
-            guard name == "<<" else { return [name] }
-            let merged = value.mapping.map { [$0] } ?? value.sequence?.compactMap(\.mapping) ?? []
-            return merged.flatMap(keysWithMerged)
+    /// Those of them SwiftLint can read. To it no rule has the name of one without a `regex`.
+    var readableCustomRuleIds: [String] {
+        customRuleEntries.filter { entry in
+            let settings = entry.value.mapping.map(Self.entriesWithMerged) ?? []
+            return settings.contains { $0.name == "regex" && $0.value.string != nil }
         }
-        .filter { seen.insert($0).inserted }
+        .map(\.name)
+    }
+
+    /// `default_execution_mode` is among them in the file, but it's a setting for them all.
+    private var customRuleEntries: [(name: String, value: Node)] {
+        let entries = passthroughNodes[Self.customRulesKey]?.mapping.map(Self.entriesWithMerged) ?? []
+        return entries.filter { $0.name != "default_execution_mode" }
+    }
+
+    /// What `mapping` holds, each key once, with the entries of the mappings it merges in place of each `<<`.
+    private static func entriesWithMerged(_ mapping: Node.Mapping) -> [(name: String, value: Node)] {
+        let own = Set(mapping.keys.compactMap(\.string))
+        var seen: Set<String> = []
+        return mapping.flatMap { key, value -> [(name: String, value: Node)] in
+            guard let name = key.string else { return [] }
+            guard name == "<<" else { return [(name, value)] }
+            let merged = value.mapping.map { [$0] } ?? value.sequence?.compactMap(\.mapping) ?? []
+            return merged.flatMap(entriesWithMerged).filter { !own.contains($0.name) }
+        }
+        .filter { seen.insert($0.name).inserted }
     }
 
     /// The names a list in the file can use for a custom rule: its own, and those of the configs it pulls in.

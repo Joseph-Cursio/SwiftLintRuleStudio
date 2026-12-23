@@ -123,6 +123,28 @@ enum SwiftLintConfigurationProbe {
     /// `.swiftlint.yml` files are already written: the root configuration merged with the nested
     /// config SwiftLint's search finds for that file, each built as an in-process lint builds it.
     static func enabledRuleIds(for file: String, in workspace: URL) throws -> Set<String> {
+        Set(try rules(for: file, in: workspace).map { type(of: $0).identifier })
+    }
+
+    /// The identifiers of the rules SwiftLint runs on `file`, and apart from them those of the custom rules that
+    /// `custom_rules` runs for it. Its type is internal to SwiftLint, so this reads its cache description, a line
+    /// of JSON for each custom rule that starts with its identifier.
+    static func rulesAndCustomRules(
+        for file: String,
+        in workspace: URL
+    ) throws -> (rules: Set<String>, customRules: Set<String>) {
+        let rules = try rules(for: file, in: workspace)
+        let description = rules.first { type(of: $0).identifier == "custom_rules" }
+            .flatMap { ($0 as? any CacheDescriptionProvider)?.cacheDescription } ?? ""
+        let customRules = try description.split(separator: "\n").map { line in
+            let fields = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [Any]
+            guard let identifier = fields?.first as? String else { throw CocoaError(.coderReadCorrupt) }
+            return identifier
+        }
+        return (Set(rules.map { type(of: $0).identifier }), Set(customRules))
+    }
+
+    private static func rules(for file: String, in workspace: URL) throws -> [any Rule] {
         SwiftLintInProcessActor.prepare()
         return try CurrentWorkingDirectory.$url.withValue(workspace) {
             let (root, fileGraph) = try SwiftLintInProcessActor.withConfigurationCaches {
@@ -135,8 +157,7 @@ enum SwiftLintConfigurationProbe {
                 throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file])
             }
             try InProcessConfiguration.checkNestedConfigs(for: [lintable], root: root, fileGraph: fileGraph)
-            let configuration = SwiftLintInProcessActor.withConfigurationCaches { root.configuration(for: lintable) }
-            return Set(configuration.rules.map { type(of: $0).identifier })
+            return SwiftLintInProcessActor.withConfigurationCaches { root.configuration(for: lintable) }.rules
         }
     }
 
