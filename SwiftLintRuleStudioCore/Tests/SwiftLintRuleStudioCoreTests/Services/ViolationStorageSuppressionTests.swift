@@ -43,4 +43,34 @@ struct ViolationStorageSuppressionTests {
         let violation = try #require(fetched.first)
         #expect(violation.resolvedAt != nil)
     }
+
+    @Test("Marking a violation that is marked already leaves its reason and date as they were")
+    func markingAgainKeepsFirstMark() async throws {
+        let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()
+        let workspaceId = UUID()
+        let resolvedAt = Date(timeIntervalSince1970: 1_000_000)
+        let marked = Violation(
+            ruleID: "force_cast",
+            filePath: "A.swift",
+            line: 12,
+            severity: .error,
+            message: "Force casts should be avoided",
+            resolvedAt: resolvedAt,
+            suppressed: true,
+            suppressionReason: "Objective-C returns Any"
+        )
+        let unmarked = ViolationStorageTestHelpers.createTestViolation()
+        try await storage.storeViolations([marked, unmarked], for: workspaceId)
+
+        try await storage.suppressViolations([marked.id, unmarked.id], reason: "Suppressed together")
+        try await storage.resolveViolations([marked.id, unmarked.id])
+
+        let fetched = try await storage.fetchViolations(filter: .all, workspaceId: workspaceId)
+        let first = try #require(fetched.first { $0.id == marked.id })
+        #expect(first.suppressionReason == "Objective-C returns Any")
+        #expect(first.resolvedAt == resolvedAt)
+        let second = try #require(fetched.first { $0.id == unmarked.id })
+        #expect(second.suppressionReason == "Suppressed together")
+        #expect(second.resolvedAt != nil)
+    }
 }

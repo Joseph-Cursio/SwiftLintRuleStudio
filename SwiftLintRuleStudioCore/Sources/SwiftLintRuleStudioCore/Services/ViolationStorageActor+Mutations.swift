@@ -300,28 +300,32 @@ extension ViolationStorageActor {
         }
     }
 
-    /// Mark violations as suppressed with the given reason
+    /// Mark violations as suppressed with the given reason. One that is suppressed already keeps the
+    /// reason it has.
     public func suppressViolations(_ violationIds: [UUID], reason: String) throws {
         guard let database else {
             throw ViolationStorageError.databaseNotOpen
         }
 
         let placeholders = violationIds.map { _ in "?" }.joined(separator: ", ")
-        let sql = "UPDATE violations SET suppressed = 1, suppression_reason = ? WHERE id IN (\(placeholders));"
+        let sql = """
+        UPDATE violations SET suppressed = 1, suppression_reason = ?
+        WHERE suppressed = 0 AND id IN (\(placeholders));
+        """
 
         let statement = try database.prepare(sql)
         statement.bind(reason, at: 1)
         try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 2)
     }
 
-    /// Mark violations as resolved with the current timestamp
+    /// Mark violations as resolved with the current timestamp. One that is resolved already keeps its own.
     public func resolveViolations(_ violationIds: [UUID]) throws {
         guard let database else {
             throw ViolationStorageError.databaseNotOpen
         }
 
         let placeholders = violationIds.map { _ in "?" }.joined(separator: ", ")
-        let sql = "UPDATE violations SET resolved_at = ? WHERE id IN (\(placeholders));"
+        let sql = "UPDATE violations SET resolved_at = ? WHERE resolved_at IS NULL AND id IN (\(placeholders));"
 
         let statement = try database.prepare(sql)
         statement.bind(Date.now.timeIntervalSince1970, at: 1)
