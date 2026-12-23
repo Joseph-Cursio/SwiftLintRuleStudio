@@ -23,6 +23,8 @@ final class SimulationWorkspace {
         /// does the simulation — its `disabled_rules` still turn the rule off beneath it once it is
         /// enabled.
         var isRootConfiguration = false
+        /// One the root config pulls in, which Enable leaves alone, though the simulation mostly doesn't.
+        var isPulledIn = false
         /// The user's file its `baseline` names, which the mirror gets a copy of.
         var baseline: URL?
         /// Set for a nested config SwiftLint can't use, which is written as it is, not from ``original``.
@@ -154,7 +156,7 @@ final class SimulationWorkspace {
             ) {
                 config.passthroughNodes["baseline"] = Node(copy)
             }
-            if entry.isRootConfiguration {
+            if entry.isRootConfiguration, !(entry.isPulledIn && leavesPulledInConfigs(ruleId)) {
                 ConfigRuleEnabler.enableRule(
                     ruleId,
                     in: &config,

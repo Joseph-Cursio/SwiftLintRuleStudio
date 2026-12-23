@@ -55,12 +55,10 @@ extension SimulationWorkspaceBuilder {
                 entries.append(.init(relativePath: relative, original: .init(), unusable: unusable))
                 continue
             }
-            guard var config = try Self.read(file, isRoot: isRoot) else { continue }
+            guard var config = try Self.read(file, isRoot: isRoot, plan: plan) else { continue }
             Self.prepare(&config, readFrom: file.source, workspaceRoot: plan.workspaceRoot)
             customRuleIds.formUnion(RawConfigKeys.read(file.source)?.customRuleIds ?? [])
-            if isRoot {
-                haveRoot = true
-            }
+            haveRoot = haveRoot || isRoot
             let isRootConfiguration = isRoot || isPulledIn
             if isRootConfiguration {
                 try Self.mirrorPaths(in: &config, pulledIn: isRoot ? nil : file, plan: plan)
@@ -70,6 +68,7 @@ extension SimulationWorkspaceBuilder {
                 relativePath: relative,
                 original: config,
                 isRootConfiguration: isRootConfiguration || plan.repeatedConfigPaths.contains(file.path),
+                isPulledIn: isPulledIn,
                 baseline: Self.baseline(of: config)
             ))
         }
@@ -80,6 +79,7 @@ extension SimulationWorkspaceBuilder {
         if !haveRoot {
             var seed = seedRootConfig(baseConfigPath: baseConfigPath, workspace: workspace)
             if let source = rootConfigFile(for: workspace, baseConfigPath: baseConfigPath) {
+                seed = ConfigTreeDiscovery.knowingLinkedRules(seed, at: source)
                 Self.prepare(&seed, readFrom: source, workspaceRoot: plan.workspaceRoot)
                 customRuleIds.formUnion(RawConfigKeys.read(source)?.customRuleIds ?? [])
             }
@@ -109,12 +109,19 @@ extension SimulationWorkspaceBuilder {
     /// The config `file` holds; empty for one with nothing in it or, as SwiftLint reads it, no mapping,
     /// but nil for a root config with none. For one the root config pulls in that can't be read, the
     /// simulation stops.
+    ///
+    /// The root config knows the rule lists and custom rules of those it pulls in, since Enable goes by them. So
+    /// does the root config again at another path, which is the same file.
     private static func read(
         _ file: WorkspaceMirrorPlan.File,
-        isRoot: Bool
+        isRoot: Bool,
+        plan: WorkspaceMirrorPlan
     ) throws -> YAMLConfigurationEngine.YAMLConfig? {
         do {
-            return try YAMLConfigurationEngine.loadConfig(at: file.source)
+            let config = try YAMLConfigurationEngine.loadConfig(at: file.source)
+            guard isRoot || plan.repeatedConfigPaths.contains(file.path) else { return config }
+            let root = plan.configs.first { pathFromLintRoot(of: $0, plan: plan) == ConfigTreeDiscovery.configFileName }
+            return ConfigTreeDiscovery.knowingLinkedRules(config, at: (root ?? file).source)
         } catch {
             if isRoot { return nil }
             if RawConfigKeys.read(file.source) != nil { return .init() }

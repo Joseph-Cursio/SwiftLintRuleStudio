@@ -7,7 +7,7 @@
 
 /// What one config turns on, worked out once for many rules. ``RuleEnablementResolver/isRuleEnabled(_:config:)``
 /// is this for a single rule, and has the order of precedence.
-nonisolated struct RuleEnablement {
+struct RuleEnablement {
     private let settings: [String: RuleConfiguration]
     private let lists: RuleListSequence
 

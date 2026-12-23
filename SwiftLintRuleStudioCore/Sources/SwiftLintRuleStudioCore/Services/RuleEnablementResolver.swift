@@ -46,7 +46,7 @@ public enum RuleEnablementResolver {
     /// The lists are the file's own together with those of the configs it pulls in with `parent_config` and
     /// `child_config`, as far as `config` knows them: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)``
     /// and ``YAMLConfigurationEngine/load()`` read them.
-    nonisolated public static func isRuleEnabled(
+    public static func isRuleEnabled(
         _ rule: Rule,
         config: YAMLConfigurationEngine.YAMLConfig
     ) -> Bool {

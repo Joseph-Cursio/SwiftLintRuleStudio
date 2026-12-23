@@ -383,6 +383,52 @@ Feature: What the app says changes between two versions of a .swiftlint.yml, or 
         | section | rule | line                                         |
         | Paths   |      | included removed: every path is linted again |
 
+  Rule: A custom rule is listed when it starts or stops while others go on running
+
+    A change that starts the first one, or stops the last, is a change to custom_rules, which stands for them all.
+
+    Scenario: custom_rules joins an only_rules that names one of them
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules: [no_print]
+        custom_rules:
+          no_print:
+            regex: print
+          no_dump:
+            regex: dump
+        """
+      When the .swiftlint.yml becomes:
+        """yaml
+        only_rules: [no_print, custom_rules]
+        custom_rules:
+          no_print:
+            regex: print
+          no_dump:
+            regex: dump
+        """
+      Then the change summary shows:
+        | section         | rule    | line |
+        | Rules turned on | no_dump |      |
+
+    Scenario: custom_rules leaves an only_rules that names none of them
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_print:
+            regex: print
+        """
+      When the .swiftlint.yml becomes:
+        """yaml
+        only_rules: [force_cast]
+        custom_rules:
+          no_print:
+            regex: print
+        """
+      Then the change summary shows:
+        | section          | rule         | line |
+        | Rules turned off | custom_rules |      |
+
   Rule: Any other option is listed by its name
 
     Scenario: An option with one value shows both, and any other only that it changed

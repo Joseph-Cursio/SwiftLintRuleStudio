@@ -303,9 +303,56 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | empty_count | opt-in   | no   |
         | todo        | standard | yes  |
 
-  Rule: In these configs the app and SwiftLint disagree
+  Rule: Beneath an only_rules, custom_rules is on while any custom rule runs
 
-    Each is a case in issue 128, which says what decides it on both sides.
+    custom_rules stands for the custom rules a file defines. SwiftLint puts their names in only_rules when it reads the
+    file, and goes by the names from then on (issue 221). Without only_rules, custom_rules is like any other rule.
+
+    Scenario Outline: Naming a custom rule is enough
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules: [<listed>]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      Then these rules run or not:
+        | rule         | kind     | runs   |
+        | custom_rules | standard | <runs> |
+
+      Examples:
+        | listed       | runs |
+        | custom_rules | yes  |
+        | no_print     | yes  |
+        | force_cast   | no   |
+
+    Scenario Outline: The file's lists change only what they name in a parent_config's only_rules
+      Given the file team.yml:
+        """yaml
+        only_rules: [<parent>]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        <list>: [<listed>]
+        """
+      Then these rules run or not:
+        | rule         | kind     | runs   |
+        | custom_rules | standard | <runs> |
+
+      Examples:
+        | parent                   | list           | listed                 | runs |
+        | force_cast, custom_rules | disabled_rules | custom_rules           | yes  |
+        | force_cast, custom_rules | disabled_rules | custom_rules, no_print | no   |
+        | force_cast               | opt_in_rules   | custom_rules           | no   |
+        | force_cast               | opt_in_rules   | custom_rules, no_print | yes  |
+
+  Rule: In this config the app and SwiftLint disagree
+
+    It is a case in issue 128, which says what decides it on both sides.
 
     # Case 4. SwiftLint has no such setting. It warns that the setting is invalid, and runs every one of these rules.
     @undecided
@@ -328,17 +375,3 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | line_length   | standard | no   |
         | empty_count   | opt-in   | no   |
         | unused_import | analyzer | no   |
-
-    # Case 5. SwiftLint runs custom_rules, with only the custom rules only_rules names.
-    @undecided
-    Scenario: Naming a custom rule in only_rules leaves custom_rules off
-      Given the .swiftlint.yml:
-        """yaml
-        only_rules: [no_print]
-        custom_rules:
-          no_print:
-            regex: 'print\('
-        """
-      Then these rules run or not:
-        | rule         | kind     | runs |
-        | custom_rules | standard | no   |

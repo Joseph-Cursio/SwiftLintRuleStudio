@@ -18,10 +18,7 @@
 ///   alias such as `variable_name` names its rule (`identifier_name`) in any list. SwiftLint
 ///   checks for duplicates before mapping aliases, so an alias beside its rule's current name
 ///   prints no warning.
-///
-/// `nonisolated` because `RuleEnablementResolver` reads these from a nonisolated context,
-/// and the package defaults everything else to the main actor.
-nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
+public extension YAMLConfigurationEngine.YAMLConfig {
 
     /// Whether SwiftLint runs this file in only mode.
     var usesOnlyRules: Bool {
@@ -65,10 +62,61 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     /// A rule is matched under its deprecated aliases too: `disabled_rules: [if_let_shadowing]`
     /// loses that entry when `shorthand_optional_binding` is turned on, and a list already
     /// naming the rule by an alias counts as listing it.
+    ///
+    /// Turning on `custom_rules` turns on the custom rules, which beneath an `only_rules` can take each one's
+    /// name as well: see ``CustomRuleMerge``.
     mutating func enableRule(_ ruleId: String, kind: RuleListKind) {
+        guard ruleId != Self.customRulesKey || !listsBeforeChildren.isBeneathOnlyRules else {
+            enableCustomRules()
+            return
+        }
         Self.remove(ruleId, from: &disabledRules)
         // Listing a rule twice prints "listed multiple times".
-        guard !runsBeforeChildren(ruleId, kind: kind) else { return }
+        guard !listsBeforeChildren.run(ruleId, kind: kind) else { return }
+        list(ruleId, kind: kind)
+    }
+
+    /// Turns on `custom_rules` beneath an `only_rules`, by the names of the custom rules.
+    ///
+    /// First it takes back what turning it off wrote, so the custom rules that ran before run again. If none does,
+    /// it lists them all, apart from those `disabled_rules` names here or in a config before this one. If that
+    /// starts none either, it lists those too.
+    private mutating func enableCustomRules() {
+        guard usesOnlyRules || !startsCustomRules else { return }
+        let customRules = listsBeforeChildren.customRules
+        if let disabled = disabledRules, let start = disabled.firstIndex(of: Self.customRulesKey) {
+            // Turning it off lists the names after `custom_rules`, so one before it is the user's.
+            let written = customRules.intersection(disabled[start...]).subtracting(disabled[..<start])
+            for ruleId in written.union([Self.customRulesKey]) {
+                Self.remove(ruleId, from: &disabledRules)
+            }
+        }
+        guard !startsCustomRules else { return }
+
+        if !listsBeforeChildren.turnOn(Self.customRulesKey, kind: .standard) {
+            list(Self.customRulesKey, kind: .standard)
+        }
+        let disabled = listsBeforeChildren.effective.reduce(into: Set()) { $0.formUnion($1.disabled) }
+        listCustomRules(customRules.subtracting(disabled))
+        if !startsCustomRules { listCustomRules(customRules) }
+    }
+
+    /// Whether a custom rule runs, by this file and all it pulls in.
+    private var startsCustomRules: Bool {
+        ruleListSequence.run(Self.customRulesKey, kind: .standard)
+    }
+
+    private mutating func listCustomRules(_ ruleIds: Set<String>) {
+        for ruleId in ruleIds.sorted() {
+            Self.remove(ruleId, from: &disabledRules)
+            if !listsBeforeChildren.customRulesThatRun.contains(ruleId) {
+                list(ruleId, kind: .standard)
+            }
+        }
+    }
+
+    /// Adds `ruleId` to the list that turns on a rule of its kind.
+    private mutating func list(_ ruleId: String, kind: RuleListKind) {
         if kind == .analyzer {
             Self.append(ruleId, to: &analyzerRules)
         } else if usesOnlyRules {
@@ -78,9 +126,9 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
         }
     }
 
-    /// Whether the rule runs by this file and the configs SwiftLint reads before it.
-    private func runsBeforeChildren(_ ruleId: String, kind: RuleListKind) -> Bool {
-        linkedRules.before(RuleLists(self)).run(ruleId, kind: kind)
+    /// The lists of this file and of the configs SwiftLint reads before it.
+    private var listsBeforeChildren: RuleListSequence {
+        linkedRules.before(RuleLists(self))
     }
 
     /// Turns `ruleId` off in the rule lists. See ``disableRules(_:kind:)``.
@@ -108,9 +156,14 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
     /// Like ``enableRule(_:kind:)``, a rule's deprecated aliases count as the rule: each one
     /// leaves the lists with it, and a rule `disabled_rules` already names by an alias isn't
     /// added a second time.
+    ///
+    /// Beneath an `only_rules`, turning off `custom_rules` takes each custom rule the same way, by its name. In
+    /// `disabled_rules` the names follow `custom_rules`, by which turning it on again knows them.
     mutating func disableRules(_ ruleIds: [String], kind: (String) -> RuleListKind) throws {
+        let takesCustomRules = ruleIds.contains(Self.customRulesKey) && listsBeforeChildren.isBeneathOnlyRules
+        let customRules = takesCustomRules ? listsBeforeChildren.customRules : []
         if usesOnlyRules {
-            let removing = Set(ruleIds.map(SwiftLintDeprecations.currentName(of:)))
+            let removing = customRules.union(ruleIds.map(SwiftLintDeprecations.currentName(of:)))
             let only = onlyRules ?? []
             if only.map(SwiftLintDeprecations.currentName(of:)).allSatisfy(removing.contains) {
                 throw hasOnlyRulesConflict
@@ -118,14 +171,26 @@ nonisolated public extension YAMLConfigurationEngine.YAMLConfig {
                     : YAMLConfigError.wouldEmptyOnlyRules(ruleIds: only)
             }
         }
+        for ruleId in customRules {
+            removeFromListsThatTurnOn(ruleId)
+        }
         for ruleId in ruleIds {
-            Self.remove(ruleId, from: &onlyRules)
-            Self.remove(ruleId, from: &analyzerRules)
-            Self.remove(ruleId, from: &optInRules)
-            if !usesOnlyRules, runsBeforeChildren(ruleId, kind: kind(ruleId)) {
+            removeFromListsThatTurnOn(ruleId)
+            if !usesOnlyRules, listsBeforeChildren.turnOn(ruleId, kind: kind(ruleId)) {
                 Self.append(ruleId, to: &disabledRules)
             }
         }
+        let running = listsBeforeChildren.customRulesThatRun
+        guard takesCustomRules, !usesOnlyRules, !running.isEmpty else { return }
+        for ruleId in [Self.customRulesKey] + running.sorted() {
+            Self.append(ruleId, to: &disabledRules)
+        }
+    }
+
+    private mutating func removeFromListsThatTurnOn(_ ruleId: String) {
+        Self.remove(ruleId, from: &onlyRules)
+        Self.remove(ruleId, from: &analyzerRules)
+        Self.remove(ruleId, from: &optInRules)
     }
 
     // MARK: - Repair

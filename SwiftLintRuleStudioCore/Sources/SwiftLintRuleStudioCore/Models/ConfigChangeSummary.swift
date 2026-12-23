@@ -108,11 +108,19 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         let new = RuleSwitches(readAfter)
         func wasOn(_ ruleId: String) -> Bool {
             if before.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
+            if customRules.contains(ruleId) { return old.isCustomRuleOn(ruleId) }
             return old.isOn(ruleId, kind: kindOf(ruleId))
         }
         func isOn(_ ruleId: String) -> Bool {
             if after.hasOnlyRulesConflict, foreignRules.contains(ruleId) { return false }
+            if customRules.contains(ruleId) { return new.isCustomRuleOn(ruleId) }
             return new.isOn(ruleId, kind: kindOf(ruleId))
+        }
+
+        let customRulesId = YAMLConfigurationEngine.YAMLConfig.customRulesKey
+        if before.hasOnlyRulesConflict == after.hasOnlyRulesConflict, wasOn(customRulesId) == isOn(customRulesId) {
+            // No change to `custom_rules` tells of the custom rules that start or stop beside others.
+            named.formUnion(Self.unmentionedCustomRules(before, after))
         }
 
         // A rule neither configuration names can still change, through `only_rules` or `all`.
@@ -143,23 +151,6 @@ public struct ConfigChangeSummary: Equatable, Sendable {
                 labels: labels
             ) + Self.otherSettingChanges(before: readBefore, after: readAfter)
         )
-    }
-
-    /// The kind of each rule: the catalog's, or else the one the lists that name it are for.
-    private static func ruleKinds(
-        _ before: YAMLConfigurationEngine.YAMLConfig,
-        _ after: YAMLConfigurationEngine.YAMLConfig,
-        knownRules: [Rule]
-    ) -> (String) -> RuleListKind {
-        let old = RuleSwitches(before)
-        let new = RuleSwitches(after)
-        let catalog = Dictionary(knownRules.map { ($0.id, RuleListKind($0)) }) { first, _ in first }
-        return { ruleId in
-            if let known = catalog[ruleId] { return known }
-            if old.analyzer.contains(ruleId) || new.analyzer.contains(ruleId) { return .analyzer }
-            if old.optIn.contains(ruleId) || new.optIn.contains(ruleId) { return .optIn }
-            return .standard
-        }
     }
 
     // MARK: - Settings

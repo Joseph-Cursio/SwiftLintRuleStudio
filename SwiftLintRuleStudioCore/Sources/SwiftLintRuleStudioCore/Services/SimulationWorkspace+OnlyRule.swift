@@ -28,6 +28,18 @@ extension SimulationWorkspace {
         return ruleId
     }
 
+    /// Whether the configs the root config pulls in are written as they are, not with `ruleId` on.
+    ///
+    /// Turning a rule on in them too gives a count for one that a `child_config` keeps off, where Enable is refused.
+    /// `custom_rules` stands for other rules, so there it could start some that Enable doesn't. The root config
+    /// alone starts just those Enable does, unless that is refused.
+    func leavesPulledInConfigs(_ ruleId: String) -> Bool {
+        guard ruleId == RuleLists.customRulesId, let root = configs.first(where: {
+            $0.relativePath == ConfigTreeDiscovery.configFileName
+        }) else { return false }
+        return root.original.child(keeping: ruleId, kind: .standard, from: true) == nil
+    }
+
     /// Whether `entry` is a nested config whose `only_rules` leaves `ruleId` out, under any of
     /// its names, which keeps the rule off beneath it.
     ///
