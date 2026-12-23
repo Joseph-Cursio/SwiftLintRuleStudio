@@ -89,6 +89,30 @@ struct ConfigMapViewModelTests {
         #expect(forceUnwrapping?.setBy == "Tests")
     }
 
+    @Test("a refresh keeps the folder on show, until its config is gone")
+    func testRefreshKeepsFolder() throws {
+        let root = try makeLayeredWorkspace()
+        defer { cleanup(root) }
+        let viewModel = ConfigMapViewModel(workspacePath: root)
+        viewModel.load()
+        let testsRow = try #require(viewModel.treeRows.first { $0.displayName == "Tests" })
+        viewModel.select(rowID: testsRow.id)
+
+        try writeConfig("disabled_rules:\n  - todo\n", at: "Tests", in: root)
+        try writeConfig("disabled_rules:\n  - todo\n", at: "Added", in: root)
+        viewModel.refresh()
+        #expect(viewModel.treeRows.map(\.displayName) == ["root", "Added", "Tests"])
+        #expect(viewModel.selectedRowID == testsRow.id)
+        #expect(viewModel.resolvedDisplay?.targetLabel == "Tests")
+        #expect(viewModel.resolvedDisplay?.ruleRows.contains { $0.id == "todo" } == true)
+
+        try FileManager.default.removeItem(at: root.appendingPathComponent("Tests"))
+        viewModel.refresh()
+        #expect(viewModel.treeRows.map(\.displayName) == ["root", "Added"])
+        #expect(viewModel.selectedRowID == viewModel.treeRows.first?.id)
+        #expect(viewModel.resolvedDisplay?.targetLabel == "root")
+    }
+
     @Test("rules that finish loading after the map opens change the selected folder's settings")
     func testRulesLoadedLater() throws {
         let root = try makeWorkspace()

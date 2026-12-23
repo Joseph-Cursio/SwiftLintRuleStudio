@@ -125,4 +125,22 @@ final class ConfigurationFetchedByAnalysisTests {
         #expect(!pane.isEnabled)
         #expect(pane.pendingChanges == nil)
     }
+
+    @Test("the Config Map shows what the fetched config sets, and keeps the folder that is selected")
+    func configMapFollows() async throws {
+        try write("disabled_rules: [todo]\n", to: "Sub/.swiftlint.yml")
+        let viewModel = ConfigMapViewModel(
+            workspacePath: folder,
+            ruleKinds: RuleKinds(container.ruleRegistry.rules)
+        )
+        try await show(ConfigMapView(viewModel: viewModel, ruleKinds: viewModel.ruleKinds))
+        defer { ViewHosting.expel() }
+        let sub = try #require(viewModel.treeRows.first { $0.displayName == "Sub" })
+        viewModel.select(rowID: sub.id)
+        #expect(viewModel.resolvedDisplay?.ruleRows.map(\.id) == ["todo"])
+
+        try await analyze(fetching: "disabled_rules: [force_cast]\n")
+        #expect(viewModel.selectedRowID == sub.id)
+        #expect(viewModel.resolvedDisplay?.ruleRows.map(\.id) == ["force_cast", "todo"])
+    }
 }

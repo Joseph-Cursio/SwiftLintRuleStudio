@@ -38,6 +38,7 @@ struct ConfigMapView: View {
                 }
             }
             .onAppear { viewModel.load() }
+            .onConfigurationChange(perform: viewModel.refresh)
             // The view model is made once, and the rules can finish loading after it.
             .onChange(of: ruleKinds) { _, newValue in
                 viewModel.update(ruleKinds: newValue)

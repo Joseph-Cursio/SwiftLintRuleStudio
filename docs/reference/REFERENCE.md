@@ -590,7 +590,7 @@ The sandboxed Explorer edition has no network access, so it can't fetch one. It 
 
 ### Editing .swiftlint.yml in Another App
 
-When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.
+When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard, the Config Map and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.
 
 ---
 
