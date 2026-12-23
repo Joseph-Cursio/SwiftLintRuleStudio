@@ -22,6 +22,7 @@ Specs/
   README.md                        this file
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
+    auditing/                      what Rule Audit says turning a rule on would cost, and when it can't say
     comparison/                    what the app says differs between two configs
     health/                        what moves the health score, and what the app recommends
     history/                       which backups the app takes and keeps, and what a restore does
@@ -47,6 +48,7 @@ So far:
 - [nested/nearest_config.feature](Features/nested/nearest_config.feature): which of a project's files apply in a folder, and what the Config Map says about them: the file that decided each setting, and the files and paths that have no effect there.
 - [history/backups.feature](Features/history/backups.feature): when a save makes a backup, which 50 the app keeps, what a restore does, and what becomes of the backups an earlier version of the app left in the project.
 - [health/health_score.feature](Features/health/health_score.feature): the grade of each score, what raises and lowers each of its five parts, and which recommendations appear.
+- [auditing/rule_audit.feature](Features/auditing/rule_audit.feature): which violations Rule Audit counts for a rule that is off, which rules it calls safe, and when it counts nothing and says why.
 
 The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
 
@@ -60,3 +62,5 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 ## What they don't check
 
 The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
+
+Rule Audit counts what SwiftLint reports, so for its scenarios `StandInSwiftLint.swift` takes SwiftLint's place. It reports the violations a scenario gives, where the configs in the audit's copy of the project run the rule, and reads those configs as the Config Map does. That the audit agrees with SwiftLint is checked by the simulation tests in `SwiftLintRuleStudioCoreTests`, which run the installed `swiftlint`, and in `SwiftLintInProcessBackend`.

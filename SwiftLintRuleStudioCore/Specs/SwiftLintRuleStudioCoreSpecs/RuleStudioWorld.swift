@@ -23,6 +23,8 @@ final class RuleStudioWorld {
     var leftOut: [String] = []
     /// The config at the URL the user imports, from `Given a config to import:`.
     var configToImport: String?
+    /// The project's Swift files, from `Given the project's Swift files break these rules:`.
+    var swiftFiles: [StandInSwiftLint.SwiftFile] = []
     /// The time by the app's clock, which stands still until a step moves it.
     var now = AppClock.start
     /// Whether macOS lets the app move files to the Trash.
@@ -246,15 +248,19 @@ final class RuleStudioWorld {
         return try String(contentsOf: files.config, encoding: .utf8)
     }
 
-    /// The file as the app reads it, for a step that needs one. A refusal no step has asked about fails the step, so a
-    /// scenario can't go on as if the change had been made.
-    func requireConfig() throws -> YAMLConfigurationEngine.YAMLConfig {
+    /// A refusal no step has asked about fails the step, so a scenario can't go on as if the change had been made.
+    func requireNothingRefused() throws {
         if let refusal {
             throw StepFailure("The app refused the change: \(refusal.localizedDescription)")
         }
         guard leftOut.isEmpty else {
             throw StepFailure("The app left out rules that are off: \(leftOut.joined(separator: ", "))")
         }
+    }
+
+    /// The file as the app reads it, for a step that needs one.
+    func requireConfig() throws -> YAMLConfigurationEngine.YAMLConfig {
+        try requireNothingRefused()
         guard let config else {
             throw StepFailure("No .swiftlint.yml yet: a scenario starts with \"Given the .swiftlint.yml:\".")
         }

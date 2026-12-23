@@ -19,6 +19,7 @@ extension RuleStudioWorld {
     }
 
     private func configTree() throws -> ConfigTree {
+        try requireNothingRefused()
         let tree = ConfigTreeDiscovery().discover(in: files.project)
         guard !tree.isEmpty else {
             throw StepFailure("The project has no .swiftlint.yml files, so the Config Map is empty.")

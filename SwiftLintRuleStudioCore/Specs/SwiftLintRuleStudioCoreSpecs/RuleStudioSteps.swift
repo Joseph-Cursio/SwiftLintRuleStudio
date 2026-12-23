@@ -40,6 +40,7 @@ enum RuleStudioSteps {
         try defineConfigMap(in: &registry)
         try defineHistory(in: &registry)
         try defineHealth(in: &registry)
+        try defineAuditing(in: &registry)
         return registry
     }
 
