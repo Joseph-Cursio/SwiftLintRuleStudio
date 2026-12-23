@@ -576,6 +576,12 @@ Results are stored in `ViolationStorage` (a SQLite-backed actor) and the Violati
 
 If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` banner is shown at the top of the detail area. It offers to create a default config file.
 
+### Custom Rules Named Like SwiftLint's
+
+If a rule under `custom_rules` has the name of one of SwiftLint's own rules, such as `force_cast`, SwiftLint says nothing. It reports both rules under that name, and that name in `disabled_rules` turns off both. The app shows a warning above every section that names the rule. Rename the custom rule to keep the two apart, or click **Dismiss** if the name is meant: the warning doesn't come back for that name in that workspace.
+
+It covers the workspace's own `.swiftlint.yml` and the configs it pulls in with `parent_config` and `child_config`. The **Config Map** has a warning of its own for whichever folder is selected, which can't be dismissed.
+
 ### Editing .swiftlint.yml in Another App
 
 When you come back to the app, it reads `.swiftlint.yml` again. The rule list, the open rule, the Dashboard and the banners about a missing file or its rule lists then show what the file says. Changes to a rule that you haven't saved are kept on top of it. Coming back doesn't analyze the violations again: open **Violations**, or press Refresh if it is already on screen. If the workspace has gained a `.swiftlint.yml` with Violations on screen, it is analyzed right away.

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- A warning above every section when a custom rule has the name of one of SwiftLint's own rules. SwiftLint says nothing about it, reports both under that name, and turns off both when `disabled_rules` has it. The warning covers the open workspace's `.swiftlint.yml` and the configs it pulls in, and can be dismissed. The Config Map keeps its own
 - A suppressed or resolved violation can be opened again (#283), with **Unsuppress** and **Reopen** in its details, and in the Actions menu for several at once
 
 ### Changed

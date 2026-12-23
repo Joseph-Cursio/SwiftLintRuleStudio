@@ -68,6 +68,7 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `When the user quits the app` | The user quits. If the app asks about unsaved changes, the step fails. | `WorkspaceManager.canQuit()`, and then the app is let go. |
 | `When the user quits the app, and answers {string}` | The same, with an answer as above. The app goes on running if it isn't allowed to quit, which the steps after it show. | The same. |
 | `When the user starts the app again` | The app starts with what it saved, and no project open. An app that is running fails the step. | A new `WorkspaceManager`, with the same settings. |
+| `When the user dismisses the warning about custom rules` | The user clicks **Dismiss** in the warning above the sections. Without the warning the step fails. | `WorkspaceManager.dismiss(_:)` for all that it names. |
 | `When the user removes {word} from Recent Workspaces` | The user clicks the **x** beside the project. Once it is set up, the app shows the list only while no project is open, so an open one fails the step. | `removeFromRecentWorkspaces(_:)`. |
 | `When the user clears Recent Workspaces` | The same, with **Clear**. | `clearRecentWorkspaces()`. |
 | `When the user creates the default .swiftlint.yml` | The user clicks **Create Default Configuration**. A project that has a file fails the step, since the app doesn't offer it. | `createDefaultConfigFile()`, then read back. |
@@ -147,6 +148,8 @@ The screens themselves are in the app, which the specs can't reach. They call th
 | `Then the app has no project open` | The app shows **Select a Workspace**. | The same, with none. |
 | `Then the app can't open {word}: {string}` | The app refused the last folder, and this is the first paragraph of its message. A folder dropped on **Select a Workspace**, or picked in the Dock, is refused without a message. It has to come next, as for a refused change. | `openWorkspace(at:)` threw a `WorkspaceError`. |
 | `Then the app asked about these changes to {word}:` and a table with the column `change` | What the app's last question named: the project, and every change, in the order they would be saved. The app calls a rule by its name, such as Force Cast, and the specs by its identifier. The question's wording isn't covered. | What `UnsavedChanges.ask` was given. |
+| `Then the app warns that these custom rules have a SwiftLint rule's name:` and a table with the column `rule` | The warning above every section but the Config Map, which has its own: every rule it names, by name. It needs the rules and an open project, and its wording isn't covered. | `checkConfigRuleLists()`, then `customRuleConflicts(with:)`. |
+| `Then the app warns about no custom rule` | There is no such warning. | The same, with none. |
 | `Then Recent Workspaces lists:` and a table with the column `folder` | Every project in the list, in order. The app shows it while no project is open, and the first five in the Dock's menu at any time. | `WorkspaceManager.recentWorkspaces`. |
 | `Then Recent Workspaces lists nothing` | The same, with none. The app leaves the list out then. | The same. |
 | `Then the app offers to create the .swiftlint.yml` | The blue notice above every section, for the project that is open. | `configFileMissing`. |

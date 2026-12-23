@@ -15,6 +15,7 @@ extension RuleStudioSteps {
         try defineFolders(in: &registry)
         try defineLeaving(in: &registry)
         try defineWorkspaceChecks(in: &registry)
+        try defineCustomRuleWarning(in: &registry)
         try registry.define("the user removes {word} from Recent Workspaces") { @MainActor world, context in
             try world.removeFromRecent(context.arguments[0].text)
         }
@@ -35,6 +36,21 @@ extension RuleStudioSteps {
         }
         try registry.define("the user previews the repair, without saving") { @MainActor world, _ in
             try world.previewRepair()
+        }
+    }
+
+    /// The warning above the sections, which `CustomRuleNameBanner` shows.
+    private static func defineCustomRuleWarning(in registry: inout StepRegistry<RuleStudioWorld>) throws {
+        try registry.define("the user dismisses the warning about custom rules") { @MainActor world, _ in
+            try world.dismissCustomRuleWarning()
+        }
+        let warns = "the app warns that these custom rules have a SwiftLint rule's name:"
+        try registry.define(warns) { @MainActor world, context in
+            let rows = try world.customRulesWarnedAbout().map { [$0.ruleIdentifier] }
+            try checkRows(rows, against: context.dataTable(), columns: ["rule"], what: "The app's warning")
+        }
+        try registry.define("the app warns about no custom rule") { @MainActor world, _ in
+            try expectNoRows(world.customRulesWarnedAbout().map { [$0.ruleIdentifier] }, what: "The app's warning")
         }
     }
 

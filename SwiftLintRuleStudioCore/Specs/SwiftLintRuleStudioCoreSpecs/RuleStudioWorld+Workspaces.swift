@@ -198,6 +198,28 @@ extension RuleStudioWorld {
         try takeSavedFile()
     }
 
+    // MARK: - Custom rules
+
+    /// The custom rules the warning above the open project's sections names.
+    func customRulesWarnedAbout() throws -> [CustomRuleConflict] {
+        let rules = try requireKnownRules()
+        let workspaces = try launchedApp().workspaces
+        guard workspaces.currentWorkspace != nil else {
+            throw StepFailure("The app has no project open.")
+        }
+        workspaces.checkConfigRuleLists()
+        return workspaces.customRuleConflicts(with: rules)
+    }
+
+    /// `When the user dismisses the warning about custom rules`.
+    func dismissCustomRuleWarning() throws {
+        let conflicts = try customRulesWarnedAbout()
+        guard !conflicts.isEmpty else {
+            throw StepFailure("The app warns about no custom rule, so there is nothing to dismiss.")
+        }
+        try launchedApp().workspaces.dismiss(conflicts)
+    }
+
     // MARK: - Unsaved changes
 
     /// `When the user turns … the … rule …, without saving`, in Rule Detail. A rule that is so already fails the step.

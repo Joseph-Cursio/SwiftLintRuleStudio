@@ -212,6 +212,146 @@ Feature: The rules a project defines itself, under custom_rules
         """
       Then the Config Map warns about no custom rule in root
 
+  Rule: The app warns about such a name in every section, until the user dismisses the warning
+
+    The name is most likely an accident, and the Config Map is no place to look for one. This warning is about the open
+    project's own .swiftlint.yml and the configs it pulls in. One in another folder has only the Config Map's.
+
+    Scenario: The open project's file defines the rule
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file .swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      Then the app warns that these custom rules have a SwiftLint rule's name:
+        | rule       |
+        | force_cast |
+
+    Scenario: A config the file pulls in defines the rule
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And the file team.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      Then the app warns that these custom rules have a SwiftLint rule's name:
+        | rule       |
+        | force_cast |
+
+    Scenario: A config in another folder of the project defines the rule
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [todo]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      Then the app warns about no custom rule
+
+    Scenario: SwiftLint rejects the file, and the custom rules with it
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast]
+        disabled_rules: [todo]
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      Then the app warns about no custom rule
+
+    Scenario: Once dismissed, it doesn't come back for the same name
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file .swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      And the user dismisses the warning about custom rules
+      Then the app warns about no custom rule
+      When the user quits the app
+      And the user starts the app again
+      And the user opens Project
+      Then the app warns about no custom rule
+      But the Config Map warns that these custom rules in root have a SwiftLint rule's name:
+        | rule       |
+        | force_cast |
+
+    Scenario: It comes back for another name
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the .swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      And the user dismisses the warning about custom rules
+      And the .swiftlint.yml becomes:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+          todo:
+            regex: 'later'
+        """
+      Then the app warns that these custom rules have a SwiftLint rule's name:
+        | rule |
+        | todo |
+
+    Scenario: Another project with the same name in it has a warning of its own
+      Given these Swift projects:
+        | folder  |
+        | Project |
+        | Other   |
+      And the file .swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      And the file ../Other/.swiftlint.yml:
+        """yaml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      And the user dismisses the warning about custom rules
+      And the user opens Other
+      Then the app warns that these custom rules have a SwiftLint rule's name:
+        | rule       |
+        | force_cast |
+
   Rule: A custom rule can have a name that a rule of SwiftLint's no longer has
 
     variable_name is the old name of identifier_name. SwiftLint still takes it for that rule in
