@@ -133,9 +133,27 @@ struct SimulationWorkspaceRootConfigTests {
         defer { shadow.cleanup() }
 
         let mirrored = try #require(shadow.configs.first).original
-        let missing = "../" + SimulationWorkspaceBuilder.missingConfigName
+        let missing = "../" + SimulationWorkspaceBuilder.missingConfigName(for: key)
         #expect(mirrored.passthroughNodes[key] == Node(missing))
         #expect(mirrored.disabledRules == ["todo"])
+    }
+
+    @Test("a parent and a child config that aren't there keep names of their own")
+    func missingReferencesStayApart() throws {
+        // SwiftLint takes one name for both for a cycle, and drops the configuration.
+        let layout = try makeLayout()
+        defer { layout.remove() }
+        let config = layout.workspace.appendingPathComponent(".swiftlint.yml")
+        try write("parent_config: base.yml\nchild_config: local.yml\n", to: config)
+
+        let shadow = try makeShadow(layout)
+        defer { shadow.cleanup() }
+
+        let mirrored = try #require(shadow.configs.first).original.passthroughNodes
+        let parent = try #require(mirrored["parent_config"]?.string)
+        let child = try #require(mirrored["child_config"]?.string)
+        #expect(parent != child)
+        #expect(!["base.yml", "local.yml"].contains(parent) && !["base.yml", "local.yml"].contains(child))
     }
 
     @Test("a parent config is looked for from the workspace when the root config is a link")
