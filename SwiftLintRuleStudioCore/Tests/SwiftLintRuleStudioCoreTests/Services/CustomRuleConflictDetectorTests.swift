@@ -68,7 +68,7 @@ struct CustomRuleConflictDetectorTests {
         let conflict = CustomRuleConflict(ruleIdentifier: "leading_whitespace")
         #expect(conflict.message.contains("leading_whitespace"))
         #expect(conflict.message.contains("built-in"))
-        #expect(conflict.message.contains("consider renaming"))
+        #expect(conflict.message.contains("Consider renaming"))
         // Soft, not imperative.
         #expect(conflict.message.contains("you must") == false)
     }
@@ -81,6 +81,56 @@ struct CustomRuleConflictDetectorTests {
         let detector = CustomRuleConflictDetector()
         let identifiers = detector.customRuleIdentifiers(in: config)
         #expect(identifiers == ["leading_whitespace", "tab_indentation"])
+    }
+
+    @Test("a custom rule SwiftLint can't use is left out")
+    func testUnusableCustomRule() throws {
+        let config = try YAMLConfigurationEngine.parse("""
+        custom_rules:
+          force_cast: {regex: as, severity: high}
+          todo: {regex: later}
+        """)
+        #expect(CustomRuleConflictDetector().customRuleIdentifiers(in: config) == ["todo"])
+    }
+
+    @Test("a name SwiftLint has since given up counts while the installed one has a rule by it")
+    func testRenamedRule() throws {
+        let config = try YAMLConfigurationEngine.parse("""
+        custom_rules:
+          redundant_optional_initialization: {regex: nil}
+        """)
+        func conflicts(with builtIn: String) -> [String] {
+            CustomRuleConflictDetector()
+                .conflicts(in: config, builtInRuleIdentifiers: [builtIn])
+                .map(\.ruleIdentifier)
+        }
+        #expect(conflicts(with: "redundant_optional_initialization") == ["redundant_optional_initialization"])
+        #expect(conflicts(with: "implicit_optional_initialization").isEmpty)
+    }
+
+    @Test("a linked config's custom rules count for the root, not for the other folders")
+    func testLinkedConfigs() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ConflictTests-\(UUID().uuidString)", isDirectory: true)
+        let sub = root.appendingPathComponent("Sub", isDirectory: true)
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = [
+            ".swiftlint.yml": "parent_config: team.yml\nchild_config: Sub/.swiftlint.yml\n",
+            "team.yml": "custom_rules: {force_cast: {regex: as}}\n",
+            "Sub/.swiftlint.yml": "custom_rules: {todo: {regex: later}}\n",
+        ]
+        for (path, text) in files {
+            try text.write(to: root.appendingPathComponent(path), atomically: true, encoding: .utf8)
+        }
+
+        let tree = ConfigTreeDiscovery().discover(in: root)
+        let named = tree.configs.map { config in
+            CustomRuleConflictDetector()
+                .conflicts(in: config, of: tree, builtInRuleIdentifiers: ["force_cast", "todo"])
+                .map(\.ruleIdentifier)
+        }
+        #expect(named == [["force_cast", "todo"], ["todo"]])
     }
 
     @Test("end-to-end: detect the leading_whitespace collision in a real config")

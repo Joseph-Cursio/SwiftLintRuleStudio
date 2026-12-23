@@ -182,9 +182,6 @@ Feature: The rules a project defines itself, under custom_rules
         | rule             |
         | force_unwrapping |
 
-    # The app looks only at the rules the folder's own file defines:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/300
-    @wip
     Scenario Outline: A rule that the file's <link> defines is in the warning too
       Given the file .swiftlint.yml:
         """yaml
@@ -205,9 +202,6 @@ Feature: The rules a project defines itself, under custom_rules
         | parent_config |
         | child_config  |
 
-    # The app warns all the same:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/300
-    @wip
     Scenario: A rule with settings SwiftLint can't use shares nothing, since it doesn't run
       Given the file .swiftlint.yml:
         """yaml

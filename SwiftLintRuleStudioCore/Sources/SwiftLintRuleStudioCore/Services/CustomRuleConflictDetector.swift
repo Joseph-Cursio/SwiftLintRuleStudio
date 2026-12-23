@@ -6,8 +6,6 @@
 //  SwiftLint rule. SwiftLint emits no warning for this, so the app surfaces it.
 //
 
-import Yams
-
 /// Finds custom rules that shadow a built-in rule of the same name.
 public struct CustomRuleConflictDetector {
     /// Creates a detector.
@@ -31,21 +29,11 @@ public struct CustomRuleConflictDetector {
             .map(CustomRuleConflict.init(ruleIdentifier:))
     }
 
-    /// The custom-rule identifiers declared in a parsed config — the keys of its
-    /// `custom_rules` mapping (preserved as a passthrough node, since the engine
-    /// doesn't model custom rules).
+    /// The custom rules SwiftLint can use, of `config` and of the configs it knows to be linked to it (see
+    /// ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)``). One with settings SwiftLint can't use never
+    /// runs, so its name does no harm.
     public func customRuleIdentifiers(in config: YAMLConfig) -> Set<String> {
-        guard let node = config.passthroughNodes["custom_rules"],
-              case .mapping(let mapping) = node else {
-            return []
-        }
-        var identifiers: Set<String> = []
-        for (keyNode, _) in mapping {
-            if let key = keyNode.string {
-                identifiers.insert(key)
-            }
-        }
-        return identifiers
+        config.ruleListSequence.usableCustomRules
     }
 
     /// Convenience: conflicts for a parsed config against a built-in catalog.
@@ -57,5 +45,19 @@ public struct CustomRuleConflictDetector {
             customRuleIdentifiers: customRuleIdentifiers(in: config),
             builtInRuleIdentifiers: builtInRuleIdentifiers
         )
+    }
+
+    /// The conflicts to show with one of `tree`'s configs: those of the rules it defines, and for the root's, of
+    /// those that the configs it pulls in define.
+    public func conflicts(
+        in discovered: DiscoveredConfig,
+        of tree: ConfigTree,
+        builtInRuleIdentifiers: Set<String>
+    ) -> [CustomRuleConflict] {
+        guard var config = discovered.config else { return [] }
+        if discovered.isRoot {
+            config.linkedRules = LinkedRuleLists(tree.rootGraph.filter { !$0.isRoot })
+        }
+        return conflicts(in: config, builtInRuleIdentifiers: builtInRuleIdentifiers)
     }
 }

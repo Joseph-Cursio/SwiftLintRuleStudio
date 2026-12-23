@@ -26,11 +26,9 @@ extension RuleStudioWorld {
         guard let config = tree.configs.first(where: { names.contains($0.id) }) else {
             throw StepFailure("The Config Map doesn't list \(folder).")
         }
-        return config.config.map { config in
-            CustomRuleConflictDetector()
-                .conflicts(in: config, builtInRuleIdentifiers: RuleKinds(rules).identifiers)
-                .map(\.ruleIdentifier)
-        } ?? []
+        return CustomRuleConflictDetector()
+            .conflicts(in: config, of: tree, builtInRuleIdentifiers: RuleKinds(rules).identifiers)
+            .map(\.ruleIdentifier)
     }
 
     private func configTree() throws -> ConfigTree {

@@ -29,6 +29,6 @@ struct CustomRuleConflictBannerTests {
 
         let advisory = try #require(texts.first { $0.contains("leading_whitespace") })
         #expect(advisory.contains("built-in"))
-        #expect(advisory.contains("consider renaming"))
+        #expect(advisory.contains("Consider renaming"))
     }
 }
