@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A suppressed or resolved violation keeps its own mark when the same rule is broken more than once in its line. Before, the next analysis put the first one's mark on all of them, so suppressing the second one was forgotten, and suppressing the first also hid any other. If an edit to the line leaves it unclear which of them had the mark, they are all listed as new
 - The Violation Inspector shows the right path for a file in a folder beside the workspace whose name starts with the workspace's, such as `../AppShared` for a workspace `App`. Before, it cut the path to `Shared/A.swift`, so Open in Xcode couldn't find the file. A suppressed or resolved violation in such a file has to be marked again once
 - The sandboxed Explorer edition no longer quits on some configurations SwiftLint itself stops on (#177). It now names the file and says what is wrong with it when a `.swiftlint.yml` has a list or a mapping for a key, as in `[a, b]: c`, or when SwiftLint's saved copy of a remote `parent_config` or `child_config` requires another SwiftLint version. A nested `.swiftlint.yml` saved half-typed while an analysis starts no longer ends the app either
 - A list or a mapping for a key no longer makes Studio quit during a Rule Audit. The app says it can't read such a file, where it used to leave the entry out, and when `swiftlint` crashes the error says so
