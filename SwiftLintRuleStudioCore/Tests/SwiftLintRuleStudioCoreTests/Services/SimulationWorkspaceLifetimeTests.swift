@@ -110,6 +110,26 @@ struct SimulationWorkspaceLifetimeTests {
         #expect(!MirrorLock.isHeld(in: folder))
     }
 
+    @Test("letting go of a lock frees it though a starting process still has a copy", arguments: [true, false])
+    func lettingGoFreesALockAProcessCopied(callsRelease: Bool) throws {
+        // A process being started has a copy of every descriptor until its program runs, and an
+        // `flock` outlives a `close` while any copy is open.
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MirrorLockTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        var lock: MirrorLock? = try MirrorLock.acquire(in: folder)
+        let copy = dup(try #require(lock).descriptor)
+        try #require(copy >= 0)
+        defer { close(copy) }
+        #expect(MirrorLock.isHeld(in: folder))
+
+        if callsRelease { lock?.release() } else { lock = nil }
+
+        #expect(!MirrorLock.isHeld(in: folder))
+    }
+
     @Test("a sweep leaves a live mirror however old it looks, and removes it once it is let go")
     func liveMirrorSurvivesASweep() throws {
         // An audit left running overnight keeps its mirror's dates; only its lock says it's live.

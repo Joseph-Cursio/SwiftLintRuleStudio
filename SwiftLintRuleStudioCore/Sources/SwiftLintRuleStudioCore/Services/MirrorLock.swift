@@ -19,14 +19,15 @@ import Foundation
 /// and leaves any mirror whose lock is held, by this app or another copy of it.
 nonisolated final class MirrorLock: @unchecked Sendable {
     private let lock = NSLock()
-    private var descriptor: Int32
+    /// The open lock file, or -1 once released. Tests copy it, as a starting process does.
+    private(set) var descriptor: Int32
 
     private init(descriptor: Int32) {
         self.descriptor = descriptor
     }
 
     deinit {
-        if descriptor >= 0 { close(descriptor) }
+        if descriptor >= 0 { Self.unlockAndClose(descriptor) }
     }
 
     /// Creates the lock file in `container` and takes the lock.
@@ -58,8 +59,15 @@ nonisolated final class MirrorLock: @unchecked Sendable {
     func release() {
         lock.withLock {
             guard descriptor >= 0 else { return }
-            close(descriptor)
+            Self.unlockAndClose(descriptor)
             descriptor = -1
         }
+    }
+
+    /// Unlocks, then closes. Closing alone frees the lock only once every copy of the descriptor
+    /// is closed, and a process being started anywhere in the app has one until its program runs.
+    private static func unlockAndClose(_ fileDescriptor: Int32) {
+        flock(fileDescriptor, LOCK_UN)
+        close(fileDescriptor)
     }
 }
