@@ -229,6 +229,54 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
         | force_cast | Sources/A.swift:15 |      |
         | force_cast | Sources/A.swift:18 |      |
 
+  Rule: The user can take a mark off again
+
+    Scenario: An unsuppressed violation counts again, without the reason
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule       | at                 | severity |
+        | force_cast | Sources/A.swift:12 | error    |
+      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
+      When the user unsuppresses force_cast at Sources/A.swift:12
+      Then the Dashboard shows 1 for Errors and 0 for Warnings
+      And Violations lists:
+        | rule       | at                 | mark |
+        | force_cast | Sources/A.swift:12 |      |
+      When the user suppresses force_cast at Sources/A.swift:12, since "Checked just above"
+      Then Violations lists:
+        | rule       | at                 | mark                           |
+        | force_cast | Sources/A.swift:12 | Suppressed: Checked just above |
+
+    # A resolved violation that SwiftLint still reports stays resolved until the user reopens it.
+    Scenario: A reopened violation stays open in the next analysis
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      And the user marks todo at Sources/B.swift:3 as resolved
+      When the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      Then Violations lists:
+        | rule | at                | mark     |
+        | todo | Sources/B.swift:3 | Resolved |
+      When the user reopens todo at Sources/B.swift:3
+      And the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      Then Violations lists:
+        | rule | at                | mark |
+        | todo | Sources/B.swift:3 |      |
+
+    Scenario: Taking one mark off leaves the other
+      Given the user analyzes the project, and SwiftLint reports:
+        | rule | at                |
+        | todo | Sources/B.swift:3 |
+      And the user suppresses todo at Sources/B.swift:3, since "Tracked elsewhere"
+      And the user marks todo at Sources/B.swift:3 as resolved
+      When the user reopens todo at Sources/B.swift:3
+      Then Violations lists:
+        | rule | at                | mark                          |
+        | todo | Sources/B.swift:3 | Suppressed: Tracked elsewhere |
+
   # The Dock badge and the notification after an analysis count as the Dashboard does. The cards above the list, and an
   # export, have every violation.
   Rule: A marked violation stays in the list, and the Dashboard and Rule Detail leave it out

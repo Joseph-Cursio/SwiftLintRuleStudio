@@ -15,6 +15,10 @@ public protocol ViolationStorageProtocol: Sendable {
     func fetchViolations(filter: ViolationFilter, workspaceId: UUID?) async throws -> [Violation]
     func suppressViolations(_ violationIds: [UUID], reason: String) async throws
     func resolveViolations(_ violationIds: [UUID]) async throws
+    /// Take the suppression off violations, and the reason with it.
+    func unsuppressViolations(_ violationIds: [UUID]) async throws
+    /// Mark resolved violations as open again.
+    func reopenViolations(_ violationIds: [UUID]) async throws
     func deleteViolations(for workspaceId: UUID) async throws
     func getViolationCount(filter: ViolationFilter, workspaceId: UUID?) async throws -> Int
     /// Remember that an analysis of the workspace finished, whatever it found.

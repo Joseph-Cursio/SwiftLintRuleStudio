@@ -11,7 +11,9 @@ import SwiftUI
 struct ViolationDetailView: View {
     let violation: Violation
     let onSuppress: (String) -> Void
+    let onUnsuppress: () -> Void
     let onResolve: () -> Void
+    let onReopen: () -> Void
 
     @State private var showSuppressDialog = false
     @State private var suppressReason = ""
@@ -45,7 +47,9 @@ struct ViolationDetailView: View {
                     violation: violation,
                     showSuppressDialog: $showSuppressDialog,
                     canSuppress: capabilities.contains(.suppressViolations),
-                    onResolve: onResolve
+                    onUnsuppress: onUnsuppress,
+                    onResolve: onResolve,
+                    onReopen: onReopen
                 )
             }
             .padding()

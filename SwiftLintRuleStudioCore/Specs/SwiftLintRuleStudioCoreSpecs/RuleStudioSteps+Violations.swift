@@ -22,6 +22,14 @@ extension RuleStudioSteps {
             let words = context.arguments.map(\.text)
             try await world.resolve(words[0], at: ViolationPlace(words[1]))
         }
+        try registry.define("the user unsuppresses {word} at {word}") { @MainActor world, context in
+            let words = context.arguments.map(\.text)
+            try await world.unsuppress(words[0], at: ViolationPlace(words[1]))
+        }
+        try registry.define("the user reopens {word} at {word}") { @MainActor world, context in
+            let words = context.arguments.map(\.text)
+            try await world.reopen(words[0], at: ViolationPlace(words[1]))
+        }
         try registry.define("the user quits the app and opens the project again") { @MainActor world, _ in
             try world.relaunch()
         }

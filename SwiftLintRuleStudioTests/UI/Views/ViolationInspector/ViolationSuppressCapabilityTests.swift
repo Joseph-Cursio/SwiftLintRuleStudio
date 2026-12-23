@@ -25,8 +25,11 @@ struct ViolationSuppressCapabilityTests {
             ViolationDetailActionsView(
                 violation: violation,
                 showSuppressDialog: .constant(false),
-                canSuppress: canSuppress
-            ) {}
+                canSuppress: canSuppress,
+                onUnsuppress: {},
+                onResolve: {},
+                onReopen: {}
+            )
         }
 
         #expect(shows("Suppress", in: actions(canSuppress: true)))
@@ -36,8 +39,18 @@ struct ViolationSuppressCapabilityTests {
 
     @Test("The Actions menu offers Suppress only where the edition has it, and Mark as Resolved always")
     func actionsMenu() {
-        let with = ViolationActionsMenu(canSuppress: true, onSuppress: {}, onResolve: {})
-        let without = ViolationActionsMenu(canSuppress: false, onSuppress: {}, onResolve: {})
+        func menu(canSuppress: Bool) -> ViolationActionsMenu {
+            ViolationActionsMenu(
+                selection: [],
+                canSuppress: canSuppress,
+                onSuppress: {},
+                onUnsuppress: {},
+                onResolve: {},
+                onReopen: {}
+            )
+        }
+        let with = menu(canSuppress: true)
+        let without = menu(canSuppress: false)
 
         #expect(shows("Suppress Selected", in: with))
         #expect(!shows("Suppress Selected", in: without))

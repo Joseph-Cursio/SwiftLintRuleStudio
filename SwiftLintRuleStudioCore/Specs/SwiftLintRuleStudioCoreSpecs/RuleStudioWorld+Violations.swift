@@ -111,6 +111,24 @@ extension RuleStudioWorld {
         try await app().storage.resolveViolations([violation.id])
     }
 
+    /// `When the user unsuppresses …`. The app offers this only for a suppressed one.
+    func unsuppress(_ rule: String, at place: ViolationPlace) async throws {
+        let violation = try await violation(of: rule, at: place)
+        guard violation.suppressed else {
+            throw StepFailure("The \(rule) at \(place.text) isn't suppressed, so the app has no Unsuppress for it.")
+        }
+        try await app().storage.unsuppressViolations([violation.id])
+    }
+
+    /// `When the user reopens …`. The app offers this only for a resolved one.
+    func reopen(_ rule: String, at place: ViolationPlace) async throws {
+        let violation = try await violation(of: rule, at: place)
+        guard violation.resolvedAt != nil else {
+            throw StepFailure("The \(rule) at \(place.text) isn't resolved, so the app has no Reopen for it.")
+        }
+        try await app().storage.reopenViolations([violation.id])
+    }
+
     /// The Dashboard's Errors and Warnings tiles.
     func dashboardCounts() async throws -> (errors: String, warnings: String) {
         let app = try app()

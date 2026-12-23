@@ -138,6 +138,19 @@ class MockViolationStorageForViewModel: ViolationStorageProtocol, @unchecked Sen
         }
     }
 
+    func unsuppressViolations(_ violationIds: [UUID]) throws {
+        for index in storedViolations.indices where violationIds.contains(storedViolations[index].id) {
+            storedViolations[index].suppressed = false
+            storedViolations[index].suppressionReason = nil
+        }
+    }
+
+    func reopenViolations(_ violationIds: [UUID]) throws {
+        for index in storedViolations.indices where violationIds.contains(storedViolations[index].id) {
+            storedViolations[index].resolvedAt = nil
+        }
+    }
+
     func deleteViolations(for _: UUID) throws {
         storedViolations.removeAll()
     }

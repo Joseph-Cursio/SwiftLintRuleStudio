@@ -58,24 +58,29 @@ extension ViolationInspectorViewModel {
     }
 
     func suppressSelectedViolations(reason: String) async throws {
-        guard workspaceId != nil else { return }
-        let ids = Array(selectedViolationIds)
-        try await violationStorage.suppressViolations(ids, reason: reason)
-        // Suppression is a DB mutation — repaint from storage rather than re-linting.
-        try await reloadViolationsFromStorage()
-        // Clear only the ids we processed — a selection the user made while this was
-        // in flight must survive.
-        selectedViolationIds.subtract(ids)
+        try await change(selectedViolationIds) { try await violationStorage.suppressViolations($0, reason: reason) }
+    }
+
+    func unsuppressViolations(_ identifiers: Set<UUID>) async throws {
+        try await change(identifiers) { try await violationStorage.unsuppressViolations($0) }
     }
 
     func resolveSelectedViolations() async throws {
+        try await change(selectedViolationIds) { try await violationStorage.resolveViolations($0) }
+    }
+
+    func reopenViolations(_ identifiers: Set<UUID>) async throws {
+        try await change(identifiers) { try await violationStorage.reopenViolations($0) }
+    }
+
+    private func change(_ identifiers: Set<UUID>, by update: ([UUID]) async throws -> Void) async throws {
         guard workspaceId != nil else { return }
-        let ids = Array(selectedViolationIds)
-        try await violationStorage.resolveViolations(ids)
-        // Resolution is a DB mutation — repaint from storage rather than re-linting.
+        try await update(Array(identifiers))
+        // A mark is a DB mutation — repaint from storage rather than re-linting.
         try await reloadViolationsFromStorage()
-        // Clear only the ids we processed (see suppressSelectedViolations).
-        selectedViolationIds.subtract(ids)
+        // Clear only the ids we processed — a selection the user made while this was
+        // in flight must survive.
+        selectedViolationIds.subtract(identifiers)
     }
 }
 

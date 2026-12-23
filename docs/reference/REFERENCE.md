@@ -300,7 +300,7 @@ Selecting a violation opens its detail in the right panel.
 | **Rule** | `ruleID` as a title |
 | **Location** | File path, line number, column (optional) |
 | **Message** | Full violation message text |
-| **Actions** | Suppress button (SwiftLint Rule Studio only, if not already suppressed); Mark as Resolved button (if not already resolved) |
+| **Actions** | Suppress button, or Unsuppress if the violation is suppressed (SwiftLint Rule Studio only); Mark as Resolved button, or Reopen if it is resolved |
 
 ### Suppress Action
 
@@ -310,11 +310,13 @@ The violation is marked as suppressed in the app's own database, with the reason
 
 To suppress multiple violations at once, select them in the list and use **Actions → Suppress Selected** (⌘⇧S).
 
-Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the button, the menu item and the Suppressed count.
+**Unsuppress** in the detail panel takes the mark off the violation shown there, and the reason with it. For several violations, use **Actions → Unsuppress Selected**, which is in the menu when a selected violation is suppressed.
+
+Suppress is in SwiftLint Rule Studio only; Rule Explorer for SwiftLint, the App Store edition, leaves out the buttons, the menu items and the Suppressed count.
 
 ### Mark as Resolved
 
-To mark violations as resolved, use the button in the detail panel, or **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected.
+To mark violations as resolved, use the button in the detail panel, or **Actions → Mark as Resolved** (⌘⇧R) from the toolbar when violations are selected. A violation that SwiftLint still reports stays resolved until you click **Reopen**, or use **Actions → Reopen** for several.
 
 ### How Long a Mark Lasts
 

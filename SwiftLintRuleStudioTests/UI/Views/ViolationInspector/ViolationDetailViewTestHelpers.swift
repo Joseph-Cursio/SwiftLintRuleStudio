@@ -52,7 +52,9 @@ enum ViolationDetailViewTestHelpers {
         let view = ViolationDetailView(
             violation: violation,
             onSuppress: { _ in },
-            onResolve: {}
+            onUnsuppress: {},
+            onResolve: {},
+            onReopen: {}
         )
         .environment(\.dependencies, container)
 

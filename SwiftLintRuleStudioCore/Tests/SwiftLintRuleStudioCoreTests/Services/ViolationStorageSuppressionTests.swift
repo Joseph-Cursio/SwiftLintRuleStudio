@@ -74,6 +74,27 @@ struct ViolationStorageSuppressionTests {
         #expect(second.resolvedAt != nil)
     }
 
+    @Test("A mark comes off the violations it's taken off, and only that mark")
+    func takesMarksOff() async throws {
+        let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()
+        let workspaceId = UUID()
+        let violations = (0..<3).map { _ in ViolationStorageTestHelpers.createTestViolation() }
+        let identifiers = violations.map(\.id)
+        try await storage.storeViolations(violations, for: workspaceId)
+        try await storage.suppressViolations(identifiers, reason: "Not applicable")
+        try await storage.resolveViolations(identifiers)
+
+        try await storage.unsuppressViolations([identifiers[0]])
+        try await storage.reopenViolations([identifiers[1]])
+
+        let fetched = try await storage.fetchViolations(filter: .all, workspaceId: workspaceId)
+        let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
+        let stored = try identifiers.map { try #require(byID[$0]) }
+        #expect(stored.map(\.suppressed) == [false, true, true])
+        #expect(stored.map(\.suppressionReason) == [nil, "Not applicable", "Not applicable"])
+        #expect(stored.map { $0.resolvedAt != nil } == [true, false, true])
+    }
+
     @Test("Only open violations count as current for a rule")
     func countsOpenViolations() async throws {
         let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()

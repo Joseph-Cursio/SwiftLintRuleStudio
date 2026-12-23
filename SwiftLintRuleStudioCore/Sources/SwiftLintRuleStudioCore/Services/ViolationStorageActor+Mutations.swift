@@ -215,6 +215,26 @@ extension ViolationStorageActor {
         try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 2)
     }
 
+    /// Take the suppression off violations, and the reason with it
+    public func unsuppressViolations(_ violationIds: [UUID]) throws {
+        try clearMark("suppressed = 0, suppression_reason = NULL", of: violationIds)
+    }
+
+    /// Mark resolved violations as open again
+    public func reopenViolations(_ violationIds: [UUID]) throws {
+        try clearMark("resolved_at = NULL", of: violationIds)
+    }
+
+    private func clearMark(_ assignments: String, of violationIds: [UUID]) throws {
+        guard let database else {
+            throw ViolationStorageError.databaseNotOpen
+        }
+
+        let placeholders = violationIds.map { _ in "?" }.joined(separator: ", ")
+        let statement = try database.prepare("UPDATE violations SET \(assignments) WHERE id IN (\(placeholders));")
+        try bindIDsAndExecute(statement, in: database, violationIds: violationIds, startIndex: 1)
+    }
+
     /// Delete all violations for a workspace, and the record of its analysis: with the results
     /// gone, having none no longer means that the workspace is clean.
     public func deleteViolations(for workspaceId: UUID) throws {

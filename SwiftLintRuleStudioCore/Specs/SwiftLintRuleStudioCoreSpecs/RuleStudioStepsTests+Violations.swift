@@ -148,6 +148,18 @@ extension RuleStudioStepsTests {
             message: "Violations lists no todo at A.swift:4"
         ),
         FailingCase(
+            testDescription: "a violation unsuppressed that isn't suppressed",
+            steps: analyzed + "    When the user unsuppresses todo at A.swift:3:4\n",
+            failingStep: "the user unsuppresses todo at A.swift:3:4",
+            message: "The todo at A.swift:3:4 isn't suppressed"
+        ),
+        FailingCase(
+            testDescription: "a violation reopened that isn't resolved",
+            steps: analyzed + "    When the user reopens todo at A.swift:3:4\n",
+            failingStep: "the user reopens todo at A.swift:3:4",
+            message: "The todo at A.swift:3:4 isn't resolved"
+        ),
+        FailingCase(
             testDescription: "a line that is two lines of code",
             steps: """
                     Given \(reports)

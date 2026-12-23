@@ -25,6 +25,8 @@ private final class FailingViolationStorage: ViolationStorageProtocol, @unchecke
     func fetchViolations(filter _: ViolationFilter, workspaceId _: UUID?) throws -> [Violation] { throw ReadError() }
     func suppressViolations(_: [UUID], reason _: String) throws { throw ReadError() }
     func resolveViolations(_: [UUID]) throws { throw ReadError() }
+    func unsuppressViolations(_: [UUID]) throws { throw ReadError() }
+    func reopenViolations(_: [UUID]) throws { throw ReadError() }
     func deleteViolations(for _: UUID) throws { throw ReadError() }
     func getViolationCount(filter _: ViolationFilter, workspaceId _: UUID?) throws -> Int { throw ReadError() }
     func recordAnalysis(of _: UUID, at _: Date) throws { throw ReadError() }

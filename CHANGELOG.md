@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- A suppressed or resolved violation can be opened again (#283), with **Unsuppress** and **Reopen** in its details, and in the Actions menu for several at once
+
 ### Changed
 - Rule Detail, the number on the Dock icon and the notification after an analysis count only open violations, as the Dashboard does (#283). Rule Detail counted resolved ones, and the other two counted suppressed ones too
 - Configuration backups are kept in the app's own folder (`~/Library/Application Support/SwiftLintRuleStudio/Config Backups/`, inside the container for the sandboxed Explorer edition) instead of beside `.swiftlint.yml`, where each save left an untracked `.swiftlint.yml.<timestamp>.backup` in the project. Each configuration keeps 50 backups in all: the oldest, even after it has been restored (#154), plus the 49 newest. Version History still lists backups an earlier version left in the project folder, and offers to move them out (the originals go to the Trash, and the moved copies are never pruned automatically); nothing moves them automatically.

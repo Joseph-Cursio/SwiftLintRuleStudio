@@ -32,6 +32,10 @@ extension ViolationInspectorViewModel {
         return "\(count) \(kind)violation\(count == 1 ? "" : "s")\(state)"
     }
 
+    var selectedViolations: [Violation] {
+        violations.filter { selectedViolationIds.contains($0.id) }
+    }
+
     var errorCount: Int {
         filteredViolations.filter { $0.severity == .error }.count
     }
