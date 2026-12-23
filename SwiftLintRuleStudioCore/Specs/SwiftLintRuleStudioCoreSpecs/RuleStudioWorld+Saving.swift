@@ -5,11 +5,11 @@ import SwiftLintRuleStudioCore
 extension RuleStudioWorld {
     /// Changes the settings the file has for `rule` and saves it. A change that leaves them as they are fails the step,
     /// since the app would have nothing to save.
-    func changeSettings(of rule: String, _ body: (inout RuleConfiguration) -> Void) throws {
+    func changeSettings(of rule: String, _ body: (inout RuleConfiguration) throws -> Void) throws {
         var changed = try requireConfig()
         let current = changed.settings(of: rule)
         var settings = current ?? RuleConfiguration(enabled: true)
-        body(&settings)
+        try body(&settings)
         guard settings != current else {
             throw StepFailure("The file has these settings for \(rule) already, so there is nothing to save.")
         }

@@ -3,7 +3,7 @@ import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 
 /// Takes SwiftLint's place in Rule Audit, which counts what SwiftLint reports for the audit's copy of the project, and
-/// in an analysis, whose report the scenario gives.
+/// in an analysis, whose report the scenario gives. It also prints a rule's options, which the scenario gives too.
 ///
 /// For the audit it holds what the project's Swift files break, and finds it where the configs in that copy run the
 /// rule. It reads them as the Config Map does. That the Config Map and Rule Audit agree with SwiftLint has tests of its
@@ -34,6 +34,10 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
     let rules: [SwiftLintRuleStudioCore.Rule]
     /// What an analysis reports, as JSON. Without it, an analysis fails.
     var report: Data?
+    /// What `swiftlint rules` prints for a rule, by the rule's name.
+    var ruleDetails: [String: String] = [:]
+    /// What `swiftlint generate-docs` writes for a rule, by the rule's name.
+    var ruleDocs: [String: String] = [:]
     /// What the audit asked for in vain, if anything.
     private(set) var notCovered: NotCovered?
 
@@ -116,8 +120,14 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
     func detectSwiftLintPath() throws -> URL { throw NotCovered(what: "a search for the command") }
     func getVersion() throws -> String { throw NotCovered(what: "versions") }
     func executeRulesCommand() throws -> Data { throw NotCovered(what: "the list of rules") }
-    func executeRuleDetailCommand(ruleId _: String) throws -> Data { throw NotCovered(what: "a rule's details") }
-    func generateDocsForRule(ruleId _: String) throws -> String { throw NotCovered(what: "a rule's documentation") }
+    func executeRuleDetailCommand(ruleId: String) throws -> Data {
+        guard let details = ruleDetails[ruleId] else { throw NotCovered(what: "the details of \(ruleId)") }
+        return Data(details.utf8)
+    }
+    func generateDocsForRule(ruleId: String) throws -> String {
+        guard let docs = ruleDocs[ruleId] else { throw NotCovered(what: "the documentation of \(ruleId)") }
+        return docs
+    }
     func executeLintCommand(configPath _: URL?, workspacePath _: URL) throws -> Data {
         guard let report else { throw Stop(configurationFile: nil) }
         return report

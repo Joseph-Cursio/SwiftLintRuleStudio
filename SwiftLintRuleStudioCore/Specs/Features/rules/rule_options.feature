@@ -1,0 +1,506 @@
+Feature: The options of a rule that Rule Detail offers, and what it shows for them
+  Many rules have options besides their severity, such as line_length's limits. The app has no list of its own: it asks
+  the SwiftLint installed, which prints a rule's options with their defaults, and makes a form of them. While the rule is
+  on, Rule Detail shows that form. The Explorer edition never has one: the SwiftLint built into it doesn't give the app a
+  rule's options.
+
+  What SwiftLint prints here is what SwiftLint 0.65.1 prints. What a save does to the lines of the file is in
+  saving/keeping_the_file.feature.
+
+  Rule: The form has what SwiftLint prints, in the same order
+
+    # The severity isn't among them. It is set in the Rule Browser, with Set Severity.
+    Scenario: Numbers, switches, texts and lists
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - indentation_width
+          - sorted_imports
+          - implicit_return
+        """
+      And SwiftLint prints these options of indentation_width:
+        """yaml
+        indentation_width:
+          severity: warning
+          indentation_width: 4
+          include_comments: true
+          include_compiler_directives: true
+          include_multiline_strings: true
+          include_multiline_conditions: false
+        """
+      And SwiftLint prints these options of sorted_imports:
+        """yaml
+        sorted_imports:
+          severity: warning
+          grouping: names
+        """
+      And SwiftLint prints these options of implicit_return:
+        """yaml
+        implicit_return:
+          severity: warning
+          included: [closure, function, getter, initializer, subscript]
+        """
+      Then Rule Detail offers these options of indentation_width:
+        | option                       | control | value | default |
+        | indentation_width            | number  | 4     | 4       |
+        | include_comments             | switch  | true  | true    |
+        | include_compiler_directives  | switch  | true  | true    |
+        | include_multiline_strings    | switch  | true  | true    |
+        | include_multiline_conditions | switch  | false | false   |
+      And Rule Detail offers these options of sorted_imports:
+        | option   | control | value | default |
+        | grouping | text    | names | names   |
+      And Rule Detail offers these options of implicit_return:
+        | option   | control | value                                               | default                                             |
+        | included | list    | [closure, function, getter, initializer, subscript] | [closure, function, getter, initializer, subscript] |
+
+    Scenario: A rule with nothing but a severity
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And SwiftLint prints these options of force_cast:
+        """yaml
+        force_cast:
+          severity: error
+        """
+      Then Rule Detail offers no options of force_cast
+
+    # The \+ isn't YAML, so the app gives up on all six options:
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/310
+    @wip
+    Scenario: A text that SwiftLint prints with a backslash in it
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - file_name
+        """
+      And SwiftLint prints these options of file_name:
+        """yaml
+        file_name:
+          severity: warning
+          excluded: ["LinuxMain.swift", "main.swift"]
+          excluded_paths: []
+          prefix_pattern: ""
+          suffix_pattern: "\+.*"
+          nested_type_separator: "."
+          require_fully_qualified_names: false
+        """
+      Then Rule Detail offers these options of file_name:
+        | option                        | control | value                         | default                       |
+        | excluded                      | list    | [LinuxMain.swift, main.swift] | [LinuxMain.swift, main.swift] |
+        | excluded_paths                | list    | []                            | []                            |
+        | prefix_pattern                | text    | ""                            | ""                            |
+        | suffix_pattern                | text    | \\+.*                         | \\+.*                         |
+        | nested_type_separator         | text    | .                             | .                             |
+        | require_fully_qualified_names | switch  | false                         | false                         |
+
+  Rule: Some options are left to the file
+
+    # The form has no control for a block of its own, such as a length's two levels, or for a number with decimals. It
+    # says nothing about either. Should it name what it leaves out?
+    @undecided
+    Scenario: Options that are blocks, and numbers with decimals
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And SwiftLint prints these options of type_name:
+        """yaml
+        type_name:
+          min_length:
+            warning: 3
+            error: 0
+          max_length:
+            warning: 40
+            error: 1000
+          excluded: []
+          allowed_symbols: []
+          unallowed_symbols_severity: error
+          validates_start_with_lowercase: error
+          validate_protocols: true
+        """
+      And SwiftLint prints these options of deployment_target:
+        """yaml
+        deployment_target:
+          severity: warning
+          iOSApplicationExtension_deployment_target: 7.0
+          iOS_deployment_target: 7.0
+          macOSApplicationExtension_deployment_target: 10.9
+          macOS_deployment_target: 10.9
+          tvOSApplicationExtension_deployment_target: 9.0
+          tvOS_deployment_target: 9.0
+          watchOSApplicationExtension_deployment_target: 1.0
+          watchOS_deployment_target: 1.0
+        """
+      Then Rule Detail offers these options of type_name:
+        | option                         | control | value | default |
+        | excluded                       | list    | []    | []      |
+        | allowed_symbols                | list    | []    | []      |
+        | unallowed_symbols_severity     | text    | error | error   |
+        | validates_start_with_lowercase | text    | error | error   |
+        | validate_protocols             | switch  | true  | true    |
+      And Rule Detail offers no options of deployment_target
+
+    # file_header has four options, such as required_string, and none has a default.
+    Scenario: SwiftLint doesn't print an option that has no default
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - file_header
+        file_header:
+          required_string: "// Copyright"
+        """
+      And SwiftLint prints these options of file_header:
+        """yaml
+        file_header:
+          severity: warning
+        """
+      Then Rule Detail offers no options of file_header
+
+    Scenario: SwiftLint prints a pattern of the options, not the options
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - required_enum_case
+        """
+      And SwiftLint prints these options of required_enum_case:
+        """yaml
+        required_enum_case:
+          {Protocol Name}:
+            {Case Name 1}: {warning|error}
+            {Case Name 2}: {warning|error}
+        """
+      Then Rule Detail offers no options of required_enum_case
+
+    Scenario: A save keeps what the form leaves out
+      Given the .swiftlint.yml:
+        """yaml
+        type_name:
+          min_length:
+            warning: 2
+          max_length: 50
+          excluded:
+            - ID
+        """
+      And SwiftLint prints these options of type_name:
+        """yaml
+        type_name:
+          min_length:
+            warning: 3
+            error: 0
+          max_length:
+            warning: 40
+            error: 1000
+          excluded: []
+          allowed_symbols: []
+          unallowed_symbols_severity: error
+          validates_start_with_lowercase: error
+          validate_protocols: true
+        """
+      When the user saves these settings of type_name:
+        | setting            | value |
+        | validate_protocols | false |
+      Then the .swiftlint.yml is now:
+        """yaml
+        type_name:
+          excluded:
+            - ID
+          max_length: 50
+          min_length:
+            warning: 2
+          validate_protocols: false
+        """
+
+  Rule: An option shows the file's value where it has one, and SwiftLint's default elsewhere
+
+    Scenario: Some options are in the file
+      Given the .swiftlint.yml:
+        """yaml
+        cyclomatic_complexity:
+          warning: 15
+          error: 25
+        """
+      And SwiftLint prints these options of cyclomatic_complexity:
+        """yaml
+        cyclomatic_complexity:
+          warning: 10
+          error: 20
+          ignores_case_statements: false
+        """
+      Then Rule Detail offers these options of cyclomatic_complexity:
+        | option                  | control | value | default |
+        | warning                 | number  | 15    | 10      |
+        | error                   | number  | 25    | 20      |
+        | ignores_case_statements | switch  | false | false   |
+
+    Scenario: The file has them under the rule's old name
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - unused_parameter
+        variable_name:
+          excluded:
+            - id
+            - x
+        """
+      And SwiftLint prints these options of identifier_name:
+        """yaml
+        identifier_name:
+          min_length:
+            warning: 3
+            error: 2
+          max_length:
+            warning: 40
+            error: 60
+          excluded: ["^id$"]
+          allowed_symbols: []
+          unallowed_symbols_severity: error
+          validates_start_with_lowercase: error
+          additional_operators: []
+        """
+      Then Rule Detail offers these options of identifier_name:
+        | option                         | control | value   | default |
+        | excluded                       | list    | [id, x] | [^id$]  |
+        | allowed_symbols                | list    | []      | []      |
+        | unallowed_symbols_severity     | text    | error   | error   |
+        | validates_start_with_lowercase | text    | error   | error   |
+        | additional_operators           | list    | []      | []      |
+
+    # SwiftLint reads all of these, and the form shows the defaults, 50 and 100 and an empty list. A save of another
+    # option then replaces the first:
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/311
+    @wip
+    Scenario: Two limits in a list, and one text where a list can be
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: [60, 120]
+        explicit_type_interface:
+          excluded: local
+        opt_in_rules:
+          - explicit_type_interface
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      And SwiftLint prints these options of explicit_type_interface:
+        """yaml
+        explicit_type_interface:
+          severity: warning
+          excluded: []
+          allow_redundancy: false
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value | default |
+        | warning | number  | 60    | 50      |
+        | error   | number  | 120   | 100     |
+      And Rule Detail offers these options of explicit_type_interface:
+        | option           | control | value   | default |
+        | excluded         | list    | [local] | []      |
+        | allow_redundancy | switch  | false   | false   |
+
+    # The form shows the defaults, 50 and 100. A save of one option then drops the other, since SwiftLint takes a rule's
+    # settings from one file, the last that has any:
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/312
+    @wip
+    Scenario: The options a parent_config sets
+      Given the file team.yml:
+        """yaml
+        function_body_length:
+          warning: 60
+          error: 120
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value | default |
+        | warning | number  | 60    | 50      |
+        | error   | number  | 120   | 100     |
+
+  Rule: A save writes the options that differ from their default
+
+    Scenario: An option set to its default leaves the file
+      Given the .swiftlint.yml:
+        """yaml
+        indentation_width:
+          indentation_width: 2
+          include_comments: false
+        opt_in_rules:
+          - indentation_width
+        """
+      And SwiftLint prints these options of indentation_width:
+        """yaml
+        indentation_width:
+          severity: warning
+          indentation_width: 4
+          include_comments: true
+          include_compiler_directives: true
+          include_multiline_strings: true
+          include_multiline_conditions: false
+        """
+      When the user saves these settings of indentation_width:
+        | setting                   | value |
+        | indentation_width         | 4     |
+        | include_multiline_strings | false |
+      Then the .swiftlint.yml is now:
+        """yaml
+        indentation_width:
+          include_comments: false
+          include_multiline_strings: false
+        opt_in_rules:
+          - indentation_width
+        """
+
+    # Beside a warning level, SwiftLint goes by an error level only if the file has one. The app leaves 100 out all the
+    # same, since it is the default:
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/308
+    @wip
+    Scenario: A new warning level leaves the error level as it was
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      When the user saves these settings of function_body_length:
+        | setting | value |
+        | warning | 60    |
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        function_body_length:
+          error: 100
+          warning: 60
+        """
+
+    # The app takes error out, though it isn't what the user changed. The issue is the same.
+    @wip
+    Scenario: Another option leaves the error level in the file
+      Given the .swiftlint.yml:
+        """yaml
+        function_parameter_count:
+          warning: 6
+          error: 8
+        """
+      And SwiftLint prints these options of function_parameter_count:
+        """yaml
+        function_parameter_count:
+          warning: 5
+          error: 8
+          ignores_default_parameters: true
+        """
+      When the user saves these settings of function_parameter_count:
+        | setting                    | value |
+        | ignores_default_parameters | false |
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_parameter_count:
+          warning: 6
+          error: 8
+          ignores_default_parameters: false
+        """
+
+    # Should the severity be there? It is SwiftLint's own for the rule. The app adds it when the file has nothing for the
+    # rule yet.
+    @undecided
+    Scenario: A rule's first option brings the default severity along
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And SwiftLint prints these options of trailing_whitespace:
+        """yaml
+        trailing_whitespace:
+          severity: warning
+          ignores_empty_lines: false
+          ignores_comments: true
+        """
+      When the user saves these settings of trailing_whitespace:
+        | setting             | value |
+        | ignores_empty_lines | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        trailing_whitespace:
+          ignores_empty_lines: true
+          severity: warning
+        """
+
+  Rule: A list is saved whole, once an entry is added or removed
+
+    Scenario: A list of texts
+      Given the .swiftlint.yml:
+        """yaml
+        private_unit_test:
+          severity: error
+        """
+      And SwiftLint prints these options of private_unit_test:
+        """yaml
+        private_unit_test:
+          severity: warning
+          test_parent_classes: ["QuickSpec", "XCTestCase"]
+        """
+      When the user saves these settings of private_unit_test:
+        | setting             | value                               |
+        | test_parent_classes | [QuickSpec, XCTestCase, MyTestCase] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        private_unit_test:
+          severity: error
+          test_parent_classes:
+            - QuickSpec
+            - XCTestCase
+            - MyTestCase
+        """
+
+    # The app writes each number as a text, '0', and SwiftLint then ignores all the rule's settings. The same goes for
+    # the lists of lists in file_types_order and type_contents_order:
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/309
+    @wip
+    Scenario: A list of numbers
+      Given the .swiftlint.yml:
+        """yaml
+        opt_in_rules:
+          - no_magic_numbers
+        no_magic_numbers:
+          allowed_numbers:
+            - 0
+            - 1
+            - 2
+        """
+      And SwiftLint prints these options of no_magic_numbers:
+        """yaml
+        no_magic_numbers:
+          severity: warning
+          test_parent_classes: ["QuickSpec", "XCTestCase"]
+          allowed_numbers: [0.0, 1.0, 100.0]
+        """
+      When the user saves these settings of no_magic_numbers:
+        | setting         | value         |
+        | allowed_numbers | [0, 1, 2, 60] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        opt_in_rules:
+          - no_magic_numbers
+        no_magic_numbers:
+          allowed_numbers:
+            - 0
+            - 1
+            - 2
+            - 60
+        """
