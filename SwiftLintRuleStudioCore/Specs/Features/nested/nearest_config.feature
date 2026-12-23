@@ -188,6 +188,140 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                          |
         | Only 2 rules run here — only_rules set by root. |
 
+  Rule: custom_rules shows as on where custom rules run, and beneath only_rules each one counts by name
+
+    # While custom_rules is in the list, SwiftLint adds the names of the custom rules each file defines as it reads that
+    # file. After that each name counts by itself. Until issue 265 was fixed, the Config Map took it for one rule.
+    Background:
+      Given the file ../Shared/base.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+          no_print:
+            regex: 'print\('
+        """
+
+    Scenario: Disabling custom_rules leaves them running, so it shows as on
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules: [custom_rules]
+        """
+      Then the Config Map shows these settings for root:
+        | rule         | state           | detail | set by             |
+        | custom_rules | on (only_rules) |        | ../Shared/base.yml |
+        | force_cast   | on (only_rules) |        | ../Shared/base.yml |
+        | no_dump      | on (only_rules) |        | ../Shared/base.yml |
+        | no_print     | on (only_rules) |        | ../Shared/base.yml |
+      And the Config Map says about root:
+        | notice                                                        |
+        | Only 3 rules run here — only_rules set by ../Shared/base.yml. |
+
+    Scenario: It shows as off once each of them is disabled by name
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules: [no_dump]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        disabled_rules: [no_print]
+        """
+      Then the Config Map shows these settings for root:
+        | rule         | state           | detail | set by             |
+        | custom_rules | on (only_rules) |        | ../Shared/base.yml |
+        | force_cast   | on (only_rules) |        | ../Shared/base.yml |
+        | no_dump      | off (disabled)  |        | root               |
+        | no_print     | on (only_rules) |        | ../Shared/base.yml |
+      And the Config Map shows these settings for Tests:
+        | rule         | state           | detail | set by             |
+        | custom_rules | off (disabled)  |        | Tests              |
+        | force_cast   | on (only_rules) |        | ../Shared/base.yml |
+        | no_dump      | off (disabled)  |        | root               |
+        | no_print     | off (disabled)  |        | Tests              |
+      And the Config Map says about Tests:
+        | notice                                                        |
+        | Only 1 rule runs here — only_rules set by ../Shared/base.yml. |
+
+    Scenario: Turning custom_rules on starts none of another file's
+      Given the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the file Sources/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [custom_rules]
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        opt_in_rules: [custom_rules, no_print]
+        """
+      Then the Config Map shows these settings for Sources:
+        | rule         | state                      | detail | set by  |
+        | custom_rules | off (no custom rule named) |        | Sources |
+        | force_cast   | on (only_rules)            |        | root    |
+      And the Config Map shows these settings for Tests:
+        | rule         | state           | detail | set by |
+        | custom_rules | on (opt-in)     |        | Tests  |
+        | force_cast   | on (only_rules) |        | root   |
+        | no_print     | on (opt-in)     |        | Tests  |
+
+    Scenario: A file's row in the list counts the custom rules its only_rules turns on
+      Given the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        custom_rules:
+          no_dump:
+            regex: 'dump\('
+          no_print:
+            regex: 'print\('
+        """
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | only 3 rules |
+
+    Scenario: custom_rules in a folder's only_rules starts none of the custom rules the root defines
+      Given the file .swiftlint.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        only_rules: [force_cast, custom_rules]
+        """
+      Then the Config Map shows these settings for Tests:
+        | rule         | state                      | detail | set by |
+        | custom_rules | off (no custom rule named) |        | Tests  |
+        | force_cast   | on (only_rules)            |        | Tests  |
+      And the Config Map says about Tests:
+        | notice                                           |
+        | Only 1 rule runs here — only_rules set by Tests. |
+      And the Config Map lists these folders:
+        | folder | notes           |
+        | root   | no rule changes |
+        | Tests  | only 1 rule     |
+
+    Scenario: Without only_rules, disabling custom_rules turns off a custom rule the file turns on
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [custom_rules]
+        opt_in_rules: [no_print]
+        custom_rules:
+          no_print:
+            regex: 'print\('
+        """
+      Then the Config Map shows these settings for root:
+        | rule         | state          | detail | set by |
+        | custom_rules | off (disabled) |        | root   |
+        | no_print     | off (disabled) |        | root   |
+
   Rule: The files the root names in parent_config and child_config are part of the root
 
     Scenario: They apply in every folder, the parent first and the child last

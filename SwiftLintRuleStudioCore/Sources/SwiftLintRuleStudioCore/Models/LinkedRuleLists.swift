@@ -95,7 +95,9 @@ nonisolated struct RuleListSequence: Equatable, Sendable {
     init(_ lists: [RuleLists]) {
         effective = lists[(lists.lastIndex { $0.only != nil } ?? 0)...]
         customRules = lists.reduce(into: []) { $0.formUnion($1.customRules) }
-        customRulesThatRun = customRules.isEmpty ? [] : CustomRuleMerge(lists, from: effective.startIndex).running
+        customRulesThatRun = customRules.isEmpty
+            ? []
+            : Set(CustomRuleMerge(lists, from: effective.startIndex).running.keys)
     }
 
     var isBeneathOnlyRules: Bool { effective.first?.only != nil }

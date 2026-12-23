@@ -49,6 +49,7 @@ struct ConfigVerificationHarnessTests {
                     rules: rules.map { ResolvedRuleDecision(identifier: $0, setBy: rootLayer) }
                 )
             },
+            rulesWithoutEffect: [],
             ruleConfigurations: [],
             notOptedInRules: [],
             lacksRuleKinds: false,

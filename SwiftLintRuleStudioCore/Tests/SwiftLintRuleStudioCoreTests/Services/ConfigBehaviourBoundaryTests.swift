@@ -85,7 +85,7 @@ struct ConfigBehaviourBoundaryTests {
     }
 
     @Test("the only_rules notice counts the rules, singular for one", arguments: [
-        ("only_rules: [todo]", "Only 1 rule run here"),
+        ("only_rules: [todo]", "Only 1 rule runs here"),
         ("only_rules: [todo, force_cast]", "Only 2 rules run here"),
     ])
     func onlyRulesNotice(config: String, expected: String) throws {

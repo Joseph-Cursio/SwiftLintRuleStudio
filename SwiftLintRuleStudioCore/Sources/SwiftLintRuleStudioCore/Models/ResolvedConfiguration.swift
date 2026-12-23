@@ -98,11 +98,23 @@ public struct ResolvedOnlyRules: Sendable {
     /// The rules that run, sorted, each under its current name and attributed to the
     /// layer that last added it.
     nonisolated public let rules: [ResolvedRuleDecision]
+    /// The custom rules that run. Each is in ``rules`` by its own name, and so is `custom_rules`, which stands for
+    /// them all.
+    nonisolated public let customRules: Set<String>
 
-    nonisolated public init(declaredBy: ConfigLayer, rules: [ResolvedRuleDecision]) {
+    nonisolated public init(
+        declaredBy: ConfigLayer,
+        rules: [ResolvedRuleDecision],
+        customRules: Set<String> = []
+    ) {
         self.declaredBy = declaredBy
         self.rules = rules
+        self.customRules = customRules
     }
+
+    /// How many rules run. `custom_rules` is none beside the custom rules it stands for, and in ``rules`` only
+    /// where one of them runs.
+    nonisolated public var count: Int { rules.count - (customRules.isEmpty ? 0 : 1) }
 
     /// The identifiers of the rules that run, sorted.
     nonisolated public var identifiers: [String] { rules.map(\.identifier) }
@@ -177,6 +189,10 @@ public struct ResolvedConfiguration: Sendable {
     /// ``analyzerRules`` hold only the decisions of the declaring layer and the
     /// layers beneath it: those above it no longer decide anything.
     nonisolated public let onlyRules: ResolvedOnlyRules?
+    /// What a list turns on beneath ``onlyRules`` that starts nothing, each attributed to the layer that lists it.
+    /// It is `custom_rules`, where SwiftLint goes by the names of the custom rules and none is on, or a custom rule
+    /// that only a later layer defines, which SwiftLint doesn't know yet when it reads the list.
+    nonisolated public let rulesWithoutEffect: [ResolvedRuleDecision]
     /// Per-rule configurations (severity/params), each with override history.
     nonisolated public let ruleConfigurations: [ResolvedRuleConfiguration]
     /// The rules among ``ruleConfigurations`` that are off because they are opt-in or
@@ -210,6 +226,7 @@ public struct ResolvedConfiguration: Sendable {
         optInRules: [ResolvedRuleDecision],
         analyzerRules: [ResolvedRuleDecision],
         onlyRules: ResolvedOnlyRules?,
+        rulesWithoutEffect: [ResolvedRuleDecision],
         ruleConfigurations: [ResolvedRuleConfiguration],
         notOptedInRules: Set<String>,
         lacksRuleKinds: Bool,
@@ -225,6 +242,7 @@ public struct ResolvedConfiguration: Sendable {
         self.optInRules = optInRules
         self.analyzerRules = analyzerRules
         self.onlyRules = onlyRules
+        self.rulesWithoutEffect = rulesWithoutEffect
         self.ruleConfigurations = ruleConfigurations
         self.notOptedInRules = notOptedInRules
         self.lacksRuleKinds = lacksRuleKinds
