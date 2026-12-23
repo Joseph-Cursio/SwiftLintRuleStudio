@@ -70,6 +70,13 @@ nonisolated extension PrivateLoop {
             links: [link("ws/App/Gen/Sub/loop", to: "..")],
             outcome: .lints(["ws/App/Gen/G.swift"])
         ),
+        Case(
+            testDescription: "loop kept out beside a name in `included` YAML takes for a number, and SwiftLint doesn't",
+            config: "included:\n  - 0x10\n  - Sources\n  - Vendor\nexcluded:\n  - vendor/gen\n",
+            files: ["ws/Vendor/V.swift", "ws/Vendor/Gen/G.swift"],
+            links: [link("ws/Vendor/Gen/loop", to: "..")],
+            outcome: .lints(["ws/Sources/A.swift", "ws/Vendor/V.swift"])
+        ),
         // Crashes, all.
         Case(
             testDescription: "loop in a folder an `included` pattern names",
@@ -131,8 +138,8 @@ nonisolated extension PrivateLoop {
             outcome: .refused(saying: "isn't valid YAML")
         ),
         Case(
-            testDescription: "name in `included` YAML can take for a number",
-            config: "included:\n  - 0x10\n  - Sources\nexcluded:\n  - vendor\n",
+            testDescription: "number in `included`",
+            config: "included:\n  - 2024\n  - Sources\nexcluded:\n  - vendor\n",
             links: [link("ws/Vendor/loop", to: "..")],
             outcome: .refused(saying: "something other than text")
         ),

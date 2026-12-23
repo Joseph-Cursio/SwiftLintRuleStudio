@@ -28,14 +28,14 @@ nonisolated struct RawConfigKeys: Sendable {
     /// A rule with settings under more than one of its names, which SwiftLint rejects.
     let ruleConfiguredTwice: String?
     /// Whether SwiftLint surely reads the keys that decide the files the same. Not when one holds
-    /// anything but text: Yams reads `0x10` as a number, and SwiftLint as a name.
+    /// anything but text: SwiftLint ignores a list with a number in it, but reads a `!!set`.
     let isExact: Bool
 
     /// The keys of the config at `url`, or nil when it can't be read or isn't YAML. SwiftLint takes
     /// one that holds no mapping, only comments say, as an empty one.
     static func read(_ url: URL) -> Self? {
         guard let text = try? String(contentsOf: url, encoding: .utf8),
-              case .success(let loaded) = Result(catching: { try Yams.load(yaml: text) }) else { return nil }
+              case .success(let loaded) = Result(catching: { try load(text) }) else { return nil }
         let dictionary = loaded as? [String: Any] ?? [:]
         return Self(
             excluded: strings(dictionary["excluded"]),
@@ -48,6 +48,18 @@ nonisolated struct RawConfigKeys: Sendable {
             isExact: ["excluded", "included"].allSatisfy { isText(dictionary[$0], orList: true) }
                 && ["parent_config", "child_config"].allSatisfy { isText(dictionary[$0], orList: false) }
         )
+    }
+
+    /// `text` as SwiftLint's `YamlParser` loads it. YAML takes `yes` for a switch and `0x10`, `1_000` and `1:30`
+    /// for numbers, but of those SwiftLint makes a switch only of `true` and `false`, in any case, and a number only
+    /// of what Swift reads as one. The others are text to it. Dates and nulls it reads as YAML does.
+    /// ``YAMLConfigurationEngine/parseScalarValue(_:)`` does the same.
+    private static func load(_ text: String) throws -> Any? {
+        var scalars = Constructor.defaultScalarMap
+        scalars[.bool] = { ["true": true, "false": false][$0.string.lowercased()] }
+        scalars[.int] = { Int($0.string) }
+        scalars[.float] = { Double($0.string) }
+        return try Yams.load(yaml: text, .default, Constructor(scalars))
     }
 
     /// SwiftLint reads the deprecated `enabled_rules` only where there is no `opt_in_rules` at all.
