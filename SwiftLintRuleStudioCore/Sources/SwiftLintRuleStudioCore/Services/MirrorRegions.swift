@@ -70,7 +70,7 @@ nonisolated struct MirrorRegions {
             Self.placeInContainer(of: folder, in: scope).map { Region(real: folder, mirror: $0) }
         }
         externals = further.enumerated().map { index, folder in
-            Region(real: folder, mirror: "\(MirrorScope.outsideFolderName)/\(index)/tree")
+            Region(real: folder, mirror: Self.outsidePath(index, of: folder))
         }
 
         func isLoose(_ file: String, outside folders: [String]) -> Bool {
@@ -95,9 +95,15 @@ nonisolated struct MirrorRegions {
                 return FileRegion(region: Region(real: folder, mirror: path), files: files, isBeside: true)
             }
             defer { nextOutside += 1 }
-            let mirror = "\(MirrorScope.outsideFolderName)/\(nextOutside)/tree"
-            return FileRegion(region: Region(real: folder, mirror: mirror), files: files, isBeside: false)
+            let region = Region(real: folder, mirror: Self.outsidePath(nextOutside, of: folder))
+            return FileRegion(region: region, files: files, isBeside: false)
         }
+    }
+
+    /// The place in the outside folder of the copy of `folder`, the one numbered `number` there. The accents and
+    /// the like in `folder`'s path are in it too, as they change what SwiftLint excludes in the copy.
+    private static func outsidePath(_ number: Int, of folder: String) -> String {
+        "\(MirrorScope.outsideFolderName)/\(number)\(StoredSpelling.marks(in: folder))/tree"
     }
 
     /// Where the real path `path` is in the mirror, or nil when no mirrored folder holds it.
@@ -142,14 +148,14 @@ nonisolated struct MirrorRegions {
     }
 
     /// `folder`'s place in the container: beneath the folder the container stands for, and not
-    /// under a name the container keeps for itself — or nil.
+    /// under a name the container keeps for itself — or nil. Spelled as stored.
     static func placeInContainer(of folder: String, in scope: MirrorScope) -> String? {
         let anchor = scope.anchor == "/" ? "" : scope.anchor
         guard folder != scope.anchor, folder.hasPrefix(anchor + "/") else { return nil }
         let path = String(folder.dropFirst(anchor.count + 1))
         let first = path.split(separator: "/").first.map(String.init) ?? ""
         guard ![MirrorScope.outsideFolderName, MirrorScope.lockFileName].contains(first) else { return nil }
-        return path
+        return StoredSpelling.ending(of: folder, asLongAs: path)
     }
 
     /// The folders not inside another of them, sorted.

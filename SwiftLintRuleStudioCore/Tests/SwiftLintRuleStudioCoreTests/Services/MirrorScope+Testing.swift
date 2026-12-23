@@ -26,7 +26,8 @@ extension MirrorScope {
             configGraph: configGraph,
             exclusions: exclusions,
             excludedPatterns: excludedPatterns,
-            isUnderPrivate: isUnderPrivate
+            isUnderPrivate: isUnderPrivate,
+            isSpelledApart: isSpelledApart
         )
     }
 }

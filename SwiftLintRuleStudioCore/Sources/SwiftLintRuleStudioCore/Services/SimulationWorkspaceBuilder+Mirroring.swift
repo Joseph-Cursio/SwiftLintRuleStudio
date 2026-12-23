@@ -61,7 +61,7 @@ extension SimulationWorkspaceBuilder {
             }
             try checkCaseSensitivity(of: plan, matches: container)
             let root = container.appendingPathComponent(plan.lintRoot, isDirectory: true)
-            try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+            try StoredSpelling.makeFolder(at: plan.lintRoot, in: container.path)
             try MirrorWriter.write(plan, into: container, fileManager: fileManager)
             return Mirrored(
                 container: container,
@@ -133,9 +133,7 @@ extension SimulationWorkspaceBuilder {
     /// SwiftLint finds its working directory so; one run in the app takes the path it is given, and
     /// matches exclusions by it.
     nonisolated private static func realFolder(at folder: URL) -> URL {
-        guard let real = realpath(folder.path, nil) else { return folder }
-        defer { free(real) }
-        return URL(fileURLWithPath: String(cString: real), isDirectory: true)
+        StoredSpelling.realPath(of: folder).map { URL(fileURLWithPath: $0, isDirectory: true) } ?? folder
     }
 
     /// Refuses a plan copying a folder from a volume that tells names apart by case into a

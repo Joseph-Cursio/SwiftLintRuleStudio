@@ -18,33 +18,31 @@ nonisolated enum MirrorWriter {
     /// Sources are read-only during a lint, so sharing inodes is safe; a link failure (e.g.
     /// `EXDEV` across volumes) falls back to a copy. A file nobody can read is left out, as
     /// SwiftLint leaves it out; any other failure to copy one — a full disk, an I/O error —
-    /// is thrown, since a mirror missing a file SwiftLint lints would count short.
+    /// is thrown, since a mirror missing a file SwiftLint lints would count short. The folders are spelled as
+    /// the workspace's are (see ``StoredSpelling``).
     static func write(_ plan: WorkspaceMirrorPlan, into container: URL, fileManager: FileManager) throws {
-        for folder in plan.externalFolders.map(\.path) + plan.linkedFolderPaths {
-            try fileManager.createDirectory(
-                at: container.appendingPathComponent(folder),
-                withIntermediateDirectories: true
-            )
-        }
         for (index, file) in plan.sources.enumerated() {
             if index.isMultiple(of: 256) {
                 try Task.checkCancellation()
             }
-            let destination = container.appendingPathComponent(file.path)
-            try fileManager.createDirectory(
-                at: destination.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try linkOrCopy(file.source, to: destination, fileManager: fileManager)
+            try makeFolder(holding: file.path, in: container)
+            try linkOrCopy(file.source, to: container.appendingPathComponent(file.path), fileManager: fileManager)
+        }
+        // After the files, as some of these paths have been through a `URL`.
+        for folder in plan.externalFolders.map(\.path) + plan.linkedFolderPaths {
+            try StoredSpelling.makeFolder(at: folder, in: container.path)
         }
         for link in plan.links {
+            try makeFolder(holding: link.path, in: container)
             let location = container.appendingPathComponent(link.path)
-            try fileManager.createDirectory(
-                at: location.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
             try fileManager.createSymbolicLink(atPath: location.path, withDestinationPath: link.destination)
         }
+    }
+
+    /// Makes the folder in `container` that is to hold what goes at `path`.
+    private static func makeFolder(holding path: String, in container: URL) throws {
+        let folder = path.split(separator: "/").dropLast().joined(separator: "/")
+        try StoredSpelling.makeFolder(at: folder, in: container.path)
     }
 
     private static func linkOrCopy(_ source: URL, to destination: URL, fileManager: FileManager) throws {
