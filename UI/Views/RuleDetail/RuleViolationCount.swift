@@ -40,12 +40,11 @@ final class RuleViolationCount {
             state = .loaded(0)
             return
         }
-        let filter = ViolationFilter(ruleIDs: [ruleID], suppression: .unsuppressedOnly)
         do {
             // Asked first, so that a first analysis finishing between the two reads leaves "not
             // analyzed" until the reload after it, not a 0 read before it stored its violations.
             let isAnalyzed = try await storage.hasAnalysis(of: workspaceID)
-            let count = try await storage.getViolationCount(filter: filter, workspaceId: workspaceID)
+            let count = try await storage.getViolationCount(filter: .current(of: ruleID), workspaceId: workspaceID)
             // A load superseded by a newer one (another workspace, a finished analysis) leaves
             // the state to the newer load.
             guard !Task.isCancelled else { return }

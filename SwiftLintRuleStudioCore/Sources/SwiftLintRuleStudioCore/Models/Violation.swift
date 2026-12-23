@@ -42,6 +42,11 @@ public struct ViolationFilter: Sendable {
     nonisolated public static var all: Self {
         Self()
     }
+
+    /// The violations of `ruleID` that Rule Detail counts as current: those that aren't suppressed.
+    nonisolated public static func current(of ruleID: String) -> Self {
+        Self(ruleIDs: [ruleID], suppression: .unsuppressedOnly)
+    }
 }
 
 /// Represents a SwiftLint rule violation
@@ -57,6 +62,11 @@ public struct Violation: Identifiable, Codable, Hashable, Sendable {
     nonisolated public var resolvedAt: Date?
     nonisolated public var suppressed: Bool
     nonisolated public var suppressionReason: String?
+
+    /// Whether it is still to be dealt with: neither suppressed nor resolved. The Dashboard counts these.
+    nonisolated public var isOpen: Bool {
+        !suppressed && resolvedAt == nil
+    }
 
     nonisolated public init(
         ruleID: String,
