@@ -23,7 +23,7 @@ Specs/
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     auditing/                      what Rule Audit says turning a rule on would cost, and when it can't say
-    comparison/                    what the app says differs between two configs
+    comparison/                    what the app says differs between two configs, and writes about it for a pull request
     health/                        what moves the health score, and what the app recommends
     history/                       which backups the app takes and keeps, and what a restore does
     importing/                     what importing a config from a URL leaves in the file
@@ -44,6 +44,8 @@ So far:
 - [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
+- [comparison/branch_diff.feature](Features/comparison/branch_diff.feature): which branches and tags Branch Diff offers, and which files it compares.
+- [comparison/pull_request_comment.feature](Features/comparison/pull_request_comment.feature): the comment **Copy for PR** writes about a change, and how GitHub shows it.
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 - [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
@@ -68,5 +70,7 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
 
 Rule Audit counts what SwiftLint reports, so for its scenarios `StandInSwiftLint.swift` takes SwiftLint's place. It reports the violations a scenario gives, where the configs in the audit's copy of the project run the rule, and reads those configs as the Config Map does. That the audit agrees with SwiftLint is checked by the simulation tests in `SwiftLintRuleStudioCoreTests`, which run the installed `swiftlint`, and in `SwiftLintInProcessBackend`.
+
+Branch Diff's scenarios run the real `git`, in a repository `ScenarioRepository.swift` makes in the scenario's own folder.
 
 The scenarios about violations give SwiftLint's report themselves, and the same stand-in hands it to the app. The database is the app's own, in the scenario's folder.

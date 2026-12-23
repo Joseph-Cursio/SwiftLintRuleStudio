@@ -33,6 +33,8 @@ final class RuleStudioWorld {
     let settings: UserDefaults = ScenarioSettings()
     /// The app, once a step about the violations it keeps needs it running.
     var runningApp: RunningApp?
+    /// The git repository the project is in, for Branch Diff. Without a step that makes one, there is none.
+    var repository: ScenarioRepository?
     /// What became of the projects and unsaved changes the user left.
     var leaving = Leaving()
 
@@ -73,6 +75,18 @@ final class RuleStudioWorld {
 
     /// What the change summary says about the last change, worked out as the preview does before a save.
     func changeSummary() throws -> ConfigChangeSummary {
+        guard let changes = try lastChange().changes else {
+            throw StepFailure("The app has no change summary for this change.")
+        }
+        return changes
+    }
+
+    /// What **Copy for PR** in that preview, or in Version History, puts on the clipboard.
+    func pullRequestComment() throws -> String {
+        try PRCommentGenerator().generateMarkdown(from: lastChange())
+    }
+
+    private func lastChange() throws -> YAMLConfigurationEngine.ConfigDiff {
         let current = try requireConfig()
         guard let previous else {
             throw StepFailure("The .swiftlint.yml hasn't changed, so there is no change summary.")
@@ -81,10 +95,7 @@ final class RuleStudioWorld {
             from: ConfigTreeDiscovery.knowingLinkedRules(previous, at: files.config),
             to: ConfigTreeDiscovery.knowingLinkedRules(current, at: files.config)
         )
-        guard let changes = try diff.knowing(requireKnownRules()).changes else {
-            throw StepFailure("The app has no change summary for this change.")
-        }
-        return changes
+        return try diff.knowing(requireKnownRules())
     }
 
     /// What Compare Configs says about the two projects.

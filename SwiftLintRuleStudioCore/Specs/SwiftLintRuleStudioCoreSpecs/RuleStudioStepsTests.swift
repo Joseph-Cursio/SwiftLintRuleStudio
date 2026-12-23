@@ -159,7 +159,8 @@ struct RuleStudioStepsTests {
         listing,
         counting,
         marking,
-    ] + workspaces
+        commenting,
+    ] + workspaces + branches
 
     @Test(arguments: failingCases.flatMap(\.self))
     func theStepFails(_ failingCase: FailingCase) async throws {
