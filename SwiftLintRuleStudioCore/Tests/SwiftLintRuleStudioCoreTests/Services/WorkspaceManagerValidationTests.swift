@@ -62,4 +62,42 @@ struct WorkspaceManagerValidationTests {
             }
         }
     }
+
+    /// Whether the app opens the folder at `path`, inside a temporary folder, when its only file is `file`.
+    private func opens(_ path: String, withOnly file: String) async throws -> Bool {
+        let tempDir = TestTempDirectory.make("wsvalidation")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let folder = tempDir.appendingPathComponent(path, isDirectory: true)
+        let swiftFile = folder.appendingPathComponent(file)
+        try FileManager.default.createDirectory(
+            at: swiftFile.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try "struct Test {}".write(to: swiftFile, atomically: true, encoding: .utf8)
+
+        return try await WorkspaceManagerTestHelpers.withWorkspaceManager { manager in
+            do {
+                try manager.openWorkspace(at: folder)
+                return true
+            } catch WorkspaceError.notASwiftProject {
+                return false
+            }
+        }
+    }
+
+    @Test("a folder named like a build folder counts inside a project, and not above it (#288)",
+          arguments: DefaultExclusions.directories)
+    func excludedNameAboveTheProject(name: String) async throws {
+        #expect(try await opens("\(name)/Project", withOnly: "Sources/Test.swift"))
+        #expect(try await opens(name, withOnly: "Sources/Test.swift"))
+        #expect(try await !opens("Project", withOnly: "Sources/\(name)/Test.swift"))
+    }
+
+    // The temporary folder is under /var, where macOS lists files as under /private/var.
+    @Test("Swift files count down to two folders deep, under /var too (#288)", arguments: [
+        ("Kit/Test.swift", true), ("Sources/Kit/Test.swift", true), ("Sources/Kit/Views/Test.swift", false),
+    ])
+    func depth(file: String, opens: Bool) async throws {
+        #expect(try await self.opens("Project", withOnly: file) == opens)
+    }
 }

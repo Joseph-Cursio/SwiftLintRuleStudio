@@ -151,8 +151,7 @@ extension RuleAuditView {
         var count = 0
 
         while let url = enumerator.nextObject() as? URL {
-            let path = url.path
-            if DefaultExclusions.pathPatterns.contains(where: { path.contains($0) }) {
+            if DefaultExclusions.excludes(url) {
                 enumerator.skipDescendants()
                 continue
             }

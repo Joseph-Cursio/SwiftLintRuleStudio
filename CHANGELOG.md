@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A Swift project inside a folder named `Build`, `Pods`, `Carthage`, `DerivedData` or `node_modules` can be opened (#288). Before, the app said it wasn't a Swift project unless it had a Swift file, a package or an Xcode project at its top, and Rule Audit left out how many files it had checked. In `/tmp` and `/var` the app now looks for Swift files as deep as elsewhere
 - A suppressed or resolved violation keeps its mark when its line moves, and when a number in SwiftLint's message about it changes (#283). Before, adding a line above it was enough to lose the mark and its reason. An edit to the line itself now makes it a new violation
 - An HTML export shows the right line of code for a violation in a file with Windows line endings. SwiftLint counts each of those as two lines, and the export counted one
 - A workspace keeps its violations, and the ones suppressed or resolved, when it is no longer among the 10 recent workspaces (#281). Before, they were forgotten once it dropped off the list, was removed from it, or was on a disk that wasn't connected when the app started

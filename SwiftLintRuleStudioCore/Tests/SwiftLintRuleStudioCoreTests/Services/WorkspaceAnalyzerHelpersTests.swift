@@ -60,8 +60,10 @@ struct WorkspaceAnalyzerHelpersTests {
 
     @Test("finding Swift files leaves out build and dependency folders, and files of other kinds")
     func findSwiftFiles() throws {
-        let folder = TestTempDirectory.make("analyzer-find")
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let tempDir = TestTempDirectory.make("analyzer-find")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        // Only the names of folders inside the workspace count (#288).
+        let folder = tempDir.appendingPathComponent("Build/Project", isDirectory: true)
         let paths = [
             "Sources/A.swift", "Sources/Upper.SWIFT", "Sources/notes.txt", "README.md",
             "Pods/Dep/P.swift", "Build/G.swift",

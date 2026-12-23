@@ -5,6 +5,7 @@
 //  Tests for the shared DefaultExclusions utility.
 //
 
+import Foundation
 @testable import SwiftLintRuleStudioCore
 import Testing
 
@@ -48,19 +49,14 @@ struct DefaultExclusionsTests {
         #expect(DefaultExclusions.directories.isEmpty == false)
     }
 
-    // MARK: - pathPatterns
+    // MARK: - excludes(_:)
 
-    @Test("pathPatterns wraps each directory with slashes")
-    func pathPatternsFormat() {
-        for (index, pattern) in DefaultExclusions.pathPatterns.enumerated() {
-            let dir = DefaultExclusions.directories[index]
-            #expect(pattern == "/\(dir)/", "Pattern for \(dir) should be /\(dir)/ but got \(pattern)")
-        }
-    }
-
-    @Test("pathPatterns count matches directories count")
-    func pathPatternsCountMatchesDirectories() {
-        #expect(DefaultExclusions.pathPatterns.count == DefaultExclusions.directories.count)
+    @Test("excludes goes by the whole name of the folder itself, not of those it is in", arguments: [
+        ("/work/Build", true), ("/work/App/.build", true), ("/work/Build/App", false),
+        ("/work/Builds", false), ("/work/build", false),
+    ])
+    func excludesByName(path: String, excluded: Bool) {
+        #expect(DefaultExclusions.excludes(URL(fileURLWithPath: path, isDirectory: true)) == excluded)
     }
 
     // MARK: - mergedWith(existing:)

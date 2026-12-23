@@ -10,7 +10,6 @@ import Foundation
 public extension WorkspaceManager {
     /// Validate that a directory is a valid Swift project workspace
     func validateSwiftWorkspace(at url: URL) throws {
-        let path = url.path
         let indicators = try scanTopLevelIndicators(at: url)
         if indicators.hasProjectMarker {
             return
@@ -19,7 +18,6 @@ public extension WorkspaceManager {
         let hasSwiftFiles = indicators.hasSwiftFiles
             || hasSwiftFilesWithinDepth(
                 at: url,
-                rootPath: path,
                 maxDepth: 3
             )
         if !hasSwiftFiles {
@@ -69,7 +67,6 @@ private extension WorkspaceManager {
 
     func hasSwiftFilesWithinDepth(
         at url: URL,
-        rootPath: String,
         maxDepth: Int
     ) -> Bool {
         guard let enumerator = FileManager.default.enumerator(
@@ -81,19 +78,9 @@ private extension WorkspaceManager {
         }
 
         for case let fileURL as URL in enumerator {
-            let relativePath = fileURL.path.replacingOccurrences(
-                of: rootPath + "/", with: ""
-            )
-            let depth = relativePath.components(
-                separatedBy: "/"
-            ).count
-
-            if depth > maxDepth {
-                enumerator.skipDescendants()
-                continue
-            }
-
-            if shouldSkipWorkspaceScan(path: fileURL.path) {
+            // The enumerator's own level, not one counted from the path: under /tmp and /var the paths it
+            // gives start with /private, which `url` doesn't.
+            if enumerator.level > maxDepth || DefaultExclusions.excludes(fileURL) {
                 enumerator.skipDescendants()
                 continue
             }
@@ -107,7 +94,7 @@ private extension WorkspaceManager {
     }
 }
 
-// Internal rather than private so a test can call them directly; the rest of the scan stays private.
+// Internal rather than private so a test can call it directly; the rest of the scan stays private.
 extension WorkspaceManager {
     func isProjectMarker(_ url: URL) -> Bool {
         let itemName = url.lastPathComponent
@@ -116,11 +103,5 @@ extension WorkspaceManager {
             return true
         }
         return itemName == "Package.swift" || itemName == ".swiftpm"
-    }
-
-    func shouldSkipWorkspaceScan(path: String) -> Bool {
-        DefaultExclusions.pathPatterns.contains {
-            path.contains($0)
-        }
     }
 }
