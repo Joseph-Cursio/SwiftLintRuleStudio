@@ -43,6 +43,7 @@ enum RuleStudioSteps {
         try defineAuditing(in: &registry)
         try defineViolations(in: &registry)
         try defineWorkspaces(in: &registry)
+        try definePullRequests(in: &registry)
         return registry
     }
 

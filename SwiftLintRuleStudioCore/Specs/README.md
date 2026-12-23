@@ -23,7 +23,7 @@ Specs/
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     auditing/                      what Rule Audit says turning a rule on would cost, and when it can't say
-    comparison/                    what the app says differs between two configs
+    comparison/                    what the app says differs between two configs, and writes about it for a pull request
     health/                        what moves the health score, and what the app recommends
     history/                       which backups the app takes and keeps, and what a restore does
     importing/                     what importing a config from a URL leaves in the file
@@ -44,6 +44,7 @@ So far:
 - [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
+- [comparison/pull_request_comment.feature](Features/comparison/pull_request_comment.feature): the comment **Copy for PR** writes about a change, and how GitHub shows it.
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 - [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.

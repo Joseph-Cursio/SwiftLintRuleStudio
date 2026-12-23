@@ -73,6 +73,18 @@ final class RuleStudioWorld {
 
     /// What the change summary says about the last change, worked out as the preview does before a save.
     func changeSummary() throws -> ConfigChangeSummary {
+        guard let changes = try lastChange().changes else {
+            throw StepFailure("The app has no change summary for this change.")
+        }
+        return changes
+    }
+
+    /// What **Copy for PR** in that preview, or in Version History, puts on the clipboard.
+    func pullRequestComment() throws -> String {
+        try PRCommentGenerator().generateMarkdown(from: lastChange())
+    }
+
+    private func lastChange() throws -> YAMLConfigurationEngine.ConfigDiff {
         let current = try requireConfig()
         guard let previous else {
             throw StepFailure("The .swiftlint.yml hasn't changed, so there is no change summary.")
@@ -81,10 +93,7 @@ final class RuleStudioWorld {
             from: ConfigTreeDiscovery.knowingLinkedRules(previous, at: files.config),
             to: ConfigTreeDiscovery.knowingLinkedRules(current, at: files.config)
         )
-        guard let changes = try diff.knowing(requireKnownRules()).changes else {
-            throw StepFailure("The app has no change summary for this change.")
-        }
-        return changes
+        return try diff.knowing(requireKnownRules())
     }
 
     /// What Compare Configs says about the two projects.

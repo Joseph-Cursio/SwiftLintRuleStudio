@@ -159,6 +159,7 @@ struct RuleStudioStepsTests {
         listing,
         counting,
         marking,
+        commenting,
     ] + workspaces
 
     @Test(arguments: failingCases.flatMap(\.self))
