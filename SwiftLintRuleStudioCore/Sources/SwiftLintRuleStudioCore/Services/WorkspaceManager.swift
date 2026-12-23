@@ -83,6 +83,8 @@ public class WorkspaceManager {
     public let recentWorkspacesKey = "SwiftLintRuleStudio.recentWorkspaces"
     /// Maximum number of recent workspaces to persist
     public let maxRecentWorkspaces = 10
+    /// UserDefaults key for the id of each folder that was ever opened, by its path
+    public let workspaceIDsKey = "SwiftLintRuleStudio.workspaceIDs"
     /// The UserDefaults instance used for persistence
     public let userDefaults: UserDefaults
 
@@ -214,9 +216,10 @@ public class WorkspaceManager {
             // the new-workspace branch persists via addToRecentWorkspaces below.
             saveRecentWorkspaces()
         } else {
-            // Create new workspace
-            var workspace = Workspace(path: url)
+            // A folder that was opened before keeps its id: its violations are stored under it
+            var workspace = Workspace(path: url, id: savedWorkspaceID(for: url) ?? UUID())
             workspace.lastOpened = openedAt
+            saveWorkspaceIDs([url.path: workspace.id])
             currentWorkspace = workspace
             addToRecentWorkspaces(workspace)
         }

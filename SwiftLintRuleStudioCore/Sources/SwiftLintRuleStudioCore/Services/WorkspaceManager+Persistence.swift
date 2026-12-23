@@ -66,6 +66,10 @@ public extension WorkspaceManager {
             return
         }
 
+        // Before the ones whose folder is missing are left out: it may be on a disk that isn't
+        // connected now.
+        saveWorkspaceIDs(Dictionary(decoded.map { ($0.path, $0.id) }) { latest, _ in latest })
+
         recentWorkspaces = decoded.compactMap { data in
             let url = URL(fileURLWithPath: data.path)
             guard FileManager.default.fileExists(atPath: url.path) else {
@@ -100,5 +104,30 @@ public extension WorkspaceManager {
         if let encoded = try? JSONEncoder().encode(data) {
             userDefaults.set(encoded, forKey: recentWorkspacesKey)
         }
+    }
+}
+
+// MARK: - Workspace IDs
+
+/// The id of each folder that was ever opened, kept apart from the recent list. The violations and
+/// the user's marks on them are stored under it, so they would be lost with it when a workspace
+/// leaves the list.
+extension WorkspaceManager {
+    /// The id the folder at `url` was given when it was first opened
+    func savedWorkspaceID(for url: URL) -> UUID? {
+        savedWorkspaceIDs()[url.path].flatMap(UUID.init(uuidString:))
+    }
+
+    /// Saves the ids of the folders at these paths, beside those of all others
+    func saveWorkspaceIDs(_ identifiers: [String: UUID]) {
+        let saved = savedWorkspaceIDs()
+        let merged = saved.merging(identifiers.mapValues(\.uuidString)) { _, new in new }
+        if merged != saved {
+            userDefaults.set(merged, forKey: workspaceIDsKey)
+        }
+    }
+
+    private func savedWorkspaceIDs() -> [String: String] {
+        userDefaults.dictionary(forKey: workspaceIDsKey) as? [String: String] ?? [:]
     }
 }

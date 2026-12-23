@@ -272,31 +272,19 @@ Feature: Which violations the app lists, and what becomes of the marks the user 
       When the user analyzes the project, and SwiftLint reports nothing
       Then the app doesn't say SwiftLint fails the project
 
-  Rule: The violations and their marks belong to a project the app remembers
+  Rule: The violations and their marks belong to the project, and wait for it to be opened again
 
-    Scenario: The project comes back with its marks from the list of 10 recent ones
+    # The list of recent projects has 10. The same goes for a project the user removes from the list, and for all of them
+    # with Clear.
+    Scenario: A project that has dropped off the recent list comes back with its marks
       Given the user analyzes the project, and SwiftLint reports:
-        | rule       | at                 |
-        | force_cast | Sources/A.swift:12 |
-      And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
-      When the user opens 9 other projects, then this one again
-      Then Violations lists:
-        | rule       | at                 | mark                                |
-        | force_cast | Sources/A.swift:12 | Suppressed: Objective-C returns Any |
-
-    # The same goes for a project the user removes from the list, and for all of them with Clear. The question is whether
-    # the marks should be lost with it, since the app doesn't say so.
-    @undecided
-    Scenario: A project that has dropped off that list starts again without them
-      Given the user analyzes the project, and SwiftLint reports:
-        | rule       | at                 |
-        | force_cast | Sources/A.swift:12 |
+        | rule       | at                 | severity |
+        | force_cast | Sources/A.swift:12 | error    |
+        | force_cast | Sources/A.swift:20 | error    |
       And the user suppresses force_cast at Sources/A.swift:12, since "Objective-C returns Any"
       When the user opens 10 other projects, then this one again
-      Then the Dashboard shows — for Errors and — for Warnings
-      When the user analyzes the project, and SwiftLint reports:
-        | rule       | at                 |
-        | force_cast | Sources/A.swift:12 |
-      Then Violations lists:
-        | rule       | at                 | mark |
-        | force_cast | Sources/A.swift:12 |      |
+      Then the Dashboard shows 1 for Errors and 0 for Warnings
+      And Violations lists:
+        | rule       | at                 | mark                                |
+        | force_cast | Sources/A.swift:12 | Suppressed: Objective-C returns Any |
+        | force_cast | Sources/A.swift:20 |                                     |

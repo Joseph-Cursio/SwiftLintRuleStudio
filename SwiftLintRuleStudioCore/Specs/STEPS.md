@@ -48,8 +48,8 @@ A phrase is literal text with four parameters: `{int}`, `{float}`, `{word}` (any
 | `When the user analyzes the project, and SwiftLint fails` | SwiftLint stops with an error, so there is no report. | The stand-in throws, and the analysis has to fail for it. |
 | `When the user suppresses {word} at {word}, since {string}` | The user selects the violation of this rule at this place in Violations, clicks **Suppress**, and gives the reason. The place needs its column only where the line has several of the rule's violations. One that isn't listed fails the step. For one that is suppressed already, this is **Suppress Selected** in the toolbar's **Actions** menu. | `suppressViolations(_:reason:)` with the id of the violation found there. |
 | `When the user marks {word} at {word} as resolved` | The same, with **Mark as Resolved**. | `resolveViolations(_:)`. |
-| `When the user quits the app and opens the project again` | The app starts afresh, with what it saved: the violations, and its list of recent projects. | A new `WorkspaceManager` and `ViolationStorageActor`, with the same settings and database. |
-| `When the user opens {int} other projects, then this one again` | One project after another in the same window. The app remembers the 10 opened last. | `WorkspaceManager.openWorkspace(at:)` for each. |
+| `When the user quits the app and opens the project again` | The app starts afresh, with what it saved: the violations, and the projects it knows. | A new `WorkspaceManager` and `ViolationStorageActor`, with the same settings and database. |
+| `When the user opens {int} other projects, then this one again` | One project after another in the same window. The app's recent list has the 10 opened last. | `WorkspaceManager.openWorkspace(at:)` for each. |
 
 The app may refuse to change the file. The step that says so has to come next: until it does, every step that looks at the file fails, naming the refusal. The same goes for rules the app leaves out of a change.
 
