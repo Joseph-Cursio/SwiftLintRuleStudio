@@ -350,6 +350,88 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | force_cast               | opt_in_rules   | custom_rules           | no   |
         | force_cast               | opt_in_rules   | custom_rules, no_print | yes  |
 
+  Rule: The app says when SwiftLint ignores the file, for a reason the app can't repair
+
+    One file that SwiftLint can't use is enough for it to ignore them all: the .swiftlint.yml and every one it pulls in.
+    It lints with its defaults then. The rules still show as the .swiftlint.yml has them, since that is what a change
+    works on, and a warning above every section but the Config Map gives the reason (issue 305). The Config Map has a
+    notice of its own.
+
+    Scenario: A file it pulls in isn't valid YAML
+      Given the file base.yml:
+        """yaml
+        disabled_rules: [x
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: base.yml
+        disabled_rules: [todo]
+        """
+      Then the app warns that SwiftLint ignores the file, since "base.yml can't be opened, or isn't valid YAML."
+      And these rules run or not:
+        | rule | kind     | runs |
+        | todo | standard | no   |
+
+    Scenario Outline: SwiftLint refuses a file it pulls in
+      Given the file base.yml:
+        """yaml
+        <base>
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: base.yml
+        disabled_rules: [todo]
+        """
+      Then the app warns that SwiftLint ignores the file, since "<reason>"
+
+      Examples:
+        | base                                                              | reason                                                                                                                                                  |
+        | parent_config: .swiftlint.yml                                     | .swiftlint.yml and base.yml pull each other in, in a circle, with `parent_config` or `child_config`.                                                    |
+        | child_config: other.yml                                           | base.yml has more than one child, .swiftlint.yml and other.yml, counting each config that names it in `parent_config`. SwiftLint allows one.             |
+        | {only_rules: [todo], disabled_rules: [todo]}                      | base.yml has `only_rules` together with `opt_in_rules` or `disabled_rules`.                                                                           |
+        | {if_let_shadowing: warning, shorthand_optional_binding: warning}  | base.yml has settings for `shorthand_optional_binding` under more than one of its names.                                                                 |
+
+    Scenario: The file has settings for a rule under two of its names
+      Given the .swiftlint.yml:
+        """yaml
+        if_let_shadowing: warning
+        shorthand_optional_binding: error
+        """
+      Then the app warns that SwiftLint ignores the file, since ".swiftlint.yml has settings for `shorthand_optional_binding` under more than one of its names."
+
+    # SwiftLint may count these two references as one or as two. That changes from run to run.
+    Scenario: SwiftLint ignores the file on some runs only
+      Given the file shared/one.yml:
+        """yaml
+        child_config: two.yml
+        """
+      And the file shared/two.yml:
+        """yaml
+        child_config: three.yml
+        """
+      And the file shared/three.yml:
+        """yaml
+        parent_config: two.yml
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: shared/one.yml
+        """
+      Then the app warns that SwiftLint ignores the file on some runs, since "shared/two.yml and shared/three.yml name each other, as parent and child, which SwiftLint takes for two references on some runs."
+
+    Scenario: SwiftLint can use every file, though one isn't there
+      Given the file base.yml:
+        """yaml
+        parent_config: missing.yml
+        opt_in_rules: [empty_count]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: base.yml
+        disabled_rules: [todo]
+        """
+      Then the app doesn't warn that SwiftLint ignores the file
+
   Rule: In this config the app and SwiftLint disagree
 
     It is a case in issue 128, which says what decides it on both sides.

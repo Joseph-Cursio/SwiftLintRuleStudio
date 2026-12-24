@@ -283,6 +283,24 @@ Feature: The rules a project defines itself, under custom_rules
       When the user opens Project
       Then the app warns about no custom rule
 
+    Scenario: SwiftLint ignores the file for one it pulls in, and the custom rules with it
+      Given these Swift projects:
+        | folder  |
+        | Project |
+      And the file base.yml:
+        """yaml
+        disabled_rules: [x
+        """
+      And the file .swiftlint.yml:
+        """yaml
+        parent_config: base.yml
+        custom_rules:
+          force_cast:
+            regex: 'as!'
+        """
+      When the user opens Project
+      Then the app warns about no custom rule
+
     Scenario: Once dismissed, it doesn't come back for the same name
       Given these Swift projects:
         | folder  |

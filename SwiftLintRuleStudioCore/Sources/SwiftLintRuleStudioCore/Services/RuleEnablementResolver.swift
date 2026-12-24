@@ -38,7 +38,8 @@ public enum RuleEnablementResolver {
     /// warns about that separately and refuses a save that leaves it that way, so the
     /// toggles show what the repair preview will write rather than flip when it does.
     /// ``ConfigChangeSummary`` is about what SwiftLint runs before and after a change, so it
-    /// compares with the defaults instead.
+    /// compares with the defaults instead. A file that SwiftLint ignores for one it pulls in is resolved by its own
+    /// lists too, and the app warns about that as well: see ``ConfigTreeDiscovery/problemBeyondRepair(at:)``.
     ///
     /// Each list is read the way SwiftLint reads it, a deprecated alias as its rule:
     /// `disabled_rules: [if_let_shadowing]` turns `shorthand_optional_binding` off.

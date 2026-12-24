@@ -58,6 +58,7 @@ enum RuleStudioSteps {
             let problem = try ConfigRuleListsProblem(world.requireConfig())
             try expect(problem == .onlyRulesConflict, "The app \(describe(problem)).")
         }
+        try defineIgnoredFile(in: &registry)
         try registry.define("the app warns that these rules are listed twice:") { @MainActor world, context in
             try checkListedTwice(under: world.requireConfig(), against: context.dataTable())
         }
@@ -85,6 +86,33 @@ enum RuleStudioSteps {
                 what: "The .swiftlint.yml"
             )
         }
+    }
+
+    /// The warning for a file SwiftLint ignores that the app can't repair.
+    private static func defineIgnoredFile(in registry: inout StepRegistry<RuleStudioWorld>) throws {
+        for (phrase, onEveryRun) in [("the file", true), ("the file on some runs", false)] {
+            let warning = "the app warns that SwiftLint ignores \(phrase), since {string}"
+            try registry.define(warning) { @MainActor world, context in
+                let expected = RootConfigurationProblem(
+                    dropsOnEveryRun: onEveryRun,
+                    explanation: context.arguments[0].text
+                )
+                let problem = try world.reasonToIgnoreFile()
+                try expect(problem == expected, "The app \(describe(problem)).")
+            }
+        }
+        try registry.define("the app doesn't warn that SwiftLint ignores the file") { @MainActor world, _ in
+            let listsProblem = try ConfigRuleListsProblem(world.requireConfig())
+            try expect(listsProblem != .onlyRulesConflict, "The app \(describe(listsProblem)).")
+            let problem = try world.reasonToIgnoreFile()
+            try expect(problem == nil, "The app \(describe(problem)).")
+        }
+    }
+
+    private static func describe(_ problem: RootConfigurationProblem?) -> String {
+        guard let problem else { return "gives no such reason for SwiftLint to ignore the file" }
+        return "warns that SwiftLint ignores the file\(problem.dropsOnEveryRun ? "" : " on some runs"), "
+            + "since \"\(problem.explanation)\""
     }
 
     /// What the app's warning about the rule lists says, to follow "The app".

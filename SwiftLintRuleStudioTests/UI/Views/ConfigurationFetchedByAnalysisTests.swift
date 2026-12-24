@@ -104,6 +104,20 @@ final class ConfigurationFetchedByAnalysisTests {
         #expect(namesWarnedAbout.isEmpty)
     }
 
+    @Test("the warning that SwiftLint ignores the configuration follows each fetch, on any screen")
+    func windowFollowsIgnoredConfiguration() async throws {
+        func reason() -> String? { container.workspaceManager.ignoredConfigProblem?.explanation }
+        try await show(ContentView(initialSelection: nil))
+        defer { ViewHosting.expel() }
+        #expect(reason() == nil)
+
+        try await analyze(fetching: "only_rules: [todo]\ndisabled_rules: [todo]\n")
+        #expect(reason() == "\(Self.reference) has `only_rules` together with `opt_in_rules` or `disabled_rules`.")
+
+        try await analyze(fetching: "disabled_rules: [todo]\n")
+        #expect(reason() == nil)
+    }
+
     @Test("a rule that the fetched config turns off shows as off in the list and in its open pane")
     func rulesScreenFollows() async throws {
         try await show(RuleBrowserView(ruleRegistry: container.ruleRegistry, selectedRuleId: .constant("force_cast")))

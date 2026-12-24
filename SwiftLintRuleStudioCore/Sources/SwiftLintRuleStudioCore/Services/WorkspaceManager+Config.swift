@@ -23,11 +23,13 @@ public extension WorkspaceManager {
     }
 
     /// Re-read the current workspace's `.swiftlint.yml` and record any rule-list problem in
-    /// `configRuleListsProblem`, and the custom rules for `customRuleConflicts(with:)`. A missing or
-    /// unreadable file records none: the missing-file banner and the parse error cover those. Nor has a file
-    /// SwiftLint rejects any custom rules, as SwiftLint ignores them with the rest of it.
+    /// `configRuleListsProblem`, what else keeps SwiftLint from using it in `ignoredConfigProblem`, and the custom
+    /// rules for `customRuleConflicts(with:)`. A missing or unreadable file records none: the missing-file banner and
+    /// the parse error cover those. Nor has a file SwiftLint rejects any custom rules, as SwiftLint ignores them with
+    /// the rest of it.
     func checkConfigRuleLists() {
         configCustomRuleIds = []
+        ignoredConfigProblem = nil
         guard let workspace = currentWorkspace else {
             configRuleListsProblem = nil
             return
@@ -39,7 +41,9 @@ public extension WorkspaceManager {
             return
         }
         configRuleListsProblem = ConfigRuleListsProblem(config)
-        guard configRuleListsProblem != .onlyRulesConflict else { return }
+        ignoredConfigProblem = ConfigTreeDiscovery.problemBeyondRepair(at: configPath)
+        guard configRuleListsProblem != .onlyRulesConflict,
+              ignoredConfigProblem?.dropsOnEveryRun != true else { return }
         configCustomRuleIds = CustomRuleConflictDetector()
             .customRuleIdentifiers(in: ConfigTreeDiscovery.knowingLinkedRules(config, at: configPath))
     }

@@ -38,4 +38,13 @@ public extension ConfigTreeDiscovery {
         knowing.linkedSettings = LinkedSettings(used, workspaceRoot: configPath.deletingLastPathComponent())
         return knowing
     }
+
+    /// Why SwiftLint uses neither the workspace's own config at `configPath` nor those it pulls in, or nil when it
+    /// uses them. Two reasons don't count: the config can't be read itself, which the app says when it loads it, or
+    /// it has clashing lists of its own, which the app offers to repair (``ConfigRuleListsProblem``).
+    static func problemBeyondRepair(at configPath: URL) -> RootConfigurationProblem? {
+        guard let links = RootConfigGraph.links(in: configPath) else { return nil }
+        let workspaceRoot = configPath.deletingLastPathComponent()
+        return RootConfigGraph(of: links, at: configPath, workspaceRoot: workspaceRoot).problemBeyondRepair
+    }
 }
