@@ -20,6 +20,15 @@ extension RuleStudioStepsTests {
 
         """
 
+    /// Pulls in itself.
+    nonisolated private static let circle = """
+            Given the .swiftlint.yml:
+              \"""
+              parent_config: .swiftlint.yml
+              \"""
+
+        """
+
     nonisolated static let repairing: [FailingCase] = [
         FailingCase(
             testDescription: "a file SwiftLint reads, said to be ignored",
@@ -29,6 +38,42 @@ extension RuleStudioStepsTests {
                 """,
             failingStep: "the app warns that SwiftLint ignores the file",
             message: "The app finds nothing to repair."
+        ),
+        FailingCase(
+            testDescription: "a file SwiftLint reads, said to be ignored for a reason",
+            steps: config + """
+                    Then the app warns that SwiftLint ignores the file, since "it is odd"
+
+                """,
+            failingStep: "the app warns that SwiftLint ignores the file, since \"it is odd\"",
+            message: "The app gives no such reason for SwiftLint to ignore the file."
+        ),
+        FailingCase(
+            testDescription: "a file SwiftLint ignores, said to be ignored on some runs",
+            steps: circle + """
+                    Then the app warns that SwiftLint ignores the file on some runs, since "it is odd"
+
+                """,
+            failingStep: "the app warns that SwiftLint ignores the file on some runs, since \"it is odd\"",
+            message: "The app warns that SwiftLint ignores the file, since \".swiftlint.yml pulls in itself with"
+        ),
+        FailingCase(
+            testDescription: "a file SwiftLint ignores for the way it names itself, said not to be ignored",
+            steps: circle + """
+                    Then the app doesn't warn that SwiftLint ignores the file
+
+                """,
+            failingStep: "the app doesn't warn that SwiftLint ignores the file",
+            message: "The app warns that SwiftLint ignores the file, since \".swiftlint.yml pulls in itself with"
+        ),
+        FailingCase(
+            testDescription: "a file with clashing lists, said not to be ignored",
+            steps: clash + """
+                    Then the app doesn't warn that SwiftLint ignores the file
+
+                """,
+            failingStep: "the app doesn't warn that SwiftLint ignores the file",
+            message: "The app warns that SwiftLint ignores the file."
         ),
         FailingCase(
             testDescription: "a file SwiftLint ignores, said to need no repair",

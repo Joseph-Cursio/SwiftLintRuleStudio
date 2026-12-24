@@ -153,6 +153,11 @@ struct ContentView: View {
                     .padding()
                     .id(configPath)
             }
+            // The Config Map says so itself, beside the files.
+            if selection != .configMap, let problem = dependencies.workspaceManager.ignoredConfigProblem {
+                IgnoredConfigurationBanner(problem: problem)
+                    .padding()
+            }
             // The Config Map has its own warning, beside the file that defines the rule.
             if selection != .configMap, !customRuleConflicts.isEmpty {
                 CustomRuleNameBanner(conflicts: customRuleConflicts) {

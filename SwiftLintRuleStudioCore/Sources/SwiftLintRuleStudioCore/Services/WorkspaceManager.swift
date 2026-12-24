@@ -75,6 +75,9 @@ public class WorkspaceManager {
     /// What is wrong with the rule lists in the current workspace's `.swiftlint.yml`, if
     /// anything. Refreshed by `checkConfigRuleLists()`.
     public var configRuleListsProblem: ConfigRuleListsProblem?
+    /// Why SwiftLint ignores the current workspace's `.swiftlint.yml` and the configs it pulls in, for a reason the app
+    /// can't repair, if it does. Refreshed by `checkConfigRuleLists()`.
+    public internal(set) var ignoredConfigProblem: RootConfigurationProblem?
     /// The names of the custom rules SwiftLint can use, of the current workspace's `.swiftlint.yml` and the configs
     /// it pulls in. Refreshed by `checkConfigRuleLists()`.
     var configCustomRuleIds: Set<String> = []

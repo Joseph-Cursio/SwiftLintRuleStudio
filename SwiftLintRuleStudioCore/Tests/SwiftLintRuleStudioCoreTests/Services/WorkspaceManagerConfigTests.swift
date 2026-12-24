@@ -77,6 +77,68 @@ struct WorkspaceManagerConfigTests {
         #expect(problems == [.onlyRulesConflict, .analyzerRulesInOnlyRules(["unused_import"]), nil, nil])
     }
 
+    @Test("WorkspaceManager says why SwiftLint ignores the config, until that is fixed")
+    func testCheckConfigRuleListsFindsIgnoredConfig() async throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        func write(_ content: String, to name: String) throws {
+            try content.write(to: workspace.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try write("parent_config: base.yml\nchild_config: strict.yml\n", to: ".swiftlint.yml")
+
+        let problems = try await WorkspaceManagerTestHelpers.withWorkspaceManager { manager in
+            try manager.openWorkspace(at: workspace)
+            var problems: [RootConfigurationProblem?] = []
+            for (base, strict) in [("a: [", "a: ["), ("a: [", ""), ("child_config: a.yml", ""), ("", "")] {
+                try write(base, to: "base.yml")
+                try write(strict, to: "strict.yml")
+                manager.checkConfigRuleLists()
+                problems.append(manager.ignoredConfigProblem)
+            }
+            try write("parent_config: [", to: ".swiftlint.yml")
+            manager.checkConfigRuleLists()
+            problems.append(manager.ignoredConfigProblem)
+            return problems
+        }
+
+        #expect(problems.map { $0?.explanation } == [
+            "base.yml and strict.yml can't be opened, or aren't valid YAML.",
+            "base.yml can't be opened, or isn't valid YAML.",
+            "base.yml has more than one child, .swiftlint.yml and a.yml, counting each config that names it in "
+                + "`parent_config`. SwiftLint allows one.",
+            nil,
+            nil,
+        ])
+    }
+
+    @Test("With clashing lists in the config itself, a reason that holds on some runs only isn't given")
+    func testClashingListsHideReasonOfSomeRuns() async throws {
+        let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(workspace) }
+        func write(_ content: String, to name: String) throws {
+            try content.write(to: workspace.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        try FileManager.default.createDirectory(
+            at: workspace.appendingPathComponent("shared"), withIntermediateDirectories: true
+        )
+        try write("child_config: two.yml\n", to: "shared/one.yml")
+        try write("child_config: three.yml\n", to: "shared/two.yml")
+        try write("parent_config: two.yml\n", to: "shared/three.yml")
+        let config = "child_config: shared/one.yml\n"
+
+        try await WorkspaceManagerTestHelpers.withWorkspaceManager { manager in
+            try write(config, to: ".swiftlint.yml")
+            try manager.openWorkspace(at: workspace)
+            manager.checkConfigRuleLists()
+            #expect(manager.ignoredConfigProblem?.dropsOnEveryRun == false)
+
+            try write(config + "only_rules: [todo]\ndisabled_rules: [todo]\n", to: ".swiftlint.yml")
+            manager.checkConfigRuleLists()
+            #expect(manager.configRuleListsProblem == .onlyRulesConflict)
+            #expect(manager.ignoredConfigProblem == nil)
+        }
+    }
+
     @Test("WorkspaceManager creates default config file")
     func testCreateDefaultConfigFile() async throws {
         let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()

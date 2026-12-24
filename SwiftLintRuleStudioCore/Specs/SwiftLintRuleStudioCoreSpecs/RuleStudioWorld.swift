@@ -172,6 +172,12 @@ final class RuleStudioWorld {
         try ConfigTreeDiscovery.knowingLinkedRules(requireConfig(), at: files.config)
     }
 
+    /// Why SwiftLint ignores the file, as the app's warning has it.
+    func reasonToIgnoreFile() throws -> RootConfigurationProblem? {
+        _ = try requireConfig()
+        return ConfigTreeDiscovery.problemBeyondRepair(at: files.config)
+    }
+
     private func requireInstalledVersion() throws -> String {
         guard let installedVersion else {
             throw StepFailure("No SwiftLint yet: the scenario needs \"Given SwiftLint 0.65.1 is installed\".")

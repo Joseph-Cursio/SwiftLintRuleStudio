@@ -163,12 +163,30 @@ struct RootConfigGraph {
     var problem: RootConfigurationProblem? {
         var rejection = rejection
         if ownListsClash, rejection?.dropsOnEveryRun != true { rejection = .onlyRulesConflict(rootName) }
-        return rejection.map { rejection in
-            RootConfigurationProblem(
-                dropsOnEveryRun: rejection.dropsOnEveryRun,
-                explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses)
+        return rejection.map(problem)
+    }
+
+    /// What the user has to know when the app doesn't offer to repair it: as ``problem``, but with the pulled-in files
+    /// SwiftLint can't read, and without the root config's own clashing lists. With those it never uses the
+    /// configuration, so a reason that holds on some runs only says nothing then.
+    var problemBeyondRepair: RootConfigurationProblem? {
+        let unreadable = referenced.filter(\.failsInSwiftLint).map(\.relativePath)
+        guard unreadable.isEmpty else {
+            return RootConfigurationProblem(
+                dropsOnEveryRun: true,
+                explanation: unreadable.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+                    + " can't be opened, or \(unreadable.count == 1 ? "isn't" : "aren't") valid YAML."
             )
         }
+        guard let rejection, rejection.dropsOnEveryRun || !ownListsClash else { return nil }
+        return problem(rejection)
+    }
+
+    private func problem(_ rejection: RootConfigurationRejection) -> RootConfigurationProblem {
+        RootConfigurationProblem(
+            dropsOnEveryRun: rejection.dropsOnEveryRun,
+            explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses)
+        )
     }
 
     /// The place of one of the known configs in the chain; see ``DiscoveredConfig/rootGraphPosition``.
