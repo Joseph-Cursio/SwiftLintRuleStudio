@@ -265,13 +265,13 @@ struct YAMLConfigEngineLayoutTests {
         #expect(try edited(yaml) { _ in } == "excluded:\n  - Pods\n")
     }
 
-    @Test("A section that uses another's anchor is regenerated; the rest is kept")
+    @Test("A section that uses another's anchor is kept as the rest is")
     func anchorsAndAliases() throws {
         let yaml = "# shared limits\nbase: &base\n  warning: 1\n\nline_length: *base\n"
 
         let result = try edited(yaml) { $0.optInRules = ["empty_count"] }
 
-        #expect(result.hasPrefix("# shared limits\nbase: &base\n  warning: 1\n\n"))
+        #expect(result.hasPrefix(yaml))
         #expect(try meaning(of: result) == meaning(of: YAMLConfigurationEngine.serialize(
             YAMLConfigurationEngine.parse(yaml).with { $0.optInRules = ["empty_count"] }
         )))

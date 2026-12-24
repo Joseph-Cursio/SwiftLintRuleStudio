@@ -15,21 +15,38 @@ enum LayoutPreservingEdit {
     /// `existing` with every section edited to hold the value it has in `regenerated`;
     /// sections only `regenerated` has are appended. Nil when either text isn't a plain
     /// block mapping, or when nothing at all would be left.
-    static func text(editing existing: String, toMatch regenerated: String) -> String? {
+    ///
+    /// `aliases` says which sections that use another's anchor are regenerated whatever they hold.
+    static func text(
+        editing existing: String,
+        toMatch regenerated: String,
+        aliases: Aliases = .kept
+    ) -> String? {
         // An empty configuration is regenerated as `{}`, which has no sections.
         let target = isEmptyConfiguration(regenerated) ? [] : LayoutDocument(regenerated)?.sections
         guard var document = LayoutDocument(existing), let target else { return nil }
         let targetSections = Dictionary(uniqueKeysWithValues: target.map { ($0.key, $0) })
-        let existingKeys = Set(document.sections.map(\.key))
+        let values = aliases == .writtenOut ? [:] : load(existing) as? [String: Any] ?? [:]
+        let merged = aliases == .writtenOut
+            ? nil
+            : keysToKeepMerged(in: document, holding: values, target: targetSections)
+        let existingKeys = Set(document.sections.map(\.key)).union(merged ?? [])
         // Blank lines between sections are the file's style if any section but the last ends
         // with one; new sections follow it.
         let separatesSections = document.sections.dropLast().contains { $0.tail.contains(where: isBlank) }
 
-        let dropped = document.sections.filter { targetSections[$0.key] == nil }
+        let dropped = document.sections.filter { section in
+            targetSections[section.key] == nil && !(section.key == mergeKey && merged != nil)
+        }
         var sections: [LayoutSection] = []
         for section in document.sections {
-            if let wanted = targetSections[section.key] {
-                var kept = edit(section, toMatch: wanted)
+            if section.key == mergeKey, merged != nil {
+                sections.append(section)
+            } else if let wanted = targetSections[section.key] {
+                var kept = edit(section, holding: values[section.key] ?? value(of: section), toMatch: wanted)
+                if aliases == .keptWhereRight, !holds(kept, valueOf: wanted, after: sections) {
+                    kept = edit(section, holding: value(of: section), toMatch: wanted)
+                }
                 kept.leading += section.commentsMoved(from: dropped, in: wanted)
                 sections.append(kept)
             } else if let last = sections.indices.last {
@@ -63,9 +80,12 @@ enum LayoutPreservingEdit {
         return (trimmed ? lines[...last] : lines[...]).joined(separator: "\n") + "\n"
     }
 
-    /// `section` changed as little as possible to hold `target`'s value.
-    private static func edit(_ section: LayoutSection, toMatch target: LayoutSection) -> LayoutSection {
-        let current = value(of: section)
+    /// `section`, whose value is `current`, changed as little as possible to hold `target`'s value.
+    private static func edit(
+        _ section: LayoutSection,
+        holding current: Any,
+        toMatch target: LayoutSection
+    ) -> LayoutSection {
         let wanted = value(of: target)
         if sameValue(current, wanted) {
             return section
@@ -241,7 +261,7 @@ enum LayoutPreservingEdit {
     private struct Unparseable {}
 
     /// The value a section gives its key.
-    private static func value(of section: LayoutSection) -> Any {
+    static func value(of section: LayoutSection) -> Any {
         let text = ([section.keyLine] + section.core).joined(separator: "\n")
         guard let mapping = load(text) as? [String: Any], let value = mapping[section.key] else {
             return Unparseable()

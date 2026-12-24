@@ -3,7 +3,7 @@
 //  SwiftLintRuleStudioCoreTests
 //
 //  What a YAML merge key (`<<: *base`) or an alias brings into a rule's settings counts as the rule's own, as it does
-//  in SwiftLint, and a save doesn't lose it (#327).
+//  in SwiftLint, and a save leaves it written as it is (#327).
 //
 
 @testable import SwiftLintRuleStudioCore
@@ -44,6 +44,42 @@ struct YAMLMergeKeyTests {
         let config = try Engine.parse(Self.shared + "force_cast:\n  \(entry)\n")
         #expect(config.settings(of: "force_cast")?.severity == nil)
         #expect(config.rulesWithInvalidSettings.contains("force_cast"))
+    }
+
+    @Test("a change to another rule leaves what uses an anchor as it is written", arguments: [
+        "force_cast:\n  <<: *base # as agreed\n",
+        "force_cast: *base\n",
+        "todo:\n  <<: *base\n  only: [TODO]\n",
+        "custom_rules:\n  no_print:\n    <<: *base\n    regex: print\n",
+        "rules_we_share: &rules\n  force_cast: error\n<<: *rules\n",
+        "rules_we_share: &rules\n  todo: error\n# House rules\n<<: *rules\ntodo: warning\n",
+        "# Not a merge key\n'<<':\n  force_cast: warning\n",
+        "'<<': *base\n",
+    ])
+    func keepsLayout(yaml: String) throws {
+        let text = Self.shared + yaml
+        #expect(try saved(text) { try $0.disableRule("colon", kind: .standard) }
+            == text + "disabled_rules:\n  - colon\n")
+    }
+
+    @Test("a rule that changes gets all its settings written out")
+    func changedRule() throws {
+        let yaml = Self.shared + "todo:\n  <<: *base\n  only: [TODO]\n# strict\nforce_cast:\n  <<: *base\n"
+        let text = try saved(yaml) {
+            $0.setSettings(RuleConfiguration(severity: .error, parameters: ["only": AnyCodable(["TODO"])]), of: "todo")
+        }
+        let changed = "todo:\n  only:\n    - TODO\n  severity: error\n"
+        #expect(text == Self.shared + changed + "# strict\nforce_cast:\n  <<: *base\n")
+    }
+
+    @Test("what uses an anchor that doesn't change stays as it is when another one does")
+    func otherAnchor() throws {
+        let limits = "line_length: &limits\n  warning: 80\nfile_length: *limits\n"
+        let rest = Self.shared + "# Agreed in May\nforce_cast:\n  <<: *base # for now\n"
+        let text = try saved(limits + rest) {
+            $0.setSettings(RuleConfiguration(parameters: ["warning": AnyCodable(100)]), of: "line_length")
+        }
+        #expect(text == "line_length:\n  warning: 100\nfile_length:\n  warning: 80\n" + rest)
     }
 
     @Test("a custom rule's own entry wins when only one of the two names is in quotes")
