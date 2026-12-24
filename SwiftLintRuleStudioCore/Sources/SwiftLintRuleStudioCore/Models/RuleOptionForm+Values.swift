@@ -38,6 +38,16 @@ extension RuleOptionForm {
         }
     }
 
+    /// Whether `value` is of another type than the one text, number or switch the option is. Rule Detail shows the
+    /// default for such a value.
+    func isOfAnotherType(_ value: Any) -> Bool {
+        switch self {
+        case .flag, .number, .text: !takes(value)
+        case .name: !(value is String)
+        default: false
+        }
+    }
+
     /// What SwiftLint finds where it looks for a severity or for levels.
     enum Finding {
         case valid

@@ -19,6 +19,12 @@ struct RejectedOptionsTests {
         try YAMLConfigurationEngine.serialize(config)
     }
 
+    private static let lineLength = [
+        RuleParameter(name: "warning", type: .integer, defaultValue: AnyCodable(120)),
+        RuleParameter(name: "error", type: .integer, defaultValue: AnyCodable(200)),
+        RuleParameter(name: "ignores_urls", type: .boolean, defaultValue: AnyCodable(false)),
+    ]
+
     // MARK: - Quoted switches
 
     @Test("a quoted switch turns no rule on or off, and a save keeps it", arguments: ["'false'", "\"true\""])
@@ -69,7 +75,62 @@ struct RejectedOptionsTests {
         #expect(try text(config).contains("enabled: 'true'") || text(config).contains("enabled: \"true\""))
     }
 
-    // MARK: - Renames
+    // MARK: - Changes beside an option of the wrong type
+
+    @Test("Rule Detail has the default for an option of another type, and keeps a list or a name as it is")
+    func options() throws {
+        let config = try parse("""
+            line_length:
+              warning: '80'
+              error: 150
+              ignores_urls: 3
+              excluded_lines_patterns: [5]
+            statement_position:
+              statement_mode: abc
+            """)
+        #expect(Set(config.optionsInEffect(of: "line_length").values.keys) == ["error", "excluded_lines_patterns"])
+        #expect(Set(config.optionsInEffect(of: "statement_position").values.keys) == ["statement_mode"])
+    }
+
+    @Test("a change to one option leaves out another of the wrong type")
+    func changeBesideWrongType() throws {
+        var config = try parse("line_length:\n  warning: 90\n  error: '150'\n  ignores_urls: 3\n")
+        var settings = try #require(config.settingsInEffect(of: "line_length"))
+        settings.parameters?["warning"] = AnyCodable(100)
+        try config.changeSettings(of: "line_length", to: settings, parameters: Self.lineLength)
+        #expect(try text(config) == "line_length:\n  error: 200\n  warning: 100\n")
+        #expect(config.rulesWithInvalidSettings.isEmpty)
+    }
+
+    @Test("without a change, an option of the wrong type stays")
+    func noChange() throws {
+        var config = try parse("line_length:\n  warning: 90\n  ignores_urls: 3\n")
+        let before = config
+        let settings = RuleConfiguration(parameters: config.optionsInEffect(of: "line_length").values)
+        try config.changeSettings(of: "line_length", to: settings, parameters: Self.lineLength)
+        #expect(config == before)
+    }
+
+    @Test("turning on a switch whose value is quoted writes it")
+    func quotedOption() throws {
+        var config = try parse("line_length:\n  ignores_urls: 'true'\n")
+        var options = config.optionsInEffect(of: "line_length")
+        options.values["ignores_urls"] = AnyCodable(true)
+        try config.changeSettings(
+            of: "line_length",
+            to: RuleConfiguration(parameters: options.values),
+            parameters: Self.lineLength
+        )
+        #expect(try text(config) == "line_length:\n  ignores_urls: true\n")
+    }
+
+    @Test("a new severity leaves out an option of the wrong type")
+    func severity() throws {
+        var config = try parse("colon:\n  apply_to_dictionaries: 3\n")
+        let rule = Rule(id: "colon", name: "Colon", description: "", category: .style, isOptIn: false)
+        #expect(config.setSeverity(.error, of: [rule]).isEmpty)
+        #expect(try text(config) == "colon:\n  severity: error\n")
+    }
 
     @Test("a rename leaves out an option SwiftLint rejects when it adds the old name's options")
     func rename() throws {
@@ -107,6 +168,36 @@ struct RejectedOptionsTests {
         #expect(try text(config) == "line_length:\n  ignores_urls: 3\n")
     }
 
+    // MARK: - Rules with other blocks than most
+
+    @Test("required_enum_case gets no severity, for which SwiftLint would reject its cases")
+    func requiredEnumCase() throws {
+        let yaml = "opt_in_rules:\n  - required_enum_case\nrequired_enum_case:\n  Foo:\n    bar: error\n"
+        var config = try parse(yaml)
+        let before = config
+        let rule = Rule(id: "required_enum_case", name: "", description: "", category: .lint, isOptIn: true)
+        #expect(config.setSeverity(.warning, of: [rule]).isEmpty)
+        #expect(config == before)
+
+        var settings = try #require(config.settingsInEffect(of: rule.id))
+        settings.severity = .error
+        try config.changeSettings(of: rule.id, to: settings, parameters: nil)
+        #expect(config.settings(of: rule.id)?.severity == nil)
+        #expect(config.rulesWithInvalidSettings.isEmpty)
+    }
+
+    @Test("a new severity leaves out what file_header and deployment_target don't take", arguments: [
+        ("file_header", "required_string: 3", "forbidden_string: abc"),
+        ("deployment_target", "bogus: 1", "iOS_deployment_target: 15"),
+    ])
+    func severityOfOtherBlocks(ruleId: String, rejected: String, taken: String) throws {
+        var config = try parse("opt_in_rules: [\(ruleId)]\n\(ruleId):\n  \(rejected)\n  \(taken)\n")
+        let rule = Rule(id: ruleId, name: "", description: "", category: .lint, isOptIn: true)
+        #expect(config.setSeverity(.error, of: [rule]).isEmpty)
+        #expect(try text(config).hasSuffix("\(ruleId):\n  \(taken)\n  severity: error\n"))
+        #expect(config.rulesWithInvalidSettings.isEmpty)
+    }
+
     // MARK: - What the linked SwiftLint can't show
 
     @Test("options the SwiftLint linked in the tests lacks", arguments: [
@@ -128,5 +219,13 @@ struct RejectedOptionsTests {
     ])
     func takenNames(yaml: String) throws {
         #expect(try parse(yaml + "\n").rulesWithInvalidSettings.isEmpty)
+    }
+
+    @Test("a new severity leaves out a name that isn't text")
+    func severityBesideName() throws {
+        var config = try parse("statement_position:\n  statement_mode: 3\n")
+        let rule = Rule(id: "statement_position", name: "", description: "", category: .style, isOptIn: false)
+        #expect(config.setSeverity(.error, of: [rule]).isEmpty)
+        #expect(try text(config) == "statement_position:\n  severity: error\n")
     }
 }

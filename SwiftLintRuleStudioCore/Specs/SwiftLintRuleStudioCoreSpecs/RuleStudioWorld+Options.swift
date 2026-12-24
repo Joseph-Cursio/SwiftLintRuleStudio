@@ -44,7 +44,7 @@ extension RuleStudioWorld {
 
     /// What the form shows for them: the values of the file, or of one it pulls in, where there are any.
     func shownOptions(of rule: String) throws -> RuleParameterValues {
-        try RuleParameterValues(readFrom: requireConfigKnowingLinkedRules().settingsInEffect(of: rule))
+        try requireConfigKnowingLinkedRules().optionsInEffect(of: rule)
     }
 
     /// The config that Rule Detail says has the rule's settings, or nil when it says nothing.

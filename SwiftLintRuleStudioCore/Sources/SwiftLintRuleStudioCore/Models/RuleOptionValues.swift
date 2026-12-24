@@ -28,6 +28,17 @@ struct RuleOptionValues {
     /// Whether the block of `ruleId`, a current name, can have a `severity`.
     static func canHaveSeverity(_ ruleId: String) -> Bool { ruleId != "required_enum_case" }
 
+    /// The names of those that are of another type than the option is.
+    var ofAnotherType: Set<String> {
+        Set(values.filter { option, value in
+            switch ruleId {
+            case "deployment_target": !Self.isDeploymentTarget(option: option, value: value)
+            case "file_header": !(value is String)
+            default: RuleOptionForm.of(option, in: ruleId)?.isOfAnotherType(value) == true
+            }
+        }.keys)
+    }
+
     var areTaken: Bool {
         switch ruleId {
         case "deployment_target": values.allSatisfy(Self.isDeploymentTarget)

@@ -504,6 +504,32 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | ignores_urls            | 'true'    |
         | excluded_lines_patterns | [http, 3] |
 
+    # SwiftLint would reject the new warning level too, for ignores_urls.
+    Scenario: A change leaves out an option that isn't a switch, a number or a text as SwiftLint wants it
+      Given the .swiftlint.yml:
+        """yaml
+        line_length:
+          warning: 90
+          error: 150
+          ignores_urls: 3
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning | 100   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          warning: 100
+          error: 150
+        """
+
     Scenario: Changing one option copies the others from the parent_config
       Given the file team.yml:
         """yaml

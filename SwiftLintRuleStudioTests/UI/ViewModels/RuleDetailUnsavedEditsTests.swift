@@ -65,6 +65,19 @@ final class RuleDetailUnsavedEditsTests {
         #expect(try savedConfig().rules["line_length"]?.severity == .error)
     }
 
+    @Test("a quoted number in the file isn't shown, so the same number without quotes is an edit")
+    func quotedNumber() throws {
+        try write("line_length:\n  warning: '90'\n")
+        let pane = try loadedPane()
+        #expect(pane.pendingChanges == nil)
+        pane.updateParameter("warning", value: AnyCodable(90))
+        #expect(pane.pendingChanges != nil)
+
+        try pane.saveConfiguration()
+        #expect(try savedParameters()?["warning"]?.value as? Int == 90)
+        #expect(pane.pendingChanges == nil)
+    }
+
     @Test("a setting changed and then changed back to its default is an edit only if the file overrides it")
     func changedBackToTheDefault() throws {
         try write("{}\n")

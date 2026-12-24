@@ -37,6 +37,14 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId) else { return }
         let current = self.settings(of: ruleId)
         let name = settingsName(of: ruleId)
+        var settings = settings
+        let unread = Self.optionsOfAnotherType(in: settings, of: ruleId)
+        if let options = settings.parameters, !unread.isEmpty {
+            // SwiftLint would reject the change for one of these.
+            let kept = Self.leavingOut(unread, of: options, ifIn: current)
+            settings.parameters = kept.isEmpty ? nil : kept
+        }
+        if !RuleOptionValues.canHaveSeverity(RuleSwitches.canonical(ruleId)) { settings.severity = nil }
         rules[name] = settings
         // One that SwiftLint can't read would have it reject the change.
         if settings.severity == nil { writtenSeverities[name] = nil }
@@ -52,11 +60,21 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
     }
 
+    /// `options` without those in `names` that are the same in `current`, what a file has.
+    internal static func leavingOut(
+        _ names: Set<String>,
+        of options: [String: AnyCodable],
+        ifIn current: RuleConfiguration?
+    ) -> [String: AnyCodable] {
+        options.filter { name, value in !names.contains(name) || value != current?.parameters?[name] }
+    }
+
     /// Gives the rules that are on this severity, and returns the others, which stay as they are.
     /// SwiftLint warns on every run about settings for a rule that is off.
     ///
     /// The options a `parent_config` gives a rule go into the file with it. A rule whose settings a `child_config` has
-    /// stays as it is, and isn't among those returned: see ``checkLinkedSettings(allow:of:)``.
+    /// stays as it is, and isn't among those returned: see ``checkLinkedSettings(allow:of:)``. Nor is
+    /// `required_enum_case`, which has a severity for each case and none of its own.
     mutating func setSeverity(_ severity: Severity, of rules: [Rule]) -> [Rule] {
         var skipped: [Rule] = []
         for rule in rules {
@@ -65,6 +83,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                 continue
             }
             if case .childConfig = linkedSource(ofSettingsOf: rule.id) { continue }
+            guard RuleOptionValues.canHaveSeverity(rule.id) else { continue }
             var settings = settingsInEffect(of: rule.id) ?? RuleConfiguration(enabled: true)
             guard settings.severity != severity else { continue }
             settings.severity = severity
