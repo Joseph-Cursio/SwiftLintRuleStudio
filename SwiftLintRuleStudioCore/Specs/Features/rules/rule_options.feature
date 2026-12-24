@@ -563,10 +563,6 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
             - MyTestCase
         """
 
-    # The app writes each number as a text, '0', and SwiftLint then ignores all the rule's settings. The same goes for
-    # the lists of lists in file_types_order and type_contents_order:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/309
-    @wip
     Scenario: A list of numbers
       Given the .swiftlint.yml:
         """yaml
@@ -598,4 +594,164 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
             - 1
             - 2
             - 60
+        """
+
+    Scenario: The first number beside the default ones
+      Given the .swiftlint.yml:
+        """yaml
+        no_magic_numbers:
+          severity: error
+        """
+      And SwiftLint prints these options of no_magic_numbers:
+        """yaml
+        no_magic_numbers:
+          severity: warning
+          allowed_numbers: [0.0, 1.0, 100.0]
+        """
+      When the user saves these settings of no_magic_numbers:
+        | setting         | value                  |
+        | allowed_numbers | [0.0, 1.0, 100.0, 0.5] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        no_magic_numbers:
+          allowed_numbers:
+            - 0.0
+            - 1.0
+            - 100.0
+            - 0.5
+          severity: error
+        """
+
+    # SwiftLint takes a text for a number to be a mistake, and then ignores all the rule's settings. The app wrote them
+    # once: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/309
+    Scenario: A list of numbers that were saved as texts
+      Given the .swiftlint.yml:
+        """yaml
+        no_magic_numbers:
+          allowed_numbers:
+            - '0.0'
+            - '60'
+        """
+      And SwiftLint prints these options of no_magic_numbers:
+        """yaml
+        no_magic_numbers:
+          allowed_numbers: [0.0, 1.0, 100.0]
+        """
+      When the user saves these settings of no_magic_numbers:
+        | setting         | value         |
+        | allowed_numbers | [0.0, 60, 90] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        no_magic_numbers:
+          allowed_numbers:
+            - 0.0
+            - 60
+            - 90
+        """
+
+    Scenario: A list of lists
+      Given the .swiftlint.yml:
+        """yaml
+        file_types_order:
+          order:
+            - main_type
+            - [extension, supporting_type]
+        """
+      And SwiftLint prints these options of file_types_order:
+        """yaml
+        file_types_order:
+          severity: warning
+          order: [[supporting_type], [main_type], [extension], [preview_provider], [library_content_provider]]
+        """
+      Then Rule Detail offers these options of file_types_order:
+        | option | control | value                                     | default                                                                                       |
+        | order  | list    | [main_type, [extension, supporting_type]] | [[supporting_type], [main_type], [extension], [preview_provider], [library_content_provider]] |
+      When the user saves these settings of file_types_order:
+        | setting | value                                                                                   |
+        | order   | [main_type, [extension, supporting_type], [preview_provider, library_content_provider]] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        file_types_order:
+          order:
+            - main_type
+            - - extension
+              - supporting_type
+            - - preview_provider
+              - library_content_provider
+        """
+
+    Scenario: A list of texts that look like numbers
+      Given the .swiftlint.yml:
+        """yaml
+        invisible_character:
+          severity: warning
+        """
+      And SwiftLint prints these options of invisible_character:
+        """yaml
+        invisible_character:
+          severity: error
+          additional_code_points: []
+        """
+      When the user saves these settings of invisible_character:
+        | setting                | value  |
+        | additional_code_points | [2060] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        invisible_character:
+          additional_code_points:
+            - '2060'
+          severity: warning
+        """
+
+    # SwiftLint rejects the number here: it wants texts.
+    Scenario: A list of texts with a number the user wrote
+      Given the .swiftlint.yml:
+        """yaml
+        invisible_character:
+          additional_code_points: [2060]
+        """
+      And SwiftLint prints these options of invisible_character:
+        """yaml
+        invisible_character:
+          severity: error
+          additional_code_points: []
+        """
+      When the user saves these settings of invisible_character:
+        | setting                | value        |
+        | additional_code_points | [2060, 200E] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        invisible_character:
+          additional_code_points:
+            - '2060'
+            - 200E
+        """
+
+    # The user can't add one here, only in the file.
+    Scenario: A list of ranges
+      Given the .swiftlint.yml:
+        """yaml
+        number_separator:
+          exclude_ranges:
+            - min: 1.0
+              max: 5.0
+            - min: 1000.0
+              max: 2500.5
+        """
+      And SwiftLint prints these options of number_separator:
+        """yaml
+        number_separator:
+          severity: warning
+          minimum_length: 0
+          exclude_ranges: []
+        """
+      When the user saves these settings of number_separator:
+        | setting        | value                        |
+        | exclude_ranges | [{max: 2500.5, min: 1000.0}] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        number_separator:
+          exclude_ranges:
+            - max: 2500.5
+              min: 1000.0
         """

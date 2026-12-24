@@ -81,4 +81,42 @@ struct RuleParameterEditorTests {
         let alone = try HostView(parameters: [Self.levels[1]]).inspect()
         #expect(alone.findAll(ViewType.Toggle.self).isEmpty)
     }
+
+    // MARK: - Lists
+
+    private static func list(_ defaults: [Any], name: String = "items") -> RuleParameter {
+        RuleParameter(name: name, type: .array, defaultValue: AnyCodable(defaults))
+    }
+
+    @Test("The field for a new entry says what it takes", arguments: [
+        ("numbers", "Add number..."), ("lists", "Add item, or several with commas..."), ("texts", "Add item..."),
+    ])
+    func testListPrompt(kind: String, prompt: String) throws {
+        let defaults: [String: [Any]] = ["numbers": [0.0], "lists": [["case"]], "texts": []]
+        let editor = try HostView(parameters: [Self.list(#require(defaults[kind]))]).inspect()
+        #expect(try editor.find(ViewType.TextField.self).labelView().text().string() == prompt)
+    }
+
+    @Test("Ranges can be taken out, but there is no field to add one")
+    func testRanges() throws {
+        let ranges = ["exclude_ranges": AnyCodable([["min": 1.0, "max": 5.0]])]
+        let editor = try HostView(parameters: [Self.list([], name: "exclude_ranges")], values: ranges).inspect()
+        #expect(editor.findAll(ViewType.TextField.self).isEmpty)
+        #expect(throws: Never.self) { try editor.find(text: "{max: 5.0, min: 1.0}") }
+        #expect(throws: Never.self) { try editor.find(text: "To add an entry, edit the configuration file.") }
+    }
+
+    @Test("Taking a number out leaves the others as numbers")
+    func testRemoveNumber() throws {
+        var values: [String: AnyCodable] = [:]
+        let binding = Binding(get: { values }, set: { values = $0 })
+        let editor = RuleParameterEditor(parameters: [Self.list([0.0, 1.0, 100.0])], values: binding)
+        let isRemoveButton = { (button: InspectableView<ViewType.Button>) in
+            try button.labelView().image().accessibilityLabel().string() == "Remove item"
+        }
+        let buttons = try editor.inspect().findAll(ViewType.Button.self, where: isRemoveButton)
+        #expect(buttons.count == 3)
+        try buttons[1].tap()
+        #expect(values["items"]?.value as? [Double] == [0.0, 100.0])
+    }
 }

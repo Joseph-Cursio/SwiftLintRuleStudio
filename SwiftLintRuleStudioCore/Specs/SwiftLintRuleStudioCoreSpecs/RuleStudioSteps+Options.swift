@@ -1,3 +1,4 @@
+import Foundation
 import Gherkin
 import SwiftLintRuleStudioCore
 
@@ -48,18 +49,51 @@ extension RuleStudioSteps {
         case .integer: Int(text)
         case .boolean: Bool(text)
         case .string: text
-        case .array: list(text)
+        case .array: nil
         }
-        guard let value else {
+        if let value {
+            values.setValue(value, for: option)
+        } else if option.type != .array || !change(option, to: list(text), in: &values) {
             throw StepFailure("\(name) is a \(control(for: option)) in Rule Detail, which can't be \(text).")
         }
-        values.setValue(value, for: option)
     }
 
-    /// `[a, b]` as the texts in it, or nil for something else.
+    /// Changes a list as the form does: takes out the entries that `texts` doesn't have, one by one, then adds the rest
+    /// at the end. Returns whether the list then shows `texts`.
+    private static func change(
+        _ option: RuleParameter,
+        to texts: [String]?,
+        in values: inout RuleParameterValues
+    ) -> Bool {
+        guard let texts else { return false }
+        var added = texts[...]
+        var removed: [Int] = []
+        for (index, entry) in values.arrayValue(for: option).enumerated() {
+            if entry == added.first {
+                added.removeFirst()
+            } else {
+                removed.append(index)
+            }
+        }
+        for index in removed.reversed() {
+            values.removeEntry(at: index, from: option)
+        }
+        for text in added {
+            values.addEntry(text, to: option)
+        }
+        return values.arrayValue(for: option) == texts
+    }
+
+    /// `[a, b]` as the texts in it, or nil for something else. An entry can be a list or a
+    /// block too: `[[a, b], [c]]`.
     static func list(_ text: String) -> [String]? {
         guard text.hasPrefix("["), text.hasSuffix("]") else { return nil }
-        return text.dropFirst().dropLast().split(separator: ", ").map(String.init)
+        var depth = 0
+        let entries = text.dropFirst().dropLast().split { character in
+            depth += "[{".contains(character) ? 1 : "]}".contains(character) ? -1 : 0
+            return depth == 0 && character == ","
+        }
+        return entries.map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
     private static func control(for option: RuleParameter) -> String {

@@ -57,6 +57,12 @@ extension RuleStudioSteps {
                     "The app doesn't know the default of \(name): the scenario needs "
                         + "\"Given SwiftLint prints these options of \(rule):\"."
                 )
+                // What Rule Detail writes for an entry depends on the list's default.
+                try expect(
+                    value.flatMap(list) == nil,
+                    "The app doesn't know what the entries of \(name) are: the scenario needs "
+                        + "\"Given SwiftLint prints these options of \(rule):\"."
+                )
                 shown.values[name] = value.map(option)
             }
         }
@@ -91,7 +97,7 @@ extension RuleStudioSteps {
         return severity
     }
 
-    /// An option's value as Rule Detail's form gives it: a number, a switch, a list of text, or text.
+    /// An option's value as Rule Detail's form gives it: a number, a switch or text.
     private static func option(_ text: String) -> AnyCodable {
         if let number = Int(text) {
             return AnyCodable(number)
@@ -99,6 +105,6 @@ extension RuleStudioSteps {
         if let isOn = Bool(text) {
             return AnyCodable(isOn)
         }
-        return list(text).map(AnyCodable.init) ?? AnyCodable(text)
+        return AnyCodable(text)
     }
 }

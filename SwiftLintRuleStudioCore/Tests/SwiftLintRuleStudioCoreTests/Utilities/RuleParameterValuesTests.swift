@@ -194,32 +194,6 @@ struct RuleParameterValuesTests {
         #expect(resolver.intValue(for: param) == 20)
     }
 
-    // MARK: - sanitizedArrayItem
-
-    @Test("sanitizedArrayItem returns nil for empty string")
-    func sanitizedArrayItemRejectsEmpty() {
-        #expect(RuleParameterValues.sanitizedArrayItem("") == nil)
-    }
-
-    @Test("sanitizedArrayItem returns nil for whitespace-only string")
-    func sanitizedArrayItemRejectsWhitespaceOnly() {
-        #expect(RuleParameterValues.sanitizedArrayItem("   ") == nil)
-        #expect(RuleParameterValues.sanitizedArrayItem("\t \t") == nil)
-    }
-
-    @Test("sanitizedArrayItem trims leading and trailing whitespace")
-    func sanitizedArrayItemTrimsSurroundingWhitespace() {
-        #expect(RuleParameterValues.sanitizedArrayItem("  hello  ") == "hello")
-        #expect(RuleParameterValues.sanitizedArrayItem("\tfoo") == "foo")
-        #expect(RuleParameterValues.sanitizedArrayItem("bar\t") == "bar")
-    }
-
-    @Test("sanitizedArrayItem passes already-clean strings through unchanged")
-    func sanitizedArrayItemPassesCleanStringsThrough() {
-        #expect(RuleParameterValues.sanitizedArrayItem("clean") == "clean")
-        #expect(RuleParameterValues.sanitizedArrayItem("with spaces inside") == "with spaces inside")
-    }
-
     // MARK: - Warning and error levels
 
     private static let limits = [

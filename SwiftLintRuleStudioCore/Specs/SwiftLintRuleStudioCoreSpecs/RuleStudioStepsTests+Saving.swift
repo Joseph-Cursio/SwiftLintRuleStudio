@@ -88,6 +88,17 @@ extension RuleStudioStepsTests {
             message: "The file has these settings for line_length already"
         ),
         FailingCase(
+            testDescription: "a list, with no options printed",
+            steps: limits + """
+                    When \(settings)
+                      | setting                 | value  |
+                      | excluded_lines_patterns | [^let] |
+
+                """,
+            failingStep: settings,
+            message: "The app doesn't know what the entries of excluded_lines_patterns are"
+        ),
+        FailingCase(
             testDescription: "a severity that doesn't exist, among the settings",
             steps: limits + """
                     When \(settings)
