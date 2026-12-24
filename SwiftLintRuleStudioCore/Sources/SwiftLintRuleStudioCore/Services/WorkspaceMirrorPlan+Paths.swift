@@ -207,7 +207,7 @@ nonisolated extension WorkspaceMirrorPlan {
     /// configuration doesn't already include.
     func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
         let atContainer = configs.first(where: Self.isAtTop)
-        if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
+        if let atContainer, !referencedConfigPaths.contains(atContainer.path) { return false }
         return looksAtTop(regions, scope: scope)
     }
 

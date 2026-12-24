@@ -80,9 +80,12 @@ nonisolated extension WorkspaceMirrorPlan {
     ///
     /// From a workspace elsewhere it lints one in `/tmp`, `/var` or `/etc` twice when it reaches it both with
     /// `/private` and without. The copies of those are beside the workspace's, where a file has just the one path.
-    /// Where SwiftLint's walk can't be told, each counts once. So does one below a config the root one pulls in:
-    /// SwiftLint passes over that only by the path it has it by, and by the other lints the file with other settings.
-    mutating func findRepeatedFiles(_ scope: MirrorScope, outsideEntryLimit limit: Int) throws {
+    /// Where SwiftLint's walk can't be told, the simulation stops if there may be such a file.
+    mutating func findRepeatedFiles(
+        _ scope: MirrorScope,
+        regions: MirrorRegions,
+        outsideEntryLimit limit: Int
+    ) throws {
         guard !externalFolders.isEmpty else { return }
         let included = scope.walk.mergedEntries().included.map(\.url)
         let filesWithSlash = included.filter { $0.hasDirectoryPath && SwiftLintPaths.isSwiftFile($0) }
@@ -92,17 +95,35 @@ nonisolated extension WorkspaceMirrorPlan {
 
         guard !scope.isUnderPrivate,
               externalFolders.contains(where: { MirrorPaths.hasTwoSpellings($0.original.path) }) else { return }
-        var files = retracedFiles
-        if files == nil, case .finds(let found) = try scope.walk.run(outsideEntryLimit: limit) { files = found.files }
-        let configs = scope.configGraph.map { URL(fileURLWithPath: SwiftLintFileWalk.key($0)) }
-        let foldersOfConfigs = configs
-            .filter { $0.lastPathComponent == ConfigTreeDiscovery.configFileName }
-            .map { $0.deletingLastPathComponent().path }
-        let inPrivate = (files ?? []).filter(MirrorPaths.hasTwoSpellings).map(SwiftLintFileWalk.key)
+        lintedFiles = retracedFiles
+        if lintedFiles == nil, case .finds(let found) = try scope.walk.run(outsideEntryLimit: limit) {
+            lintedFiles = found.files
+        }
+        if lintedFiles == nil, let file = fileNamedInFolder(of: regions, included: included) {
+            throw MirrorUnsupportedSetupError(
+                reason: "SwiftLint may lint \(file) twice, as it has two paths for what is in /tmp, /var and /etc, and "
+                    + "which files it lints here can't be told."
+            )
+        }
+        let inPrivate = (lintedFiles ?? []).filter(MirrorPaths.hasTwoSpellings).map(SwiftLintFileWalk.key)
         var once: Set<String> = []
-        repeatedFiles.lintedTwice = Set(inPrivate.filter { file in
-            !once.insert(file).inserted && !foldersOfConfigs.contains { MirrorRegions.isInside(file, $0) }
-        })
+        repeatedFiles.lintedTwice = Set(inPrivate.filter { !once.insert($0).inserted })
+    }
+
+    /// A Swift file in `/tmp`, `/var` or `/etc` that a link or an `included` entry leads to, in a folder that others
+    /// lead to.
+    private func fileNamedInFolder(of regions: MirrorRegions, included: [URL]) -> String? {
+        let folders = (regions.beside + regions.externals).filter { MirrorPaths.hasTwoSpellings($0.real) }
+        let container = URL(fileURLWithPath: "/")
+        let linked = links.filter { $0.path.hasSuffix(".swift") }.compactMap { link -> String? in
+            let folder = container.appendingPathComponent(link.path).deletingLastPathComponent()
+            let place = folder.appendingPathComponent(link.destination).standardizedFileURL.path.dropFirst()
+            return folders.first { place.hasPrefix($0.mirror + "/") }.map { $0.real + place.dropFirst($0.mirror.count) }
+        }
+        let named = included.filter { $0.pathExtension == "swift" }
+            .map { MirrorPaths.unprivate($0.resolvingSymlinksInPath().path) }
+            .filter { file in folders.contains { MirrorRegions.isInside(file, $0.real) } }
+        return (linked + named).first
     }
 
     /// Recreates the links on the way to the folders `included` entries name beside the

@@ -25,6 +25,8 @@ final class SimulationWorkspace {
         var isRootConfiguration = false
         /// One the root config pulls in, which Enable leaves alone, though the simulation mostly doesn't.
         var isPulledIn = false
+        /// The user's file, for one of ``WorkspaceMirrorPlan/partlyAppliedConfigs``.
+        var partlyAppliedSource: String?
         /// The user's file its `baseline` names, which the mirror gets a copy of.
         var baseline: URL?
         /// Set for a nested config SwiftLint can't use, which is written as it is, not from ``original``.
@@ -130,6 +132,7 @@ final class SimulationWorkspace {
         isAnalyzer: Bool,
         parameterOverrides: [String: AnyCodable]?
     ) throws {
+        try checkPartlyAppliedConfigs(for: ruleId)
         let freshFolder = movingFolder.deletingLastPathComponent()
             .appendingPathComponent(MirrorScope.newContainerName(), isDirectory: true)
         try fileManager.moveItem(at: movingFolder, to: freshFolder)

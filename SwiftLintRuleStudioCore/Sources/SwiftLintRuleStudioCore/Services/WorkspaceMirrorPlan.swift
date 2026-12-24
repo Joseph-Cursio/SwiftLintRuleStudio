@@ -81,7 +81,12 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// Every folder a link points at, so a link to a folder with nothing to mirror still resolves.
     var linkedFolderPaths: [String] = []
     /// Where the configs the root config pulls in are, relative to the container.
-    private(set) var referencedConfigPaths: Set<String> = []
+    var referencedConfigPaths: Set<String> = []
+    /// The real paths of those whose copy has another name; see ``settlePulledInConfigs(_:outsideEntryLimit:)``.
+    var renamedConfigs: Set<String> = []
+    /// Those that SwiftLint applies once more to some files and maybe not to others, and that turn rules off. For one
+    /// of those rules, the simulation stops.
+    var partlyAppliedConfigs: Set<String> = []
     /// Where the root config is again, relative to the container: SwiftLint meets it at another path
     /// through a link, and there takes it for a nested config.
     var repeatedConfigPaths: Set<String> = []
@@ -96,6 +101,9 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``, or a pattern in `excluded`
     /// is for paths the mirror has none of; else nil. The mirror is checked against them.
     var retracedFiles: [String]?
+    /// The files SwiftLint lints in the workspace, by the paths it has for them, where it took those to tell what it
+    /// makes of files in `/tmp`, `/var` or `/etc`, or of a config the root one pulls in; else nil.
+    var lintedFiles: [String]?
     /// See ``findRepeatedFiles(_:outsideEntryLimit:)``.
     var repeatedFiles = MirrorPathMapping.RepeatedFiles()
     /// A link SwiftLint may go through that the mirror leaves out, having nowhere to point it: it
@@ -194,7 +202,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         try placeHostedLinks(scope, regions: regions)
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
         try retracePrivatePatterns(scope, outsideEntryLimit: outsideEntryLimit)
-        try findRepeatedFiles(scope, outsideEntryLimit: outsideEntryLimit)
+        try findRepeatedFiles(scope, regions: regions, outsideEntryLimit: outsideEntryLimit)
+        try settlePulledInConfigs(scope, outsideEntryLimit: outsideEntryLimit)
         stopLookups(from: regions)
         climbsPastContainer = canClimbPastContainer(regions, scope: scope)
         if climbsPastContainer, !scope.isUnderPrivate, !scope.referencedConfigs.contains(where: Self.isAtTop) {
