@@ -54,6 +54,7 @@ extension YAMLConfigurationEngine {
             config.passthroughNodes = Self.passthroughNodes(from: node, modeledKeys: modeledKeys)
             config.scalarShorthandRules = Self.scalarShorthandRuleKeys(in: dict)
             config.emptyBlockRules = YAMLConfig.emptyBlockRuleKeys(in: dict)
+            config.writtenSeverities = YAMLConfig.writtenSeverities(in: dict)
             config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
 
             // Layout, recovered from the raw text rather than the tree.
@@ -370,11 +371,11 @@ extension YAMLConfigurationEngine {
         )
     }
 
-    private static func parseSeverity(from ruleDict: [String: Any]) -> Severity? {
+    static func parseSeverity(from ruleDict: [String: Any]) -> Severity? {
         guard let severityStr = ruleDict["severity"] as? String else {
             return nil
         }
-        return Severity(rawValue: severityStr)
+        return Severity(rawValue: severityStr.lowercased())
     }
 
     static func parseEnabledValue(from ruleDict: [String: Any]) -> Bool {

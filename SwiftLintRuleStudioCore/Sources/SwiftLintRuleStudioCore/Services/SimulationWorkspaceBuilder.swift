@@ -241,7 +241,7 @@ enum ConfigRuleEnabler {
         if let overrides = parameterOverrides {
             var settings = config.settingsInEffect(of: ruleId) ?? RuleConfiguration(enabled: true)
             settings.parameters = overrides.isEmpty ? nil : overrides
-            config.setSettings(settings, of: ruleId)
+            config.replaceSettings(of: ruleId, with: settings)
         }
         config.turnOnRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))
     }

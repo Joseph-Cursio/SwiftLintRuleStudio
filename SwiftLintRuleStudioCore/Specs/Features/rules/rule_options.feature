@@ -419,6 +419,46 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | ignores_urls | switch  | false | false   |
       And Rule Detail says that strict.yml has the settings of line_length
 
+    # It says so on every run, "Invalid configuration for 'function_body_length' rule", and keeps what it had.
+    Scenario Outline: A value SwiftLint rejects in the last file doesn't count
+      Given the file strict.yml:
+        """yaml
+        function_body_length: <rejected>
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        function_body_length:
+          warning: 40
+          error: 90
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value | default |
+        | warning | number  | 40    | 50      |
+        | error   | number  | 90    | 100     |
+      When the user saves these settings of function_body_length:
+        | setting | value |
+        | warning | 30    |
+      Then the .swiftlint.yml is now:
+        """yaml
+        child_config: strict.yml
+        function_body_length:
+          warning: 30
+          error: 90
+        """
+
+      Examples:
+        | rejected        |
+        | error           |
+        | {warning: '20'} |
+        | true            |
+
     Scenario: Changing one option copies the others from the parent_config
       Given the file team.yml:
         """yaml

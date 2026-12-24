@@ -96,6 +96,16 @@ struct LinkedSettingsCase: Sendable, CustomTestStringConvertible {
             isOverridden: true
         ),
         Self(
+            testDescription: "rules that the file and its child_config give something SwiftLint rejects",
+            files: [
+                "../team.yml": "force_cast: warning\nfunction_body_length: 40\ntodo: error\n",
+                ".swiftlint.yml": both + "force_cast: 130\nfunction_body_length: error\nforce_try: warning\n"
+                    + "file_length: 300\n",
+                "Strict/lint.yml": "force_try: {bogus: 1}\nfile_length: {warning: '250'}\ntodo: {severity: 3}\n",
+            ],
+            flat: "force_cast: warning\nfunction_body_length: 40\ntodo: error\nforce_try: warning\nfile_length: 300\n"
+        ),
+        Self(
             testDescription: "a folder, written with a slash or without",
             files: ["../team.yml": "excluded: [Foo/Pods/, Foo/Gen]\n", ".swiftlint.yml": both + "excluded: [Pods]\n"],
             flat: "excluded: [Gen/, ./Pods/]\n",

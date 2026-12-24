@@ -27,10 +27,19 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     /// Gives `ruleId` these settings, under the name the file already has them under. A bare
     /// severity or a list of levels stays as it's written unless the settings differ from it.
     mutating func setSettings(_ settings: RuleConfiguration, of ruleId: String) {
+        guard settings != self.settings(of: ruleId) else { return }
+        replaceSettings(of: ruleId, with: settings)
+    }
+
+    /// The same, also when the file has what looks like these settings already. SwiftLint may reject that:
+    /// `warning: "80"` for `warning: 80`, or `function_body_length: error` for a block with the severity.
+    internal mutating func replaceSettings(of ruleId: String, with settings: RuleConfiguration) {
+        guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId) else { return }
         let current = self.settings(of: ruleId)
-        guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId), settings != current else { return }
         let name = settingsName(of: ruleId)
         rules[name] = settings
+        // One that SwiftLint can't read would have it reject the change.
+        if settings.severity == nil { writtenSeverities[name] = nil }
         if settings.severity == nil, settings.parameters?.isEmpty != false,
            linkedSettings.settingsBeforeFile(of: ruleId) != nil {
             emptyBlockRules.insert(name)
@@ -58,7 +67,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             var settings = settingsInEffect(of: rule.id) ?? RuleConfiguration(enabled: true)
             guard settings.severity != severity else { continue }
             settings.severity = severity
-            setSettings(settings, of: rule.id)
+            replaceSettings(of: rule.id, with: settings)
         }
         return skipped
     }
@@ -125,11 +134,15 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     internal mutating func takeSettings(from other: Self) {
         let names = Array(other.rules.keys) + other.unmodeledRuleKeys
         let configured = Set(names.map(SwiftLintDeprecations.currentName(of:)))
+        let invalidHere = rulesWithInvalidSettings
         for ruleId in configured.subtracting(other.rulesWithInvalidSettings) {
-            if let settings = other.settings(of: ruleId), settings == self.settings(of: ruleId) { continue }
+            // Settings SwiftLint rejects can look the same: `warning: "80"`, or a `severity: 3` beside them.
+            if let settings = other.settings(of: ruleId), settings == self.settings(of: ruleId),
+               !invalidHere.contains(ruleId) { continue }
             let name = settingsName(of: ruleId)
             let otherName = other.settingsName(of: ruleId)
             rules[name] = other.rules[otherName]
+            writtenSeverities[name] = other.writtenSeverities[otherName]
             passthroughNodes[name] = other.rules[otherName] == nil ? other.passthroughNodes[otherName] : nil
         }
     }
@@ -142,19 +155,51 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }.keys)
     }
 
-    /// Rules whose settings SwiftLint can't read, by their current names: nothing at all, or a
-    /// bare `true` or `false`. It calls the line invalid and runs the rule with its defaults, so
-    /// `force_cast: false` doesn't turn a rule off. Beside `disabled_rules`, which does, such a
-    /// line only repeats what the list says.
+    /// See the property of this name.
+    internal static func writtenSeverities(in dict: [String: Any]) -> [String: AnyCodable] {
+        dict.filter { !YAMLConfigurationEngine.reservedTopLevelKeys.contains($0.key) }.compactMapValues { value in
+            guard let block = value as? [String: Any], let written = block["severity"],
+                  written as? String != YAMLConfigurationEngine.parseSeverity(from: block)?.rawValue
+                      || !(written is String) else { return nil }
+            return AnyCodable(written)
+        }
+    }
+
+    /// How a save writes the severity in the block of `name`, a rule as the file has it, if that isn't as `rules` has
+    /// it. What the file has stays until the rule gets another severity.
+    internal func writtenSeverity(of name: String) -> AnyCodable? {
+        writtenSeverities[name].flatMap { written in
+            YAMLConfigurationEngine.parseSeverity(from: ["severity": written.value]) == rules[name]?.severity
+                ? written : nil
+        }
+    }
+
+    /// The rules whose settings are a block with a `severity` that isn't one.
+    internal var unreadSeverityRules: Set<String> {
+        Set(writtenSeverities.keys.filter { rules[$0]?.severity == nil && writtenSeverity(of: $0) != nil })
+    }
+
+    /// Rules whose settings SwiftLint can't read, by their current names: nothing at all, a bare
+    /// `true` or `false`, or what it rejects for the rule, such as `force_cast: 130`. It calls the
+    /// line invalid and runs the rule with its defaults, so `force_cast: false` doesn't turn a rule
+    /// off. Beside `disabled_rules`, which does, such a line only repeats what the list says.
     internal var rulesWithInvalidSettings: Set<String> {
         let disabled = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
         let invalid = rules.filter { ruleId, settings in
             settings.enabled
                 ? settings.severity == nil && settings.parameters?.isEmpty != false
+                    || !LinkedSettings.takes(settings, for: ruleId, in: self)
                 : !disabled.contains(SwiftLintDeprecations.currentName(of: ruleId))
         }
-        let blank = unmodeledRuleKeys.filter { passthroughNodes[$0]?.null != nil }
-        return Set((Array(invalid.keys) + blank).map(SwiftLintDeprecations.currentName(of:)))
+        let setToNothing = LinkedSettings.emptyRules(in: passthroughNodes)
+        let unmodeled = unmodeledRuleKeys.filter { ruleId in
+            if passthroughNodes[ruleId]?.null != nil { return true }
+            if let settings = Self.shorthandSettings(in: passthroughNodes[ruleId]) {
+                return !LinkedSettings.takes(settings, for: ruleId, in: self)
+            }
+            return LinkedSettings.isListed(ruleId) && !setToNothing.contains(RuleSwitches.canonical(ruleId))
+        }
+        return Set((Array(invalid.keys) + unmodeled).map(SwiftLintDeprecations.currentName(of:)))
     }
 
     /// The name to read and write `ruleId`'s settings under: the one the file has, or else

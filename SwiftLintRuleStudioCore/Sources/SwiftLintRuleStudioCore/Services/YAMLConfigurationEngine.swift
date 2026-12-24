@@ -68,6 +68,10 @@ public class YAMLConfigurationEngine {
         /// as for `identifier_name: true`, which SwiftLint can't read.
         var emptyBlockRules: Set<String> = []
 
+        /// The `severity` in a rule's block where it is written otherwise than `rules` has it: with a capital letter,
+        /// or something that is no severity, such as `3`, for which `rules` has none. See ``writtenSeverity(of:)``.
+        var writtenSeverities: [String: AnyCodable] = [:]
+
         /// The lists written as one string (`excluded: Pods`), which SwiftLint reads as a list of one. A
         /// save writes each that way again, as long as it has one entry.
         var singleStringLists: Set<String> = []

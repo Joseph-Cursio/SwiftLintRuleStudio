@@ -162,6 +162,8 @@ public struct ResolvedConfigurationEngine {
         /// See ``ResolvedConfiguration/rejectedCustomRules``.
         var rejectedCustomRules = AttributedSet()
         var ruleConfigurations: [String: ResolvedRuleConfiguration] = [:]
+        /// The rules in ``ruleConfigurations`` whose settings SwiftLint rejects (``LinkedSettings/takes(_:for:in:)``).
+        var rejectedSettings: Set<String> = []
         var excluded: [PathEntry] = []
         var included: [PathEntry] = []
         var reporter: AttributedValue<String>?
@@ -316,33 +318,6 @@ public struct ResolvedConfigurationEngine {
         accumulator.optIn = AttributedSet()
         accumulator.analyzer = AttributedSet()
         for rule in analyzerRules { accumulator.analyzer.insert(rule, setBy: layer) }
-    }
-
-    /// Rule configuration (severity/params): a deeper layer overrides a shallower
-    /// one; the overridden value is kept for "was …" diffs.
-    ///
-    /// Settings count however they're written: as a block, a number, a severity on
-    /// its own (`force_cast: error`) or a list of levels (`line_length: [120, 200]`).
-    ///
-    /// SwiftLint applies a configuration keyed by an alias to the rule itself, so
-    /// a child's `identifier_name:` overrides its parent's `variable_name:`. It
-    /// refuses a file that configures one rule under both names; here the entry
-    /// under the current name is kept.
-    private static func mergeRuleConfigurations(
-        config: YAMLConfig,
-        layer: ConfigLayer,
-        into accumulator: inout Accumulator
-    ) {
-        for (rule, ruleConfiguration) in config.ruleSettings {
-            let prior = accumulator.ruleConfigurations[rule]
-            accumulator.ruleConfigurations[rule] = ResolvedRuleConfiguration(
-                identifier: rule,
-                configuration: ruleConfiguration,
-                setBy: layer,
-                previousConfiguration: prior?.configuration,
-                previousSetBy: prior?.setBy
-            )
-        }
     }
 
     /// `excluded` and `included`, which SwiftLint reads from the root
