@@ -73,6 +73,7 @@ Feature: Which .swiftlint.yml files apply in a folder
         force_try: warning
         function_body_length: 40
         line_length: 90
+        todo: error
         """
       And the file Tests/.swiftlint.yml:
         """yaml
@@ -80,6 +81,7 @@ Feature: Which .swiftlint.yml files apply in a folder
         force_try: 130
         function_body_length: error
         line_length:
+        todo: 'false'
         """
       # For line_length nothing at all stands for its defaults.
       Then the Config Map shows these settings for Tests:
@@ -88,6 +90,7 @@ Feature: Which .swiftlint.yml files apply in a folder
         | force_try            | warning    |                | root   |
         | function_body_length | configured |                | root   |
         | line_length          | enabled    | overrides root | Tests  |
+        | todo                 | error      |                | root   |
 
     Scenario: Files between the root and the nearest are skipped
       Given the file .swiftlint.yml:

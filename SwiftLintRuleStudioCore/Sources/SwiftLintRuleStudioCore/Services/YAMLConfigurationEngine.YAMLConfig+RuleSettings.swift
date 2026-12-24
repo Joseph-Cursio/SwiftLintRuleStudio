@@ -194,6 +194,12 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         let setToNothing = LinkedSettings.emptyRules(in: passthroughNodes)
         let unmodeled = unmodeledRuleKeys.filter { ruleId in
             if passthroughNodes[ruleId]?.null != nil { return true }
+            // Quoted, they set nothing either.
+            switch passthroughNodes[ruleId]?.string {
+            case "true": return true
+            case "false": return !disabled.contains(SwiftLintDeprecations.currentName(of: ruleId))
+            default: break
+            }
             if let settings = Self.shorthandSettings(in: passthroughNodes[ruleId]) {
                 return !LinkedSettings.takes(settings, for: ruleId, in: self)
             }
