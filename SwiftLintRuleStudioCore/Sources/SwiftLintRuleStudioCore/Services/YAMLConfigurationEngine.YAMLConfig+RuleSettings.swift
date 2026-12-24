@@ -8,11 +8,11 @@ import Yams
 /// A rule's own settings, wherever the file has them.
 ///
 /// SwiftLint reads a rule's settings under its current name or a deprecated alias
-/// (`variable_name` for `identifier_name`), as a mapping or as a bare severity
-/// (`force_cast: error`), which the engine holds as a passthrough node. Looking up
-/// `rules[ruleId]` alone misses the others, and writing there puts a second block beside an
-/// alias's. SwiftLint rejects a file with both ("Multiple configurations found") and lints
-/// with its defaults.
+/// (`variable_name` for `identifier_name`), as a mapping, or as a bare severity
+/// (`force_cast: error`) or a list of levels (`line_length: [120, 200]`), which the engine
+/// holds as passthrough nodes. Looking up `rules[ruleId]` alone misses the others, and
+/// writing there puts a second block beside an alias's. SwiftLint rejects a file with both
+/// ("Multiple configurations found") and lints with its defaults.
 ///
 /// `custom_rules` is in the rule catalog too, but what the file has there is the user's own
 /// rules, not settings. Nothing here reads, writes or removes a key like that.
@@ -21,15 +21,20 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     /// The settings the file has for `ruleId`, or nil if it has none the engine can read.
     func settings(of ruleId: String) -> RuleConfiguration? {
         let name = settingsName(of: ruleId)
-        return rules[name] ?? Self.severity(in: passthroughNodes[name]).map { RuleConfiguration(severity: $0) }
+        return rules[name] ?? Self.shorthandSettings(in: passthroughNodes[name])
     }
 
     /// Gives `ruleId` these settings, under the name the file already has them under. A bare
-    /// severity stays as it's written unless the settings differ from it.
+    /// severity or a list of levels stays as it's written unless the settings differ from it.
     mutating func setSettings(_ settings: RuleConfiguration, of ruleId: String) {
-        guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId),
-              settings != self.settings(of: ruleId) else { return }
-        rules[settingsName(of: ruleId)] = settings
+        let current = self.settings(of: ruleId)
+        guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId), settings != current else { return }
+        let name = settingsName(of: ruleId)
+        rules[name] = settings
+        if current != nil {
+            // Without any settings the rule leaves the file, and a save would write this one again.
+            passthroughNodes[name] = nil
+        }
     }
 
     /// Gives the rules that are on this severity, and returns the others, which stay as they are.
@@ -76,20 +81,33 @@ public extension YAMLConfigurationEngine.YAMLConfig {
 
     /// The rules the file has settings for that the engine can read, by their current names.
     internal var rulesWithSettings: Set<String> {
-        Set((Array(rules.keys) + bareSeverityRules.keys).map(SwiftLintDeprecations.currentName(of:)))
+        Set((Array(rules.keys) + shorthandRules.keys).map(SwiftLintDeprecations.currentName(of:)))
     }
 
-    /// Rules set with a severity on its own (`force_cast: error`), keyed as written.
-    internal var bareSeverityRules: [String: RuleConfiguration] {
+    /// Rules set with a severity on its own (`force_cast: error`) or a list of levels, keyed as written.
+    internal var shorthandRules: [String: RuleConfiguration] {
         Dictionary(uniqueKeysWithValues: unmodeledRuleKeys.compactMap { key in
-            Self.severity(in: passthroughNodes[key]).map { (key, RuleConfiguration(severity: $0)) }
+            Self.shorthandSettings(in: passthroughNodes[key]).map { (key, $0) }
         })
     }
 
+    /// The settings `node` gives a rule: a severity on its own, or a list of levels, the warning
+    /// level first. Without a second number the rule has no error level. SwiftLint leaves out any
+    /// after that, and takes no list with something other than whole numbers in it.
+    private static func shorthandSettings(in node: Node?) -> RuleConfiguration? {
+        if let severity = severity(in: node) {
+            return RuleConfiguration(severity: severity)
+        }
+        guard let node, node.sequence != nil,
+              let levels = try? YAMLConfigurationEngine.nodeToAny(node) as? [Int], !levels.isEmpty else { return nil }
+        let parameters = zip(["warning", "error"], levels).map { ($0, AnyCodable($1)) }
+        return RuleConfiguration(parameters: Dictionary(uniqueKeysWithValues: parameters))
+    }
+
     /// Replaces the settings of every rule `other` configures with the ones it has, under the
-    /// name this file already has them under. Settings the engine can't read, such as
-    /// `line_length: [120, 200]`, and a bare severity arrive as they're written. Settings
-    /// SwiftLint can't read set nothing, so this file keeps its own.
+    /// name this file already has them under. A bare severity, a list of levels and settings the
+    /// engine can't read arrive as they're written. Settings SwiftLint can't read set nothing, so
+    /// this file keeps its own.
     internal mutating func takeSettings(from other: Self) {
         let names = Array(other.rules.keys) + other.unmodeledRuleKeys
         let configured = Set(names.map(SwiftLintDeprecations.currentName(of:)))

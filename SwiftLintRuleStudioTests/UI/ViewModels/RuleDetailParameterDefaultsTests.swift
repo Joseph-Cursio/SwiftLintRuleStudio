@@ -109,13 +109,13 @@ struct RuleDetailParameterDefaultsTests {
 
     @Test("Save with only default-equal overrides clears parameters block in YAML")
     func testSaveStripsAllDefaultsFromYAML() async throws {
-        // Workspace has explicit overrides that happen to equal the defaults.
-        // After saving with no further edits the YAML should no longer carry
-        // the redundant parameters block.
+        // Workspace has an override that equals the default, and one that doesn't.
+        // Once that one is put back too, the YAML should no longer carry the
+        // redundant parameters block.
         let configContent = """
         rules:
           line_length:
-            warning: 120
+            warning: 130
             error: 200
         """
         let configPath = try RuleDetailViewModelTestHelpers.createTempConfigFile(content: configContent)
@@ -130,7 +130,7 @@ struct RuleDetailParameterDefaultsTests {
 
         try await MainActor.run {
             try viewModel.loadConfiguration()
-            // Force a save by faking a pending change (toggle severity, then back).
+            viewModel.updateParameter("warning", value: AnyCodable(120))
             // The persisted YAML should no longer contain 120/200 since both equal
             // the defaults and so are stripped.
             try viewModel.saveConfiguration()

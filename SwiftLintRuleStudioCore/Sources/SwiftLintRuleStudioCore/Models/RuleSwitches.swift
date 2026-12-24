@@ -112,28 +112,4 @@ extension YAMLConfigurationEngine.YAMLConfig {
         }
         return settings
     }
-
-    /// Rules set with a value the engine keeps as an unmodelled key: a list of levels, or a
-    /// severity on its own (`force_cast: error`). Keyed as written.
-    var shorthandRules: [String: RuleConfiguration] {
-        levelListRules.merging(bareSeverityRules) { levels, _ in levels }
-    }
-
-    /// Rules set with SwiftLint's list form of their levels — `type_body_length: [300, 400]`
-    /// for a warning at 300 and an error at 400 — which the engine keeps as an unmodelled key.
-    /// Keyed as written.
-    private var levelListRules: [String: RuleConfiguration] {
-        var settings: [String: RuleConfiguration] = [:]
-        for (key, node) in passthroughNodes {
-            guard let items = node.sequence, (1...2).contains(items.count) else { continue }
-            let levels = items.compactMap(\.int)
-            guard levels.count == items.count else { continue }
-            let parameters = zip(["warning", "error"], levels).map { ($0, AnyCodable($1)) }
-            settings[key] = RuleConfiguration(
-                enabled: true,
-                parameters: Dictionary(uniqueKeysWithValues: parameters)
-            )
-        }
-        return settings
-    }
 }

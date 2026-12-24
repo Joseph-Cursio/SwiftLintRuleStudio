@@ -3,10 +3,10 @@
 //  SwiftLintRuleStudioTests
 //
 //  Rule Detail and the Rule Browser over settings the file has under a rule's deprecated name,
-//  or as a bare severity (`force_cast: error`). Both used to look only for a mapping under the
-//  current name: Rule Detail showed the defaults and saved them as a second block, which
-//  SwiftLint rejects along with the rest of the file, and turning the rule off left its
-//  settings behind.
+//  or as a bare severity (`force_cast: error`) or a list of levels (`line_length: [100, 150]`).
+//  Both used to look only for a mapping under the current name: Rule Detail showed the defaults
+//  and saved them as a second block, which SwiftLint rejects along with the rest of the file, and
+//  turning the rule off left its settings behind.
 //
 
 import Foundation
@@ -82,6 +82,42 @@ struct RuleSettingsNameTests {
         }
 
         #expect(saved == "variable_name:\n  min_length: 3\n  max_length: 50\n")
+    }
+
+    @Test("Rule Detail shows the levels the file has as a list, and an edit keeps the others")
+    func detailKeepsLevels() throws {
+        let rule = RuleDetailViewModelTestHelpers.createTestRule(id: "line_length", isOptIn: false)
+        let saved = try detail(rule, over: "line_length: [100, 150]\n") {
+            #expect($0.parameterValues == ["warning": AnyCodable(100), "error": AnyCodable(150)])
+            #expect($0.severity == nil)
+            #expect($0.pendingChanges == nil)
+            $0.updateParameter("warning", value: AnyCodable(110))
+        }
+
+        #expect(saved == "line_length:\n  error: 150\n  warning: 110\n")
+    }
+
+    /// Both have a level that is the default, which a save leaves out when an option is edited.
+    @Test("Turning a rule on leaves the settings that weren't edited as they're written", arguments: [
+        "line_length: [120, 200] # agreed\n",
+        "line_length: # agreed\n  error: 150\n  warning: 120\n",
+    ])
+    func detailLeavesSettingsAlone(settings: String) throws {
+        let rule = Rule(
+            id: "line_length",
+            name: "Line Length",
+            description: "",
+            category: .metrics,
+            isOptIn: false,
+            parameters: [
+                RuleParameter(name: "warning", type: .integer, defaultValue: AnyCodable(120)),
+                RuleParameter(name: "error", type: .integer, defaultValue: AnyCodable(200)),
+            ]
+        )
+        let off = "reporter: json\ndisabled_rules:\n  - line_length\n"
+        let saved = try detail(rule, over: off + settings) { $0.updateEnabled(true) }
+
+        #expect(saved == "reporter: json\n" + settings)
     }
 
     @Test("A new severity replaces the one the file has, under its name", arguments: [

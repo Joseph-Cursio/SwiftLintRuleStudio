@@ -276,10 +276,6 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | validates_start_with_lowercase | text    | error   | error   |
         | additional_operators           | list    | []      | []      |
 
-    # SwiftLint reads all of these, and the form shows the defaults, 50 and 100 and an empty list. A save of another
-    # option then replaces the first:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/311
-    @wip
     Scenario: Two limits in a list, and one text where a list can be
       Given the .swiftlint.yml:
         """yaml
@@ -310,6 +306,29 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | option           | control | value   | default |
         | excluded         | list    | [local] | []      |
         | allow_redundancy | switch  | false   | false   |
+
+    # SwiftLint takes only whole numbers here. With anything else in the list, it goes by the defaults.
+    Scenario Outline: A list that SwiftLint can't take for limits
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: <list>
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value | default |
+        | warning | number  | 50    | 50      |
+        | error   | number  | 100   | 100     |
+
+      Examples:
+        | list        |
+        | ['60', 120] |
+        | [60, 120.5] |
+        | []          |
 
     # The form shows the defaults, 50 and 100. A save of one option then drops the other, since SwiftLint takes a rule's
     # settings from one file, the last that has any:
@@ -371,6 +390,51 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           - indentation_width
         """
 
+    Scenario: Another option keeps the limits in a list
+      Given the .swiftlint.yml:
+        """yaml
+        line_length: [100, 150]
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting      | value |
+        | ignores_urls | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          error: 150
+          ignores_urls: true
+          warning: 100
+        """
+
+    Scenario: Limits in a list that are set to their defaults leave the file
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        line_length: [100, 150]
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning |       |
+        | error   |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        """
+
     # Should the severity be there? It is SwiftLint's own for the rule. The app adds it when the file has nothing for the
     # rule yet.
     @undecided
@@ -420,6 +484,7 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | settings      | warning |
         | {warning: 60} | 60      |
         | 60            | 60      |
+        | [60]          | 60      |
         | {warning: 50} | 50      |
 
     Scenario: The file sets an error level alone
