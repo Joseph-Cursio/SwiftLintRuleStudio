@@ -25,6 +25,8 @@ final class RuleStudioWorld {
     var configToImport: String?
     /// The project's Swift files, from `Given the project's Swift files break these rules:`.
     var swiftFiles: [StandInSwiftLint.SwiftFile] = []
+    /// What SwiftLint prints as a rule's options, by the rule's name, from `Given SwiftLint prints these options …`.
+    var printedOptions: [String: String] = [:]
     /// The time by the app's clock, which stands still until a step moves it.
     var now = AppClock.start
     /// Whether macOS lets the app move files to the Trash.

@@ -219,4 +219,20 @@ struct RuleParameterValuesTests {
         #expect(RuleParameterValues.sanitizedArrayItem("clean") == "clean")
         #expect(RuleParameterValues.sanitizedArrayItem("with spaces inside") == "with spaces inside")
     }
+
+    // MARK: - Overrides
+
+    @Test("overrides(of:) leaves out what is the default, and keeps an option that isn't in the list")
+    func overridesLeaveOutDefaults() {
+        let parameters = [
+            RuleParameter(name: "warning", type: .integer, defaultValue: AnyCodable(120)),
+            RuleParameter(name: "ignores_urls", type: .boolean, defaultValue: AnyCodable(false)),
+        ]
+        let values = RuleParameterValues(values: [
+            "warning": AnyCodable(120), "ignores_urls": AnyCodable(true), "min_length": AnyCodable(["warning": 2]),
+        ])
+
+        #expect(values.overrides(of: parameters).keys.sorted() == ["ignores_urls", "min_length"])
+        #expect(values.overrides(of: nil) == values.values)
+    }
 }

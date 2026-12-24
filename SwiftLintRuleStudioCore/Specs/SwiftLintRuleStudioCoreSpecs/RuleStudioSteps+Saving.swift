@@ -22,20 +22,47 @@ extension RuleStudioSteps {
         }
         try registry.define("the user saves these settings of {word}:") { @MainActor world, context in
             let changes = try settings(in: context.dataTable())
-            try world.changeSettings(of: context.arguments[0].text) { settings in
-                for (name, value) in changes {
-                    if name == "severity" {
-                        settings.severity = value.flatMap { Severity(rawValue: $0) }
-                        continue
-                    }
-                    settings.parameters = settings.parameters ?? [:]
-                    settings.parameters?[name] = value.map(option)
+            let rule = context.arguments[0].text
+            let printed = try await world.printedRule(named: rule)
+            let hasSettings = try world.requireConfig().settings(of: rule) != nil
+            try world.changeSettings(of: rule) { settings in
+                if !hasSettings {
+                    settings.severity = printed?.defaultSeverity
                 }
-                if settings.parameters?.isEmpty == true {
-                    settings.parameters = nil
-                }
+                try change(&settings, of: rule, by: changes, printed: printed)
             }
         }
+    }
+
+    /// Makes `changes` to the `settings` of `rule` as Rule Detail does. Without `printed`, what SwiftLint prints about
+    /// the rule, any option will do.
+    private static func change(
+        _ settings: inout RuleConfiguration,
+        of rule: String,
+        by changes: [(name: String, value: String?)],
+        printed: SwiftLintRuleStudioCore.Rule?
+    ) throws {
+        let severity = settings.severity
+        let original = RuleParameterValues(values: settings.parameters ?? [:])
+        var shown = original
+        for (name, value) in changes {
+            if name == "severity" {
+                settings.severity = value.flatMap { Severity(rawValue: $0) }
+            } else if let printed {
+                try change(name, to: value, in: &shown, among: printed.parameters ?? [])
+            } else {
+                shown.values[name] = value.map(option)
+            }
+        }
+        // The pane has nothing to save then, though the file can have a default that a save would take out.
+        let defaults = Dictionary(uniqueKeysWithValues: (printed?.parameters ?? []).map { ($0.name, $0.defaultValue) })
+        let edited = shown.values.filter { name, value in original.values[name] != nil || value != defaults[name] }
+        try expect(
+            edited != original.values || settings.severity != severity,
+            "The file has these settings for \(rule) already, so there is nothing to save."
+        )
+        let overrides = shown.overrides(of: printed?.parameters)
+        settings.parameters = overrides.isEmpty ? nil : overrides
     }
 
     /// The table's rows, each a setting and its new value, or nil to go back to SwiftLint's default.
@@ -66,9 +93,6 @@ extension RuleStudioSteps {
         if let isOn = Bool(text) {
             return AnyCodable(isOn)
         }
-        guard text.hasPrefix("["), text.hasSuffix("]") else {
-            return AnyCodable(text)
-        }
-        return AnyCodable(text.dropFirst().dropLast().split(separator: ", ").map(String.init))
+        return list(text).map(AnyCodable.init) ?? AnyCodable(text)
     }
 }

@@ -44,6 +44,7 @@ So far:
 - [rules/custom_rules.feature](Features/rules/custom_rules.feature): which of the rules a project defines under `custom_rules` run, and what the app says when one has the name of a rule SwiftLint has, or had.
 - [rules/only_rules_repair.feature](Features/rules/only_rules_repair.feature): which files the app warns about, because `only_rules` clashes with another list, and what its repair makes of them.
 - [rules/toggling_rules.feature](Features/rules/toggling_rules.feature): which list a rule joins or leaves when it is turned on or off, when the app refuses, and what becomes of the rule's settings.
+- [rules/rule_options.feature](Features/rules/rule_options.feature): which options Rule Detail offers for a rule, what it shows for each, and which of them a save writes.
 - [comparison/change_summary.feature](Features/comparison/change_summary.feature): what the change summary says a change does to the rules SwiftLint runs, their settings and the paths, and how Compare Configs shows the same differences between two projects.
 - [comparison/branch_diff.feature](Features/comparison/branch_diff.feature): which branches and tags Branch Diff offers, and which files it compares.
 - [comparison/pull_request_comment.feature](Features/comparison/pull_request_comment.feature): the comment **Copy for PR** writes about a change, and how GitHub shows it.
@@ -71,6 +72,8 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 The specs run the app's code, not SwiftLint. That the two agree is checked by `RuleListsSwiftLintAgreementTests` in `SwiftLintInProcessBackend`, which links SwiftLint and compares every rule it has under each of its configs. The `ResolvedConfig…AgreementTests` suites beside it do the same for nested configs. A change to how SwiftLint reads a config would fail there, not here. In the same package, `DeprecationDataTests` checks the app's list of old names against the rules the linked SwiftLint has.
 
 Rule Audit counts what SwiftLint reports, so for its scenarios `StandInSwiftLint.swift` takes SwiftLint's place. It reports the violations a scenario gives, where the configs in the audit's copy of the project run the rule, and reads those configs as the Config Map does. That the audit agrees with SwiftLint is checked by the simulation tests in `SwiftLintRuleStudioCoreTests`, which run the installed `swiftlint`, and in `SwiftLintInProcessBackend`.
+
+The scenarios about a rule's options give the text SwiftLint prints for the rule, taken from SwiftLint 0.65.1, and the stand-in hands that to the app too. No test compares it with the SwiftLint installed.
 
 Branch Diff's scenarios run the real `git`, in a repository `ScenarioRepository.swift` makes in the scenario's own folder.
 

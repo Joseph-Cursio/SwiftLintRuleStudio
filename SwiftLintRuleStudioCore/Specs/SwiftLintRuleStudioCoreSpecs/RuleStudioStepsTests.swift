@@ -152,6 +152,7 @@ struct RuleStudioStepsTests {
         migrating,
         importing,
         saving,
+        choosingOptions,
         mapping,
         history,
         scoring,

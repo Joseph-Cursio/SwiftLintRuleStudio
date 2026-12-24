@@ -153,12 +153,7 @@ class RuleDetailViewModel {
     /// match the default are stripped so the workspace YAML only contains real
     /// overrides.
     func parametersToPersist() -> [String: AnyCodable] {
-        guard let schema = rule.parameters else { return parameterValues }
-        let defaultsByName = Dictionary(uniqueKeysWithValues: schema.map { ($0.name, $0.defaultValue) })
-        return parameterValues.filter { name, value in
-            guard let defaultValue = defaultsByName[name] else { return true }
-            return value != defaultValue
-        }
+        RuleParameterValues(values: parameterValues).overrides(of: rule.parameters)
     }
 
     /// Generate diff for pending changes
