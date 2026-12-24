@@ -79,13 +79,38 @@ struct MirrorExclusionScopeTests {
         #expect(!scope.exclusions.excludes(scope.workspaceRoot + "/Sources"))
     }
 
-    @Test("an exclusion starting above the folder the container stands for is refused")
-    func startsAboveTheAnchor() throws {
+    @Test("the container stands for a folder as far up as an exclusion starts")
+    func startsAboveTheHolder() throws {
         let (base, workspace) = try makeWorkspace("excluded:\n  - ../../*/Gen\n")
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let anchor = try scope(of: workspace).anchor
+        #expect(workspace.deletingLastPathComponent().path.hasPrefix(anchor + "/"))
+    }
+
+    @Test("an exclusion starting too far above the workspace is refused")
+    func startsAboveTheAnchor() throws {
+        let (base, workspace) = try makeWorkspace("excluded:\n  - \"/*/Gen\"\n", in: "a1/b2/c3/d4/e5/f6/g7/h8/ws")
         defer { try? FileManager.default.removeItem(at: base) }
 
         let error = #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: workspace) }
         #expect(error?.reason.contains("starts above") == true)
+    }
+
+    @Test("so is one that starts with a wildcard at the top of the disk, which is `/private` for some files alone",
+          arguments: ["/**/Gen", "/p*/**/Gen", "../../../../*/Gen"], [false, true])
+    func startsAtTheTop(exclusion: String, includesFarFolder: Bool) throws {
+        let config = "excluded:\n  - \"\(exclusion)\"\n" + (includesFarFolder ? "included: [., /Users]\n" : "")
+        let base = URL(filePath: "/tmp/MirrorExclusionScopeTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let workspace = base.appending(path: "ws", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        let file = workspace.appending(path: ".swiftlint.yml")
+        // In the first config a path outside `/private` leads nowhere.
+        try (includesFarFolder ? "child_config: more.yml\n" : config).write(to: file, atomically: true, encoding: .utf8)
+        try config.write(to: workspace.appending(path: "more.yml"), atomically: true, encoding: .utf8)
+
+        #expect(throws: MirrorUnsupportedSetupError.self) { try scope(of: workspace.resolvingSymlinksInPath()) }
     }
 
     @Test("braces are part of a name only where no folder above has a wildcard in its own")

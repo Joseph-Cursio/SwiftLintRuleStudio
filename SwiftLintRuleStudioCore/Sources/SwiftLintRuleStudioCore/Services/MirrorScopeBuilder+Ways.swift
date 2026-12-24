@@ -103,6 +103,15 @@ nonisolated extension MirrorScopeBuilder {
                     + "of the workspace stands for."
             )
         }
+        // There the container stands for `/` and `/private` both, and a wildcard for either.
+        if folder == "/", privateEntries != nil, let wild = excludedPatterns.first(where: { pattern in
+            pattern.split(separator: "/").first.map { MirrorLinkReach.hasGlob(String($0)) } ?? true
+        }) {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration's `excluded` has \(wild), which starts with a wildcard at the top of the "
+                    + "disk. For a workspace under /private a copy may match it differently."
+            )
+        }
     }
 
     /// Whether an exclusion takes the whole of `folder`, or may match anything right in it, as `../.*` does in

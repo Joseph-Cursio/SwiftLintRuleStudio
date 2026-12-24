@@ -210,8 +210,8 @@ nonisolated struct MirrorScopeBuilder {
 
     // MARK: - Placing
 
-    /// Picks the anchor — as far up as the furthest path climbs, at least `least` folders above the workspace,
-    /// and above `holder`, when there is one — and places every path there.
+    /// Picks the anchor — as far up as the furthest path climbs or an exclusion starts, at least `least` folders
+    /// above the workspace, and above `holder`, when there is one — and places every path there.
     ///
     /// With `pastReferenced` it isn't a folder whose config the configuration pulls in: SwiftLint looking up
     /// from the workspace's files passes over that one, and the container's top is where it must stop. Nor is it
@@ -235,6 +235,14 @@ nonisolated struct MirrorScopeBuilder {
         }
         if isHolderShort(ofConfigAbove: climb) { climb += 1 }
         while pastReferenced, climb < rootComponents.count - 1, isReferencedConfig(above: climb) { climb += 1 }
+        // Not up to `/`: the container would stand for `/private` too, and a wildcard there would match otherwise.
+        let furthest = max(climb, min(MirrorScope.maximumClimb, rootComponents.count - 2))
+        func isShortOfExclusion() -> Bool {
+            let folder = folder(above: climb)
+            // With a glob in its own path, every pattern seems to start above it.
+            return !MirrorLinkReach.hasGlob(folder) && excludedPatterns.contains { MirrorPaths.startsAbove($0, folder) }
+        }
+        while climb < furthest, isShortOfExclusion() { climb += 1 }
         climb = min(climb, rootComponents.count - 1)
         try checkPatterns(from: folder(above: climb))
         if climb < rootComponents.count - 1, isExcludedInto(folder(above: climb)) { climb += 1 }
