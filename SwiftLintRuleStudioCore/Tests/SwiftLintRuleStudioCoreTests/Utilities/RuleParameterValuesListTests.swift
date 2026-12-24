@@ -154,4 +154,13 @@ struct RuleParameterValuesListTests {
         numbers.removeEntry(at: 0, from: list)
         #expect(isStored(numbers, ["2061"]))
     }
+
+    @Test("A single value is a list of one, and nothing at all is the default")
+    func singleValue() {
+        var values = Self.stored(60)
+        #expect(values.arrayValue(for: Self.numberList) == ["60"])
+        values.addEntry("90", to: Self.numberList)
+        #expect(isStored(values, [60, 90]))
+        #expect(Self.stored(YAMLNullOrDate.null).arrayValue(for: Self.numberList) == ["0.0", "1.0", "100.0"])
+    }
 }

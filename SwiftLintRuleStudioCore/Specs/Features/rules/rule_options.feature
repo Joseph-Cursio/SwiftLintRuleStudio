@@ -703,6 +703,32 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           severity: warning
         """
 
+    Scenario: A single value is a list of one
+      Given the .swiftlint.yml:
+        """yaml
+        final_test_case:
+          test_parent_classes: MyTestCase
+        """
+      And SwiftLint prints these options of final_test_case:
+        """yaml
+        final_test_case:
+          severity: warning
+          test_parent_classes: ["QuickSpec", "XCTestCase"]
+        """
+      Then Rule Detail offers these options of final_test_case:
+        | option              | control | value        | default                 |
+        | test_parent_classes | list    | [MyTestCase] | [QuickSpec, XCTestCase] |
+      When the user saves these settings of final_test_case:
+        | setting             | value                      |
+        | test_parent_classes | [MyTestCase, YourTestCase] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        final_test_case:
+          test_parent_classes:
+            - MyTestCase
+            - YourTestCase
+        """
+
     # SwiftLint rejects the number here: it wants texts.
     Scenario: A list of texts with a number the user wrote
       Given the .swiftlint.yml:

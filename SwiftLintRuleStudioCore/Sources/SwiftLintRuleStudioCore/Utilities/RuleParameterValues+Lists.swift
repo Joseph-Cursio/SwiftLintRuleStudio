@@ -68,8 +68,12 @@ extension RuleParameterValues {
         setValue(Self.repaired(remaining, kind: kind), for: param)
     }
 
+    /// The entries of `param`. A single value in the file is a list of one, as it is to SwiftLint.
     private func entries(for param: RuleParameter) -> [Any] {
-        values[param.name]?.value as? [Any] ?? param.defaultValue.value as? [Any] ?? []
+        guard let stored = values[param.name]?.value, !(stored is YAMLNullOrDate) else {
+            return param.defaultValue.value as? [Any] ?? []
+        }
+        return stored as? [Any] ?? [stored]
     }
 
     /// The entry `text` stands for, or nil if there is none of this kind.
