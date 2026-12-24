@@ -36,6 +36,9 @@ nonisolated extension MirrorPaths {
             route.endsAtLink = false
             route.steps += 1
             guard let target = folderLinkTarget(folder) else { continue }
+            // `/tmp`, `/var` and `/etc` lead to the folders of that name in `/private`, which a path here is without.
+            // SwiftLint lists one of those too, though it finds nothing from any other link.
+            guard target != folder else { continue }
             guard holds(target, workspace) else {
                 route.link = folder
                 route.endsAtLink = route.steps == components.count

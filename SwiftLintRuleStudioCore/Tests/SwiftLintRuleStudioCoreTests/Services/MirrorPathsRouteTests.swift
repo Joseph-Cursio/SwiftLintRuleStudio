@@ -44,6 +44,38 @@ struct MirrorPathsRouteTests {
         #expect(route("Real/Gen", in: base).end == base.path + "/Real/Gen")
     }
 
+    @Test("the way goes straight through /tmp, which leads to itself without the `/private` macOS hides")
+    func throughHiddenPrivate() throws {
+        let base = URL(filePath: "/tmp/MirrorPathsRouteTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let below = MirrorPaths.route(along: ["tmp", base.lastPathComponent], under: ["/"], toward: "/Users/me/ws")
+        #expect(below.links.isEmpty)
+        #expect(below.end == base.path)
+        #expect(!below.endsAtLink)
+
+        let ending = MirrorPaths.route(along: ["tmp"], under: ["/"], toward: "/Users/me/ws")
+        #expect(!ending.endsAtLink)
+        #expect(ending.end == "/tmp")
+    }
+
+    @Test("the mirror holds /tmp itself when `included` names it, as SwiftLint lists it", arguments: [
+        "/tmp", "/private/tmp/", "/System/Volumes/Data/private/tmp",
+    ])
+    func wholeOfTmp(entry: String) throws {
+        let name = "MirrorPathsRouteTests-\(UUID().uuidString)"
+        let workspace = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let config = workspace.appending(path: ".swiftlint.yml")
+        try "included: [., \(entry)]\nexcluded: [none]\n".write(to: config, atomically: true, encoding: .utf8)
+
+        let scope = try MirrorScope.make(workspaceRoot: workspace, rootConfig: config)
+        #expect(scope.hosted.folders == ["/tmp"])
+        #expect(scope.walkRoots?.count == 2)
+    }
+
     @Test("the way goes on through a link to a folder holding the workspace")
     func throughHolder() throws {
         let base = try makeBase(links: ["Real/Up": "../top"])

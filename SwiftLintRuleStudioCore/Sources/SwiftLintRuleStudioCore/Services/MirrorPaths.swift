@@ -69,14 +69,16 @@ nonisolated enum MirrorPaths {
     /// names `base`, as `.`.
     ///
     /// Only a relative path spells `base` with the `/private` macOS hides, and the copy is there too; what
-    /// the config names in `/tmp`, `/var` or `/etc` is then with it.
+    /// the config names in `/tmp`, `/var` or `/etc` is then with it. From any other `base` a relative path that
+    /// climbs to `/private` is written without it, as an absolute one is.
     static func fromFolder(_ path: String, base: String, workspaceRoot: URL) -> String {
         guard !path.isEmpty else { return "." }
         let filled = WorkingDirectoryVariable.starts(path)
             ? workspaceRoot.path + path.dropFirst(WorkingDirectoryVariable.reference.count)
             : path
-        guard filled.hasPrefix("/") || filled.hasPrefix("~/"),
-              let absolute = absolute(filled, base: base) else { return path }
+        guard let absolute = absolute(filled, base: base) else { return path }
+        let isRelative = !filled.hasPrefix("/") && !filled.hasPrefix("~/")
+        guard !isRelative || climbsToPrivate(absolute, base: base) else { return path }
         let endsInSlash = namesFolder(filled)
         let target = unprivate(absolute)
         guard unprivate(base) == base else {
@@ -84,6 +86,12 @@ nonisolated enum MirrorPaths {
             return written(from: base, to: (isHidden ? "/private" : "") + target, endsInSlash: endsInSlash)
         }
         return written(from: base, to: target, endsInSlash: endsInSlash)
+    }
+
+    /// Whether the absolute `path` has a `/private` that ``unprivate(_:)`` drops, and the folder `base` it is
+    /// written from is without.
+    private static func climbsToPrivate(_ path: String, base: String) -> Bool {
+        unprivate(path) != path && unprivate(base) == base
     }
 
     /// Whether SwiftLint takes `path` for a folder by how it is written: `Gen/`, and so `Gen/.` and
@@ -319,9 +327,10 @@ nonisolated enum MirrorPaths {
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,
-    /// or climbing above `anchor` on the way.
+    /// or climbing above `anchor` on the way, or to `/private`.
     private static func needsRewriting(_ entry: String, base: String, anchor: String) -> Bool {
         guard !entry.hasPrefix("/"), !entry.hasPrefix("~/") else { return true }
+        if let path = absolute(entry, base: base), climbsToPrivate(path, base: base) { return true }
         let anchorDepth = anchor.split(separator: "/").count
         var depth = base.split(separator: "/").count
         for component in components(of: entry) where component != "." {

@@ -218,8 +218,10 @@ nonisolated struct MirrorScope: Sendable {
     /// Whether the `included` entry `components` names a symlink, read literally.
     private static func isLink(_ components: [String], root: URL) -> Bool {
         guard !components.contains(where: MirrorLinkReach.hasGlob) else { return false }
-        let path = components.reduce(root) { $0.appendingPathComponent($1) }.path
-        return (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil
+        let path = components.reduce(root) { $0.appendingPathComponent($1) }.standardizedFileURL.path
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) != nil else { return false }
+        // SwiftLint does list `/tmp`, `/var` and `/etc`, which lead to `/private`.
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().path != path
     }
 
     /// Whether `url`'s real path starts with `/private/`. `resolvingSymlinksInPath()` drops

@@ -39,7 +39,6 @@ nonisolated struct MirrorDataVolumeEntries: Sendable {
         excludesAnything: Bool,
         workspace: URL
     ) {
-        let isInPrivate = MirrorScope.isUnderPrivate(workspace)
         var found: [MirrorPrivateEntries.Key: [String]] = [:]
         for entry in included where Self.withoutPrefix(entry.url.path) != nil {
             let config = configs[entry.config]
@@ -55,7 +54,7 @@ nonisolated struct MirrorDataVolumeEntries: Sendable {
                 guard excludesAnything else { return url.path + "/" }
                 // SwiftLint finds nothing by a link.
                 guard MirrorPaths.folderLinkTarget(url.path) == nil else { return "" }
-                return Self.listedFolder(url.path, isInPrivate: isInPrivate).map { $0 + "/" }
+                return Self.listedFolder(url.path).map { $0 + "/" }
             }
             // What can't be told stays as written.
             guard !listed.contains(nil) else { continue }
@@ -103,10 +102,8 @@ nonisolated struct MirrorDataVolumeEntries: Sendable {
     }
 
     /// The path SwiftLint lists the folder at `path` by, which goes through no link.
-    ///
-    /// Nil when it has no other path, and for one in `/tmp`, `/var` or `/etc` for a workspace elsewhere. The mirror
-    /// would have to go through those links, and hold all that is there.
-    private static func listedFolder(_ path: String, isInPrivate: Bool) -> String? {
+    /// Nil when it has no other path.
+    private static func listedFolder(_ path: String) -> String? {
         var folder = path
         if let short = withoutPrefix(path) {
             // What isn't on that volume alone has no other path, or another item is there.
@@ -114,9 +111,7 @@ nonisolated struct MirrorDataVolumeEntries: Sendable {
             folder = short
         }
         let listed = URL(fileURLWithPath: folder).resolvingSymlinksInPath().path
-        let real = withoutPrefix(listed) ?? listed
-        guard isInPrivate || !MirrorScope.isUnderPrivate(URL(fileURLWithPath: real)) else { return nil }
-        return MirrorPaths.unprivate(real)
+        return MirrorPaths.unprivate(withoutPrefix(listed) ?? listed)
     }
 
     private static func components(of path: String) -> ArraySlice<String> {
