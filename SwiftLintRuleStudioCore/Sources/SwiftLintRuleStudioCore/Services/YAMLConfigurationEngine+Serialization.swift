@@ -27,21 +27,28 @@ extension YAMLConfigurationEngine {
     /// list or flat settings block is edited line by line, and only what's left is regenerated.
     ///
     /// Every edited section must parse to the same value as its regenerated form, and the whole
-    /// result to the same value as `serialize(_:)`; otherwise this returns `serialize(_:)`.
+    /// result to the same value as `serialize(_:)`; otherwise this returns `serialize(_:)`. A section that uses
+    /// another's anchor is copied too, unless the anchor is gone or stands for something else by now.
     /// A file left with comments but no settings is the same as the `{}` regenerated for it.
     static func serialize(_ config: YAMLConfig, preservingLayoutOf existing: String?) throws -> String {
         let regenerated = try serialize(config)
-        guard let existing,
-              let edited = LayoutPreservingEdit.text(editing: existing, toMatch: regenerated),
-              LayoutPreservingEdit.isEmptyConfiguration(regenerated)
-                  ? LayoutPreservingEdit.isEmptyConfiguration(edited)
-                  : LayoutPreservingEdit.sameValue(
-                      LayoutPreservingEdit.load(edited),
-                      LayoutPreservingEdit.load(regenerated)
-                  ) else {
-            return regenerated
+        guard let existing else { return regenerated }
+        for aliases in LayoutPreservingEdit.Aliases.allCases {
+            let edited = LayoutPreservingEdit.text(
+                editing: existing,
+                toMatch: regenerated,
+                aliases: aliases
+            )
+            guard let edited,
+                  LayoutPreservingEdit.isEmptyConfiguration(regenerated)
+                      ? LayoutPreservingEdit.isEmptyConfiguration(edited)
+                      : LayoutPreservingEdit.sameValue(
+                          LayoutPreservingEdit.load(edited),
+                          LayoutPreservingEdit.load(regenerated)
+                      ) else { continue }
+            return edited
         }
-        return edited
+        return regenerated
     }
 
     /// Re-indent block-sequence items two spaces under their parent key.
@@ -133,13 +140,13 @@ extension YAMLConfigurationEngine {
 
         for key in config.keyOrder {
             guard !seen.contains(key), let value = keyValues[key] else { continue }
-            pairs.append((Node(key), value))
+            pairs.append((keyNode(key), value))
             seen.insert(key)
         }
 
         for key in Self.defaultTopLevelKeyOrder where !seen.contains(key) {
             if let value = keyValues[key] {
-                pairs.append((Node(key), value))
+                pairs.append((keyNode(key), value))
                 seen.insert(key)
             }
         }
@@ -147,11 +154,16 @@ extension YAMLConfigurationEngine {
         let remaining = keyValues.keys.filter { !seen.contains($0) }.sorted()
         for key in remaining {
             if let value = keyValues[key] {
-                pairs.append((Node(key), value))
+                pairs.append((keyNode(key), value))
             }
         }
 
         return pairs
+    }
+
+    /// `<<` is among a config's keys only where the file has it in quotes. Without them it would be a merge key.
+    private static func keyNode(_ key: String) -> Node {
+        key == LayoutPreservingEdit.mergeKey ? Node(key, Tag(.str), .doubleQuoted) : Node(key)
     }
 
     /// The lists the config has, by their keys: each a sequence, or one string where the file has it so

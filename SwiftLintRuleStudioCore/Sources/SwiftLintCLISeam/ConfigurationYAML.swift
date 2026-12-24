@@ -26,11 +26,12 @@ public struct UnusableKeyError: LocalizedError, CustomStringConvertible {
 /// key for text when it makes values of the tree, and ends the process on one that isn't. SwiftLint reads
 /// its configs with Yams, so `swiftlint` crashes on such a config, and in the app the app would quit.
 public enum ConfigurationYAML {
-    /// The tree `yaml` holds, or nil when it holds nothing.
+    /// The tree `yaml` holds, or nil when it holds nothing. What a merge key (`<<: *base`) brings into a mapping is
+    /// in its place.
     public static func compose(_ yaml: String, constructor: Constructor = .default) throws -> Node? {
         let root = try Yams.compose(yaml: yaml, .default, constructor)
         if let key = root.flatMap(unusableKey) { throw UnusableKeyError(mark: key.mark) }
-        return root
+        return root.map(withMerged)
     }
 
     /// The values `yaml` holds, as SwiftLint's `YamlParser` types them, or nil when it holds nothing.
@@ -55,6 +56,36 @@ public enum ConfigurationYAML {
         scalars[.int] = { Int(expand($0.string)) }
         scalars[.float] = { Double(expand($0.string)) }
         return Constructor(scalars)
+    }
+
+    /// `node` with the entries of the mappings each merge key names in its place, as Yams has them once it makes values
+    /// of a tree: a mapping's own entries go first, then those of an earlier mapping in a list of them. It leaves
+    /// out a merge key for anything else. In quotes `<<` is a key like any other.
+    private static func withMerged(_ node: Node) -> Node {
+        switch node {
+        case .mapping(var mapping):
+            for index in mapping.indices { mapping[index].value = withMerged(mapping[index].value) }
+            guard mapping.contains(where: { isMergeKey($0.key) }) else { return .mapping(mapping) }
+            // By their text, as `1` and `'1'` are one key once they are values.
+            var seen = Set(mapping.map(\.key).filter { !isMergeKey($0) }.map(\.string))
+            let entries = mapping.flatMap { key, value -> [(Node, Node)] in
+                guard isMergeKey(key) else { return [(key, value)] }
+                let merged = value.mapping.map { [$0] } ?? value.sequence?.compactMap(\.mapping) ?? []
+                return merged.joined().filter { seen.insert($0.key.string).inserted }.map { ($0.key, $0.value) }
+            }
+            return .mapping(.init(entries, mapping.tag, mapping.style, mapping.mark))
+
+        case .sequence(var sequence):
+            for index in sequence.indices { sequence[index] = withMerged(sequence[index]) }
+            return .sequence(sequence)
+
+        case .scalar, .alias:
+            return node
+        }
+    }
+
+    private static func isMergeKey(_ key: Node) -> Bool {
+        Resolver.default.resolveTag(of: key) == .merge
     }
 
     /// The first key in `node` that is a list or a mapping.

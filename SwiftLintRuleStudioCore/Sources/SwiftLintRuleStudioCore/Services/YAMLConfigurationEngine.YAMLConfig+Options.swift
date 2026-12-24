@@ -37,7 +37,7 @@ extension YAMLConfigurationEngine.YAMLConfig {
         let mode = customRulesEntries.first { $0.name == Self.defaultExecutionModeKey }?.value
         guard CustomRuleSettings.isExecutionMode(mode) else { return [] }
         return customRuleEntries
-            .filter { CustomRuleSettings($0.value.mapping.map(Self.entriesWithMerged) ?? []).areUsable }
+            .filter { CustomRuleSettings($0.value.mapping.map(Self.entries(of:)) ?? []).areUsable }
             .map(\.name)
     }
 
@@ -54,20 +54,11 @@ extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     private var customRulesEntries: [(name: String, value: Node)] {
-        passthroughNodes[Self.customRulesKey]?.mapping.map(Self.entriesWithMerged) ?? []
+        passthroughNodes[Self.customRulesKey]?.mapping.map(Self.entries(of:)) ?? []
     }
 
-    /// What `mapping` holds, each key once, with the entries of the mappings it merges in place of each `<<`.
-    private static func entriesWithMerged(_ mapping: Node.Mapping) -> [(name: String, value: Node)] {
-        let own = Set(mapping.keys.compactMap(\.string))
-        var seen: Set<String> = []
-        return mapping.flatMap { key, value -> [(name: String, value: Node)] in
-            guard let name = key.string else { return [] }
-            guard name == "<<" else { return [(name, value)] }
-            let merged = value.mapping.map { [$0] } ?? value.sequence?.compactMap(\.mapping) ?? []
-            return merged.flatMap(entriesWithMerged).filter { !own.contains($0.name) }
-        }
-        .filter { seen.insert($0.name).inserted }
+    private static func entries(of mapping: Node.Mapping) -> [(name: String, value: Node)] {
+        mapping.compactMap { key, value in key.string.map { ($0, value) } }
     }
 
     /// The names a list in the file can use for a custom rule: its own, and those of the configs it pulls in.

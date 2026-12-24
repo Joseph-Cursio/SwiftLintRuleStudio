@@ -63,6 +63,38 @@ Feature: What a save changes in the file, and what it leaves as it was
         # Nothing below this line
         """
 
+    Scenario: Sections that repeat another by its anchor, whole or with a merge key
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # The same
+        closure_body_length: *limits
+
+        type_body_length:
+          <<: *limits
+          error: 400
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # The same
+        closure_body_length: *limits
+
+        type_body_length:
+          <<: *limits
+          error: 400
+
+        force_cast:
+          severity: error
+        """
+
     # yamllint asks for this line by default. It means nothing to SwiftLint.
     Scenario: A file that starts with ---
       Given the .swiftlint.yml:
@@ -420,30 +452,57 @@ Feature: What a save changes in the file, and what it leaves as it was
         todo: warning
         """
 
-    Scenario: A section that repeats another by its anchor
+    Scenario: A rule that takes settings from another by a merge key, once its own change
       Given the .swiftlint.yml:
         """yaml
         function_body_length: &limits
           warning: 50 # for now
           error: 100
 
-        # The same
-        closure_body_length: *limits
+        # A little more
+        closure_body_length:
+          <<: *limits
+          error: 120
         """
-      When the user sets the severity of force_cast to error
+      When the user saves these settings of closure_body_length:
+        | setting | value |
+        | warning | 60    |
       Then the .swiftlint.yml is now:
         """yaml
         function_body_length: &limits
           warning: 50 # for now
           error: 100
 
+        # A little more
+        closure_body_length:
+          error: 120
+          warning: 60
+        """
+
+    # What the others have stays the same, so they no longer repeat it.
+    Scenario: A section others repeat by its anchor
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: &limits
+          warning: 50
+          error: 100
+
+        # The same
+        closure_body_length: *limits
+        """
+      When the user saves these settings of function_body_length:
+        | setting | value |
+        | warning | 60    |
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length:
+          error: 100
+          warning: 60
+
         # The same
         closure_body_length:
           error: 100
           warning: 50
-
-        force_cast:
-          severity: error
         """
 
     Scenario: A whole file written in braces

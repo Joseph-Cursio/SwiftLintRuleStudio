@@ -61,9 +61,7 @@ struct LayoutDocument {
     }
 
     /// Nil for anything but a block mapping of unique keys: flow style, several documents, or
-    /// CRLF line endings. Anchors and aliases need no check here: a section that uses another's
-    /// anchor doesn't parse on its own, so it's regenerated rather than kept. A file with nothing
-    /// in it, no more than comments or a `---`, is all prefix.
+    /// CRLF line endings. A file with nothing in it, no more than comments or a `---`, is all prefix.
     init?(_ text: String) {
         guard !text.isEmpty, !text.contains("\r") else { return nil }
         var lines = text.components(separatedBy: "\n")
