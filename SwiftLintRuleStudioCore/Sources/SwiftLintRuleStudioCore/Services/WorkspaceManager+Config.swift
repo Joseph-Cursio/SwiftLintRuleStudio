@@ -41,7 +41,10 @@ public extension WorkspaceManager {
             return
         }
         configRuleListsProblem = ConfigRuleListsProblem(config)
-        ignoredConfigProblem = ConfigTreeDiscovery.problemBeyondRepair(at: configPath)
+        ignoredConfigProblem = ConfigTreeDiscovery.problemBeyondRepair(
+            at: configPath,
+            failedFetch: remoteConfigFetches.failure(in: workspace.path)
+        )
         guard configRuleListsProblem != .onlyRulesConflict,
               ignoredConfigProblem?.dropsOnEveryRun != true else { return }
         configCustomRuleIds = CustomRuleConflictDetector()

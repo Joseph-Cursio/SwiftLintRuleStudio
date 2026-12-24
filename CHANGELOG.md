@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- After an analysis in which SwiftLint couldn't fetch a remote `parent_config` or `child_config`, and had no copy from before, the app says that SwiftLint ignores the `.swiftlint.yml` (#323). The rule list and the Config Map showed the file's rules as if they applied, and the Config Map said that SwiftLint would fetch the file the next time
 - When SwiftLint ignores the `.swiftlint.yml` because of a file it pulls in, or because it sets up a rule under two of its names, a warning above every section but the Config Map says so, and why (#305). Only the Config Map did, in a notice of its own, while the rule list showed the file's rules as if they applied. A custom rule in such a file no longer brings up the warning about its name
 - A save in Rule Detail no longer removes a rule's error level when it is SwiftLint's default (#308). With `warning: 150` and `error: 200` for `line_length`, changing any option took `error` out, and SwiftLint then reported every long line as a warning. A new warning level now brings the error level along
 - Rule Detail shows when a rule has no error level, because the file sets `warning` alone (#308), and can turn the error level on and off. It showed the default one

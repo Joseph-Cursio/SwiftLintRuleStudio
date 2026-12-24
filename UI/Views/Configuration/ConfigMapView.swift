@@ -14,9 +14,13 @@ struct ConfigMapView: View {
     @State private var viewModel: ConfigMapViewModel
     private let ruleKinds: RuleKinds
 
-    init(workspacePath: URL?, ruleKinds: RuleKinds) {
+    init(workspacePath: URL?, ruleKinds: RuleKinds, remoteConfigFetches: RemoteConfigFetches) {
         self.ruleKinds = ruleKinds
-        _viewModel = State(initialValue: ConfigMapViewModel(workspacePath: workspacePath, ruleKinds: ruleKinds))
+        _viewModel = State(initialValue: ConfigMapViewModel(
+            workspacePath: workspacePath,
+            ruleKinds: ruleKinds,
+            remoteConfigFetches: remoteConfigFetches
+        ))
     }
 
     // Test seam: inject a pre-built view model.

@@ -101,7 +101,8 @@ struct SectionDetailView: View {
         case .configMap:
             ConfigMapView(
                 workspacePath: dependencies.workspaceManager.currentWorkspace?.path,
-                ruleKinds: RuleKinds(ruleRegistry.rules)
+                ruleKinds: RuleKinds(ruleRegistry.rules),
+                remoteConfigFetches: dependencies.workspaceManager.remoteConfigFetches
             )
             .id(workspaceFolder)
 

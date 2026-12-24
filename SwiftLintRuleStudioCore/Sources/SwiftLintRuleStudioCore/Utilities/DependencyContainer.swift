@@ -127,7 +127,7 @@ public class DependencyContainer {
         self.workspaceAnalyzer = workspaceAnalyzer ?? WorkspaceAnalyzer(
             swiftLintCLI: cli,
             violationStorage: self.violationStorage,
-            fileTracker: nil // Will create default file tracker
+            remoteConfigFetches: self.workspaceManager.remoteConfigFetches
         )
 
         // Initialize Xcode integration service

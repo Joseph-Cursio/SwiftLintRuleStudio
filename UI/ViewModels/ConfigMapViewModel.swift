@@ -31,6 +31,7 @@ class ConfigMapViewModel {
     private let workspacePath: URL?
     /// SwiftLint's rules, which are still loading when the map opens early.
     private(set) var ruleKinds: RuleKinds
+    private let remoteConfigFetches: RemoteConfigFetches
     private let discovery = ConfigTreeDiscovery()
     // No stored properties at all — `nonisolated public init() {}` and a `resolve` that is a
     // function of its arguments. There is nothing to inject and nothing a test could
@@ -44,8 +45,13 @@ class ConfigMapViewModel {
     /// The row the inspector shows. It stays on show when the list's selection is cleared.
     private var shownRowID: URL?
 
-    init(workspacePath: URL?, ruleKinds: RuleKinds = .unknown) {
+    init(
+        workspacePath: URL?,
+        ruleKinds: RuleKinds = .unknown,
+        remoteConfigFetches: RemoteConfigFetches = RemoteConfigFetches()
+    ) {
         self.workspacePath = workspacePath
+        self.remoteConfigFetches = remoteConfigFetches
         self.ruleKinds = ruleKinds
     }
 
@@ -95,7 +101,10 @@ class ConfigMapViewModel {
 
     private func discoverTree(in workspacePath: URL) {
         isLoading = true
-        let discovered = discovery.discover(in: workspacePath)
+        let discovered = discovery.discover(
+            in: workspacePath,
+            failedFetch: remoteConfigFetches.failure(in: workspacePath)
+        )
         tree = discovered
         treeRows = presenter.treeRows(for: discovered)
         isLoading = false

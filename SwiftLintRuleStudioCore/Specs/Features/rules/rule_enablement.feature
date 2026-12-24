@@ -419,6 +419,24 @@ Feature: Whether a rule runs under a .swiftlint.yml
         """
       Then the app warns that SwiftLint ignores the file on some runs, since "shared/two.yml and shared/three.yml name each other, as parent and child, which SwiftLint takes for two references on some runs."
 
+    # SwiftLint keeps a copy of each file it fetches, and goes by that when it can't fetch it again.
+    Scenario: SwiftLint couldn't fetch a file from the web, and has no copy
+      Given the .swiftlint.yml:
+        """yaml
+        parent_config: https://example.com/base.yml
+        disabled_rules: [todo]
+        """
+      When the user analyzes the project, and SwiftLint reports nothing
+      Then the app warns that SwiftLint ignores the file, since "SwiftLint couldn't fetch https://example.com/base.yml when it last linted here, or couldn't save it, and has no copy from before."
+
+    Scenario: SwiftLint has yet to fetch a file from the web
+      Given the .swiftlint.yml:
+        """yaml
+        parent_config: https://example.com/base.yml
+        disabled_rules: [todo]
+        """
+      Then the app doesn't warn that SwiftLint ignores the file
+
     Scenario: SwiftLint can use every file, though one isn't there
       Given the file base.yml:
         """yaml

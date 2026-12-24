@@ -41,6 +41,7 @@ extension RuleStudioWorld {
             swiftLintCLI: swiftLint,
             violationStorage: app.storage,
             fileTracker: FileTracker(),
+            remoteConfigFetches: app.workspaces.remoteConfigFetches,
             now: .fixed(now)
         )
         do {

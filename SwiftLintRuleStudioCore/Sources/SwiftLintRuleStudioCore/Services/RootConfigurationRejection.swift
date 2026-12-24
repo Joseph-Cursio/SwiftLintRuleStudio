@@ -26,6 +26,9 @@ nonisolated enum RootConfigurationRejection: Equatable, Sendable {
     case rule(String, configuredTwiceIn: String)
     /// A remote config names a local one, as `local`. It can pull in only other remote ones.
     case remoteNamesLocal(String, local: String)
+    /// A remote config that SwiftLint couldn't fetch when it last linted, and has no copy of. The files may be as they
+    /// should be: see ``RemoteConfigFetches``.
+    case notFetched(String)
 
     /// Whether SwiftLint drops the configuration every time it runs.
     var dropsOnEveryRun: Bool {
@@ -74,6 +77,10 @@ nonisolated enum RootConfigurationRejection: Equatable, Sendable {
         case let .remoteNamesLocal(remote, local):
             return "\(name(remote)) pulls in \(local), a local file, with `parent_config` or `child_config`. "
                 + "SwiftLint lets a remote configuration pull in only other remote ones."
+
+        case .notFetched(let address):
+            return "SwiftLint couldn't fetch \(name(address)) when it last linted here, or couldn't save it, "
+                + "and has no copy from before."
         }
     }
 }
