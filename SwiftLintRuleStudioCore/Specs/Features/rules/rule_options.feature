@@ -887,6 +887,223 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           error: 100
         """
 
+  # missing_docs has lists of access levels under warning and error. The form offers warning alone, since SwiftLint prints
+  # no error by default.
+  Rule: Beside access levels under error, a rule has some under warning only if the file names them
+
+    Scenario Outline: What the form shows under warning
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          <levels>
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      Then Rule Detail offers these options of missing_docs:
+        | option              | control | value     | default        |
+        | warning             | list    | <warning> | [open, public] |
+        | excludes_extensions | switch  | true      | true           |
+
+      Examples:
+        | levels                                   | warning        |
+        | error: [package]                         | []             |
+        | error: package                           | []             |
+        | {warning: [], error: [package]}          | []             |
+        | {warning: [internal], error: [package]}  | [internal]     |
+        | warning: []                              | [open, public] |
+        | error: []                                | [open, public] |
+        | {warning: ~, error: [package]}           | []             |
+        # SwiftLint reads no level here.
+        | error: [5]                               | [open, public] |
+
+    Scenario: Levels under warning that are set to their default stay in the file
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          error: [package]
+          warning: [open, public, internal]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting | value          |
+        | warning | [open, public] |
+      Then the .swiftlint.yml is now:
+        """yaml
+        missing_docs:
+          error:
+            - package
+          warning:
+            - open
+            - public
+        opt_in_rules:
+          - missing_docs
+        """
+
+    Scenario: The default levels under warning, where the file had none
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          error: [package]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting | value |
+        | warning |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        missing_docs:
+          error:
+            - package
+          warning:
+            - open
+            - public
+        opt_in_rules:
+          - missing_docs
+        """
+
+    # With a level in both lists, SwiftLint would ignore all of the rule's settings.
+    Scenario: The default levels under warning, but for the one under error
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          warning: [internal]
+          error: [open]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting | value |
+        | warning |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        missing_docs:
+          error:
+            - open
+          warning:
+            - public
+        opt_in_rules:
+          - missing_docs
+        """
+
+    Scenario Outline: Taking out a level that is there twice
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          warning: <before>
+          error: [open]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting | value   |
+        | warning | <after> |
+      Then the .swiftlint.yml is now:
+        """yaml
+        missing_docs:
+          error:
+            - open
+          warning:
+            - <level>
+        opt_in_rules:
+          - missing_docs
+        """
+
+      Examples:
+        | before               | after      | level    |
+        | [open, public]       | [public]   | public   |
+        | [internal, internal] | [internal] | internal |
+
+    # Without the empty block, SwiftLint would take what team.yml has: no levels under warning.
+    Scenario: The default levels under warning, where a parent_config has some under error
+      Given the file team.yml:
+        """yaml
+        missing_docs:
+          error: [package]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        missing_docs:
+          warning: [internal]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting | value |
+        | warning |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        missing_docs: {}
+        opt_in_rules:
+          - missing_docs
+        """
+
+    Scenario: Another option leaves the rule without levels under warning
+      Given the .swiftlint.yml:
+        """yaml
+        missing_docs:
+          error: [package]
+        opt_in_rules:
+          - missing_docs
+        """
+      And SwiftLint prints these options of missing_docs:
+        """yaml
+        missing_docs:
+          warning: [open, public]
+          excludes_extensions: true
+        """
+      When the user saves these settings of missing_docs:
+        | setting             | value |
+        | excludes_extensions | false |
+      Then the .swiftlint.yml is now:
+        """yaml
+        missing_docs:
+          error:
+            - package
+          excludes_extensions: false
+        opt_in_rules:
+          - missing_docs
+        """
+
   Rule: A list is saved whole, once an entry is added or removed
 
     Scenario: A list of texts

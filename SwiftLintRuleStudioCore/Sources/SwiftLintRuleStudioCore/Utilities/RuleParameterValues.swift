@@ -33,6 +33,7 @@ public struct RuleParameterValues: Sendable {
         if values[Self.warningLevel]?.value is Int, values[Self.errorLevel] == nil {
             values[Self.errorLevel] = Self.noLevel
         }
+        readAccessLevels()
     }
 
     // MARK: - Warning and Error Levels
@@ -42,8 +43,8 @@ public struct RuleParameterValues: Sendable {
         let description = "no error level"
     }
 
-    private static let warningLevel = "warning"
-    private static let errorLevel = "error"
+    static let warningLevel = "warning"
+    static let errorLevel = "error"
     private static let noLevel = AnyCodable(NoLevel())
 
     /// Whether `param` is the error level of a rule with a warning level beside it, which can do without one.
@@ -103,8 +104,14 @@ public struct RuleParameterValues: Sendable {
     /// The levels are written so that SwiftLint reads them as they are here. Beside a warning level it goes by an
     /// error level only if the file has one, so that one is written even when it is the default. Without an error
     /// level, the warning level is written even then: SwiftLint takes both defaults when the file has neither.
+    /// Lists of access levels are in RuleParameterValues+AccessLevels.swift.
     public func overrides(of parameters: [RuleParameter]?) -> [String: AnyCodable] {
         let defaults = Dictionary((parameters ?? []).map { ($0.name, $0.defaultValue) }) { first, _ in first }
+        var values = values
+        // Where the file has the name of an access level under `error`, though the rule's levels are numbers.
+        if defaults[Self.warningLevel]?.value is Int, (values[Self.warningLevel]?.value as? [Any])?.isEmpty == true {
+            values[Self.warningLevel] = nil
+        }
         var overrides = values.filter { name, value in value != defaults[name] }
         if !hasErrorLevel {
             overrides[Self.errorLevel] = nil
@@ -114,6 +121,7 @@ public struct RuleParameterValues: Sendable {
         } else if overrides[Self.warningLevel]?.value is Int, overrides[Self.errorLevel] == nil {
             overrides[Self.errorLevel] = defaults[Self.errorLevel]
         }
+        writeAccessLevels(to: &overrides, default: defaults[Self.warningLevel])
         return overrides
     }
 

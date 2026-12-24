@@ -46,8 +46,10 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     ) throws {
         let options = RuleParameterValues(values: settings.parameters ?? [:])
         let current = settingsInEffect(of: ruleId)
-        guard settings.severity != current?.severity || options.overrides(of: parameters)
-            != RuleParameterValues(readFrom: current).overrides(of: parameters) else { return }
+        let currentOptions = RuleParameterValues(readFrom: current)
+        guard settings.severity != current?.severity
+            || options.overrides(of: parameters) != currentOptions.overrides(of: parameters)
+            || !options.hasSameAccessLevels(as: currentOptions, parameters: parameters) else { return }
         var changed = self
         let written = optionsToWrite(options, of: ruleId, severity: settings.severity, parameters: parameters)
         changed.setSettings(
