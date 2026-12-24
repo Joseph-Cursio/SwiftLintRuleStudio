@@ -64,6 +64,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                 rules[newId] = oldConfiguration
                 passthroughNodes[newId] = oldNode
                 if scalarShorthandRules.contains(oldId) { scalarShorthandRules.insert(newId) }
+                writtenSeverities[newId] = writtenSeverities[oldId]
                 if !keyOrder.contains(newId), let index = keyOrder.firstIndex(of: oldId) {
                     keyOrder[index] = newId
                 }
@@ -77,6 +78,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
         keyOrder.removeAll { $0 == oldId }
         scalarShorthandRules.remove(oldId)
+        writtenSeverities[oldId] = nil
         disabledRules = Self.renaming(oldId, to: newId, in: disabledRules)
         optInRules = Self.renaming(oldId, to: newId, in: optInRules)
         analyzerRules = Self.renaming(oldId, to: newId, in: analyzerRules)
@@ -106,6 +108,8 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
         if survived {
             rules[newId] = merged
+            // SwiftLint would reject what is added for a severity it can't read.
+            if merged.severity == nil { writtenSeverities[newId] = nil }
             passthroughNodes.removeValue(forKey: newId)
         }
         return survived

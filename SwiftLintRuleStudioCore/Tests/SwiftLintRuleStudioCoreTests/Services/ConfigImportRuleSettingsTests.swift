@@ -66,6 +66,36 @@ struct ConfigImportRuleSettingsTests {
             expected: "reporter: json\nforce_cast: error\n"
         ),
         Merge(
+            testDescription: "values SwiftLint rejects, which set nothing",
+            existing: "force_cast: warning\ntodo: error\nfunction_body_length: 40\n",
+            imported: "force_cast: 130\ntodo:\n  severity: 3\nfunction_body_length: error\n",
+            expected: "force_cast: warning\ntodo: error\nfunction_body_length: 40\n"
+        ),
+        Merge(
+            testDescription: "values SwiftLint rejects, and the engine doesn't model",
+            existing: "force_cast: warning\nforce_try: warning\ntodo: error\nfunction_body_length: 40\n",
+            imported: "force_cast: abc\nforce_try: 3.5\ntodo: abc\nfunction_body_length: [a]\n",
+            expected: "force_cast: warning\nforce_try: warning\ntodo: error\nfunction_body_length: 40\n"
+        ),
+        Merge(
+            testDescription: "text that gives a rule its defaults",
+            existing: "line_length: 90\n",
+            imported: "line_length: abc\n",
+            expected: "line_length: abc\n"
+        ),
+        Merge(
+            testDescription: "the same options as in a block SwiftLint rejects for its severity",
+            existing: "todo:\n  severity: 3\n  only: [TODO]\n",
+            imported: "todo:\n  only: [TODO]\n",
+            expected: "todo:\n  only:\n    - TODO\n"
+        ),
+        Merge(
+            testDescription: "the number that the file has in quotes, which SwiftLint rejects",
+            existing: "line_length:\n  warning: \"80\"\n",
+            imported: "line_length: 80\n",
+            expected: "line_length:\n  warning: 80\n"
+        ),
+        Merge(
             testDescription: "a bare severity over another",
             existing: "force_cast: warning\n",
             imported: "force_cast: error\n",
@@ -102,10 +132,10 @@ struct ConfigImportRuleSettingsTests {
             expected: "if_let_shadowing: error\nforce_cast: warning\n"
         ),
         Merge(
-            testDescription: "limits as a list over a block under the other name",
+            testDescription: "a list, which SwiftLint rejects for this rule, over a block under the other name",
             existing: "variable_name:\n  min_length: 2\n",
             imported: "identifier_name: [3, 2]\n",
-            expected: "variable_name:\n  - 3\n  - 2\n"
+            expected: "variable_name:\n  min_length: 2\n"
         ),
         Merge(
             testDescription: "a block over limits as a list",
@@ -138,6 +168,17 @@ struct ConfigImportRuleSettingsTests {
             expected: "custom_rules:\n  no_print:\n    regex: print\nforce_cast: error\n"
         ),
     ]
+
+    @Test("The preview names the rules whose values SwiftLint rejects")
+    func rejectedValuesAreNamed() async throws {
+        let preview = try await merged(
+            existing: "force_cast: warning\n",
+            imported: "force_cast: 130\nforce_try: abc\ntodo:\n  severity: 3\n  only: [TODO]\nline_length: abc\n"
+        ).preview
+        #expect(preview.validationErrors.contains {
+            $0.hasPrefix("SwiftLint can't read the settings of force_cast, force_try, todo, so")
+        })
+    }
 
     @Test("An import's settings replace the rule's, once, under the name the file has", arguments: merges)
     func importedSettingsReplaceTheRules(merge: Merge) async throws {

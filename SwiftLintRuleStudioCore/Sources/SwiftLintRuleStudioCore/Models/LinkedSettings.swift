@@ -150,7 +150,10 @@ struct LinkedSettings: Equatable, Sendable {
                 .map { ($0.path, $1) }
         ) { first, _ in first }
         return MergedSettings(
-            rules: Self.rules(of: layers),
+            // Settings SwiftLint rejects are shown when no config has others, as for a file that pulls in nothing.
+            rules: Self.rules(of: layers).merging(own.ruleSettings.filter { ruleId, _ in
+                !children.contains { $0.emptyRules.contains(ruleId) }
+            }) { taken, _ in taken },
             included: ConfiguredPath.entries(paths.included.map { written[$0.path] ?? $0.value }),
             excluded: ConfiguredPath.entries(paths.excluded.map { written[$0.path] ?? $0.value }),
             reporter: layers[0].reporter,
@@ -217,11 +220,8 @@ struct LinkedSettings: Equatable, Sendable {
         }
         return Layer(
             name: name,
-            // `force_cast: true` sets nothing, and leaves what an earlier config sets.
-            rules: config.ruleSettings.filter { ruleId, settings in
-                settings.severity != nil || settings.parameters?.isEmpty == false
-                    || countsWithoutSettings(ruleId, in: config)
-            },
+            // `force_cast: true` or `force_cast: 130` sets nothing, and leaves what an earlier config sets.
+            rules: config.ruleSettings.filter { ruleId, settings in takes(settings, for: ruleId, in: config) },
             emptyRules: emptyRules(in: config.passthroughNodes),
             included: paths(config.included),
             excluded: paths(config.excluded),

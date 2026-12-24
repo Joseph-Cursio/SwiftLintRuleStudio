@@ -66,6 +66,29 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                            |
         | No config in this folder — it inherits from root. |
 
+    Scenario: A value SwiftLint rejects leaves what the root sets
+      Given the file .swiftlint.yml:
+        """yaml
+        force_cast: warning
+        force_try: warning
+        function_body_length: 40
+        line_length: 90
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        force_cast: true
+        force_try: 130
+        function_body_length: error
+        line_length:
+        """
+      # For line_length nothing at all stands for its defaults.
+      Then the Config Map shows these settings for Tests:
+        | rule                 | state      | detail         | set by |
+        | force_cast           | warning    |                | root   |
+        | force_try            | warning    |                | root   |
+        | function_body_length | configured |                | root   |
+        | line_length          | enabled    | overrides root | Tests  |
+
     Scenario: Files between the root and the nearest are skipped
       Given the file .swiftlint.yml:
         """yaml

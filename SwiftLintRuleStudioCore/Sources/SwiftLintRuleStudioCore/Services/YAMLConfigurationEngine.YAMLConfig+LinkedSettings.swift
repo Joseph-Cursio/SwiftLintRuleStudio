@@ -52,13 +52,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             || !options.hasSameAccessLevels(as: currentOptions, parameters: parameters) else { return }
         var changed = self
         let written = optionsToWrite(options, of: ruleId, severity: settings.severity, parameters: parameters)
-        changed.setSettings(
-            RuleConfiguration(
+        changed.replaceSettings(
+            of: ruleId,
+            with: RuleConfiguration(
                 enabled: settings.enabled,
                 severity: settings.severity,
                 parameters: written.isEmpty ? nil : written
-            ),
-            of: ruleId
+            )
         )
         if case let .childConfig(name) = changed.linkedSource(ofSettingsOf: ruleId) {
             throw YAMLConfigError.settingsDecidedByChildConfigs([name: [ruleId]])
