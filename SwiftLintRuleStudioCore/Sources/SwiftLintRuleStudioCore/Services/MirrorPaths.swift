@@ -63,6 +63,12 @@ nonisolated enum MirrorPaths {
         return pattern.hasPrefix("/private/") && isFirmlinked ? String(rest) : pattern
     }
 
+    /// Whether the absolute `path` is in `/tmp`, `/var` or `/etc`, with `/private` before it or not.
+    static func hasTwoSpellings(_ path: String) -> Bool {
+        let plain = unprivate(path)
+        return unprivate("/private" + plain) == plain
+    }
+
     /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
     /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
     /// is written from `base`, as absolute it would name the original there; and an empty one, which

@@ -93,8 +93,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// container — and so find a config above it that nothing in the workspace sees.
     private(set) var climbsPastContainer = false
     /// The files SwiftLint lints in the workspace, by ``SwiftLintFileWalk``, when it took that to
-    /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``; else nil. The
-    /// mirror is checked against them.
+    /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``, or a pattern in `excluded`
+    /// is for paths the mirror has none of; else nil. The mirror is checked against them.
     var retracedFiles: [String]?
     /// A link SwiftLint may go through that the mirror leaves out, having nowhere to point it: it
     /// leads to a folder holding the workspace.
@@ -191,6 +191,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
         try placeHostedLinks(scope, regions: regions)
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
+        try retracePrivatePatterns(scope, outsideEntryLimit: outsideEntryLimit)
         stopLookups(from: regions)
         climbsPastContainer = canClimbPastContainer(regions, scope: scope)
         if climbsPastContainer, !scope.isUnderPrivate, !scope.referencedConfigs.contains(where: Self.isAtTop) {

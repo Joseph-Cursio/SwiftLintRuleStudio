@@ -132,6 +132,34 @@ struct ImpactSimulatorFolderInTmpEndToEndTests {
         #expect(relative(Array(result.affectedFiles)) == layout.violations)
     }
 
+    @Test("an exclusion pattern that may match /private stops the simulation where the copy would differ", arguments: [
+        // SwiftLint finds K.swift by the path without /private, which the pattern doesn't match.
+        (included: "<far>/kit/K.swift", excluded: "/private<far>/*/K.swift"),
+        // It lists the folder by the path with it.
+        ("<far>/kit", "/private/**/K.swift"),
+        ("<far>/kit", "/*/tmp/*/kit"),
+    ])
+    func refusesPatternForOtherSpelling(included: String, excluded: String) async throws {
+        let name = "FolderInTmpTests-\(UUID().uuidString)"
+        let workspace = URL.cachesDirectory.appending(path: name, directoryHint: .isDirectory)
+        let far = URL(filePath: "/tmp", directoryHint: .isDirectory).appending(path: name, directoryHint: .isDirectory)
+        defer {
+            try? FileManager.default.removeItem(at: workspace)
+            try? FileManager.default.removeItem(at: far)
+        }
+        try write("let first = 1\n", to: workspace.appending(path: "A.swift"))
+        try write("let second = 1\n", to: far.appending(path: "kit/K.swift"))
+        let config = "included: [., \(included)]\nexcluded: [\"\(excluded)\"]\n"
+            .replacingOccurrences(of: "<far>", with: far.path)
+        try write(config, to: workspace.appending(path: ".swiftlint.yml"))
+
+        let error = await #expect(throws: MirrorUnsupportedSetupError.self) {
+            try await SimulationWorkspaceBuilder()
+                .makeWorkspace(for: Workspace(path: workspace), baseConfigPath: nil)
+        }
+        #expect(error?.reason.contains("differently in a copy of it") == true, "\(error?.reason ?? "")")
+    }
+
     private func write(_ content: String, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try content.write(to: url, atomically: true, encoding: .utf8)
