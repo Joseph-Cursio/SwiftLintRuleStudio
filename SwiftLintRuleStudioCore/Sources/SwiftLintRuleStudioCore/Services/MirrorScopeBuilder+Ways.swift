@@ -27,7 +27,7 @@ nonisolated extension MirrorScopeBuilder {
     func way(to target: Target) -> Way {
         let common = commonPrefixCount(target.components)
         let below = target.components.dropFirst(common)
-        let literal = Array(below.prefix { !MirrorLinkReach.hasGlob($0) })
+        let literal = MirrorLinkReach.literal(of: below, in: target.components)
         let base = Array(rootComponents.prefix(common))
         let route = MirrorPaths.route(along: literal, under: base, toward: root.path)
         if !route.holders.isEmpty {
@@ -130,7 +130,7 @@ nonisolated extension MirrorScopeBuilder {
     func checkPattern(_ entry: String, written: String) throws {
         let start = WorkingDirectoryVariable.starts(entry) ? workingDirectory.path : ""
         let path = start + entry.dropFirst(start.isEmpty ? 0 : WorkingDirectoryVariable.reference.count)
-        guard MirrorLinkReach.hasGlob(path), MirrorPaths.unprivate(path) != path else { return }
+        guard MirrorLinkReach.isPattern(path), MirrorPaths.unprivate(path) != path else { return }
         throw MirrorUnsupportedSetupError(
             reason: "The configuration's `included` has the pattern \(written), whose path starts with /private. "
                 + "SwiftLint may find nothing for one like that. Write it relative to the configuration to simulate."

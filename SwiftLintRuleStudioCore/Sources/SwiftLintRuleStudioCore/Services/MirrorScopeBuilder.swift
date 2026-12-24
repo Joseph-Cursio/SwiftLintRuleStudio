@@ -267,7 +267,7 @@ nonisolated struct MirrorScopeBuilder {
             let common = commonPrefixCount(target.components)
             let below = Array(target.components.dropFirst(common))
             included.entries.append(relativeToRoot(target.components))
-            let literal = Array(below.prefix { !MirrorLinkReach.hasGlob($0) })
+            let literal = MirrorLinkReach.literal(of: below, in: target.components)
             let isBeside = common < rootComponents.count
             if isBeside {
                 guard !literal.isEmpty else {

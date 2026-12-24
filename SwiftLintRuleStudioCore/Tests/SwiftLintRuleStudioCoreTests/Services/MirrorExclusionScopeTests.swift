@@ -88,6 +88,16 @@ struct MirrorExclusionScopeTests {
         #expect(error?.reason.contains("starts above") == true)
     }
 
+    @Test("braces are part of a name only where no folder above has a wildcard in its own")
+    func bracesBelowWildcard() throws {
+        for (holder, isRefused) in [("w*", true), ("w", false)] {
+            let (base, workspace) = try makeWorkspace("included: [., \"../{kit,lib}\"]\n", in: holder + "/ws")
+            defer { try? FileManager.default.removeItem(at: base) }
+            let result = Result { try scope(of: workspace) }
+            #expect((try? result.get()) == nil ? isRefused : !isRefused)
+        }
+    }
+
     @Test("a workspace in a folder whose path holds `[` is refused when the configuration names paths")
     func bracketsAboveTheWorkspace() throws {
         let (base, workspace) = try makeWorkspace("excluded:\n  - Gen\n", in: "proj[1]/ws")

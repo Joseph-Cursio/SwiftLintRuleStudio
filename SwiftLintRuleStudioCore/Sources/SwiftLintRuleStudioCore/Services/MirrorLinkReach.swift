@@ -85,7 +85,19 @@ nonisolated enum MirrorLinkReach: Sendable, Equatable {
     /// SwiftLint expands an entry as a glob — braces included — only when it holds `*`, `?`
     /// or `[`; otherwise `{A,B}` is a folder's name.
     private static func expandsBraces(_ entry: [String]) -> Bool {
-        entry.contains { $0.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]")) != nil }
+        entry.contains(where: isPattern)
+    }
+
+    /// Whether SwiftLint expands `entry`, an `included` entry, as a glob.
+    static func isPattern(_ entry: String) -> Bool {
+        entry.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]")) != nil
+    }
+
+    /// The components of `entry`, an `included` entry or the end of one, before the first that holds a glob. The
+    /// whole path decides whether braces are one: SwiftLint looks for a wildcard in the folder's names too.
+    static func literal(of entry: some Collection<String>, in path: [String]) -> [String] {
+        guard path.contains(where: isPattern) else { return Array(entry) }
+        return Array(entry.prefix { !hasGlob($0) })
     }
 
     private static func matches(_ pattern: String, _ component: String) -> Bool {
