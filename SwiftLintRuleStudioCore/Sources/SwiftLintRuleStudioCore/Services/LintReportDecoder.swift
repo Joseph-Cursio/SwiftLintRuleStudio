@@ -49,29 +49,32 @@ nonisolated enum LintReportDecoder {
         // workspace in any of its spellings.
         let workspaceSpellings = spellings(of: workspacePath.path)
 
-        return json.compactMap { item in
+        let outside = json.compactMap { ($0["file"] as? String).map { URL(fileURLWithPath: $0).path } }
+            .filter { path in !workspaceSpellings.contains { path.hasPrefix($0 + "/") } }
+        let originals = mapping?.originals(of: outside) ?? [:]
+
+        return json.flatMap { item -> [DecodedViolation] in
             guard let reportedRule = item["rule_id"] as? String,
                   ruleIds?.contains(reportedRule) ?? true,
                   let reason = item["reason"] as? String,
                   let severity = item["severity"] as? String,
-                  let file = item["file"] as? String else { return nil }
+                  let file = item["file"] as? String else { return [] }
 
             let fullPath = URL(fileURLWithPath: file).path
-            let relativePath: String
-            if let root = workspaceSpellings.first(where: { fullPath.hasPrefix($0 + "/") }) {
-                relativePath = String(fullPath.dropFirst(root.count + 1))
-            } else {
-                relativePath = mapping?.originalPath(of: fullPath) ?? file
+            // One in a mirrored outside folder may count twice, or not at all.
+            let paths = workspaceSpellings.first { fullPath.hasPrefix($0 + "/") }
+                .map { [String(fullPath.dropFirst($0.count + 1))] } ?? originals[fullPath] ?? [file]
+            return paths.map { path in
+                // SwiftLint's JSON reporter names the column "character", as WorkspaceAnalyzer reads it.
+                DecodedViolation(
+                    ruleID: reportedRule,
+                    filePath: path,
+                    line: item["line"] as? Int ?? 0,
+                    column: item["character"] as? Int,
+                    severity: severity.lowercased(),
+                    message: reason
+                )
             }
-            // SwiftLint's JSON reporter names the column "character", as WorkspaceAnalyzer reads it.
-            return DecodedViolation(
-                ruleID: reportedRule,
-                filePath: relativePath,
-                line: item["line"] as? Int ?? 0,
-                column: item["character"] as? Int,
-                severity: severity.lowercased(),
-                message: reason
-            )
         }
     }
 

@@ -42,6 +42,7 @@ final class SimulationWorkspace {
     private let externalFolders: [WorkspaceMirrorPlan.ExternalFolder]
     /// The real folder the container stands for.
     private let anchor: String?
+    private let repeatedFiles: MirrorPathMapping.RepeatedFiles
     /// The workspace's real path, whose copy is the root.
     let workspaceRoot: String?
     let configs: [ConfigEntry]
@@ -68,7 +69,8 @@ final class SimulationWorkspace {
         lock: MirrorLock? = nil,
         rootInContainer: String? = nil,
         customRuleIds: Set<String> = [],
-        workspaceRoot: String? = nil
+        workspaceRoot: String? = nil,
+        repeatedFiles: MirrorPathMapping.RepeatedFiles = .init()
     ) {
         self.root = root
         self.movingFolder = container ?? root
@@ -78,6 +80,7 @@ final class SimulationWorkspace {
         self.configs = configs
         self.customRuleIds = customRuleIds
         self.workspaceRoot = workspaceRoot
+        self.repeatedFiles = repeatedFiles
         self.fileManager = fileManager
         self.lock = lock
     }
@@ -91,7 +94,7 @@ final class SimulationWorkspace {
     /// Puts a path SwiftLint reports outside the mirror's root back at the real one —
     /// where the mirror is now, so read it after applying a rule.
     var pathMapping: MirrorPathMapping {
-        MirrorPathMapping(container: movingFolder, folders: externalFolders, anchor: anchor)
+        .init(container: movingFolder, folders: externalFolders, anchor: anchor, repeatedFiles: repeatedFiles)
     }
 
     /// The real path of a file SwiftLint linted at `path` in the mirror, or nil when `path` isn't
@@ -385,7 +388,8 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             lock: mirrored.lock,
             rootInContainer: mirrored.plan.lintRoot,
             customRuleIds: loaded.customRuleIds,
-            workspaceRoot: mirrored.workspaceRoot
+            workspaceRoot: mirrored.workspaceRoot,
+            repeatedFiles: mirrored.plan.repeatedFiles
         )
     }
 }

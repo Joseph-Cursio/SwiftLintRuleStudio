@@ -96,6 +96,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``, or a pattern in `excluded`
     /// is for paths the mirror has none of; else nil. The mirror is checked against them.
     var retracedFiles: [String]?
+    /// See ``findRepeatedFiles(_:outsideEntryLimit:)``.
+    var repeatedFiles = MirrorPathMapping.RepeatedFiles()
     /// A link SwiftLint may go through that the mirror leaves out, having nowhere to point it: it
     /// leads to a folder holding the workspace.
     var missingLink: MirrorHosted.FolderLink?
@@ -192,6 +194,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         try placeHostedLinks(scope, regions: regions)
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
         try retracePrivatePatterns(scope, outsideEntryLimit: outsideEntryLimit)
+        try findRepeatedFiles(scope, outsideEntryLimit: outsideEntryLimit)
         stopLookups(from: regions)
         climbsPastContainer = canClimbPastContainer(regions, scope: scope)
         if climbsPastContainer, !scope.isUnderPrivate, !scope.referencedConfigs.contains(where: Self.isAtTop) {
@@ -273,17 +276,6 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         emptyConfigPaths = copies.filter { !stopsLookup(from: $0) }.map {
             Self.outsideFolder(of: $0) + "/" + ConfigTreeDiscovery.configFileName
         }
-    }
-
-    /// Whether `config` is the one in the container itself.
-    private static func isAtTop(_ config: File) -> Bool { config.path == ConfigTreeDiscovery.configFileName }
-
-    /// Whether a lookup can get out of the container without meeting a config that stops it — one the
-    /// configuration doesn't already include.
-    private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
-        let atContainer = configs.first(where: Self.isAtTop)
-        if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
-        return looksAtTop(regions, scope: scope)
     }
 
     // MARK: - Placing

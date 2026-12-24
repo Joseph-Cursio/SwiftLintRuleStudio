@@ -63,7 +63,8 @@ nonisolated enum MirrorPaths {
         return pattern.hasPrefix("/private/") && isFirmlinked ? String(rest) : pattern
     }
 
-    /// Whether the absolute `path` is in `/tmp`, `/var` or `/etc`, with `/private` before it or not.
+    /// Whether the absolute `path` is in `/tmp`, `/var` or `/etc`, with `/private` before it or not: SwiftLint
+    /// then has two paths for it, and lints a file it reaches by both twice.
     static func hasTwoSpellings(_ path: String) -> Bool {
         let plain = unprivate(path)
         return unprivate("/private" + plain) == plain
@@ -88,8 +89,8 @@ nonisolated enum MirrorPaths {
         let endsInSlash = namesFolder(filled)
         let target = unprivate(absolute)
         guard unprivate(base) == base else {
-            let isHidden = unprivate("/private" + target) == target
-            return written(from: base, to: (isHidden ? "/private" : "") + target, endsInSlash: endsInSlash)
+            let spelled = hasTwoSpellings(target) ? "/private" + target : target
+            return written(from: base, to: spelled, endsInSlash: endsInSlash)
         }
         return written(from: base, to: target, endsInSlash: endsInSlash)
     }

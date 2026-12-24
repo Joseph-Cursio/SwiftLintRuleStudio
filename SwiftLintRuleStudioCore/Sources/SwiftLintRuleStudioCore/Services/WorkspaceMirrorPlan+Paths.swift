@@ -200,6 +200,17 @@ nonisolated extension WorkspaceMirrorPlan {
         return discovery
     }
 
+    /// Whether `config` is the one in the container itself.
+    static func isAtTop(_ config: File) -> Bool { config.path == ConfigTreeDiscovery.configFileName }
+
+    /// Whether a lookup can get out of the container without meeting a config that stops it — one the
+    /// configuration doesn't already include.
+    func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
+        let atContainer = configs.first(where: Self.isAtTop)
+        if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
+        return looksAtTop(regions, scope: scope)
+    }
+
     /// Whether SwiftLint, looking for some file's nested config, gets to the container itself: past each config
     /// placed so far, from beside the lint root or from the folder holding it.
     func looksAtTop(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
