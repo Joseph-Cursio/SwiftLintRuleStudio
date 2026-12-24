@@ -17,6 +17,8 @@ extension SimulationWorkspaceBuilder {
         let lock: MirrorLock
         /// The workspace's real path.
         let workspaceRoot: String
+        /// The walk SwiftLint makes in the workspace.
+        let walk: SwiftLintFileWalk
     }
 
     /// `FileManager` isn't `Sendable`, so the walk off the main actor uses the shared default
@@ -69,7 +71,8 @@ extension SimulationWorkspaceBuilder {
                 root: root,
                 plan: plan,
                 lock: lock,
-                workspaceRoot: scope.workspaceRoot
+                workspaceRoot: scope.workspaceRoot,
+                walk: scope.walk
             )
         } catch {
             try? fileManager.removeItem(at: container)

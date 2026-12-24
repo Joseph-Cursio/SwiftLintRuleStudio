@@ -44,13 +44,9 @@ struct ImpactSimulatorTwoRoutesEndToEndTests {
         var more = ""
         /// By their paths in the folder that holds the workspace, or `<far>` for the other folder.
         var links: [String: String] = [:]
-        /// `kit/.swiftlint.yml` in the folder, if there is one.
-        var nested: String?
         /// How often SwiftLint finds a violation in `kit/K.swift` when it is in `/tmp`, and when it isn't.
         var foundInPrivate = 2
         var foundElsewhere = 1
-        /// Whether SwiftLint lints `kit/sub/S.swift`.
-        var hasSubfolder = true
     }
 
     nonisolated static let layouts = [
@@ -79,15 +75,6 @@ struct ImpactSimulatorTwoRoutesEndToEndTests {
             links: ["ws/Linked": "<far>/kit"],
             foundElsewhere: 2
         ),
-        // By its path with /private, SwiftLint takes the file for one with a nested config, and so finds nothing.
-        Layout(
-            testDescription: "a link to the folder, and one to the file, with a config there that is a parent",
-            config: "excluded: [<far>/kit/sub]\nparent_config: <far>/kit/.swiftlint.yml\n",
-            links: ["ws/Linked": "<far>/kit", "ws/File.swift": "<far>/kit/K.swift"],
-            nested: "line_length: 500\n",
-            foundInPrivate: 1,
-            hasSubfolder: false
-        ),
         // SwiftLint goes from the folder back to the workspace, so the copy is checked against its walk.
         Layout(
             testDescription: "the folder links back to the one holding the workspace",
@@ -115,13 +102,12 @@ struct ImpactSimulatorTwoRoutesEndToEndTests {
         try write(long, to: far.appending(path: "kit/sub/S.swift"))
         try write("line_length: 40\n" + filled(layout.config), to: workspace.appending(path: ".swiftlint.yml"))
         try write(filled(layout.more), to: workspace.appending(path: "more.yml"))
-        if let nested = layout.nested { try write(nested, to: far.appending(path: "kit/.swiftlint.yml")) }
         for (link, target) in layout.links {
             let path = link.hasPrefix("<") ? filled(link) : base.path + "/" + link
             try FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: filled(target))
         }
         let isInPrivate = places == .folderInPrivate || places == .bothInPrivate
-        let expected = ["A.swift"] + (layout.hasSubfolder ? ["S.swift"] : [])
+        let expected = ["A.swift", "S.swift"]
             + Array(repeating: "K.swift", count: isInPrivate ? layout.foundInPrivate : layout.foundElsewhere)
         func names(_ files: [String]) -> [String] { files.map { URL(fileURLWithPath: $0).lastPathComponent }.sorted() }
 

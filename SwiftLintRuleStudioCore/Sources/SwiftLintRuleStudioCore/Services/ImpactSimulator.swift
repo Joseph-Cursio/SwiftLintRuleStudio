@@ -146,6 +146,7 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
             isAnalyzer: false,
             parameterOverrides: parameterOverrides
         )
+        try await shadow.checkPathPatterns(of: ruleId, parameterOverrides: parameterOverrides)
 
         // `.effective` mode with `cwd` = the mirror root: SwiftLint discovers the
         // mirror's (rule-enabled) root and nested configs itself. `configPath` is

@@ -15,6 +15,15 @@ nonisolated struct MirrorUnsupportedSetupError: LocalizedError, Sendable {
     /// folder holding it.
     var loopingLink: String?
 
+    /// For the config at `path`, which the root one pulls in: one copy can't be both what SwiftLint applies once more
+    /// and what it doesn't.
+    static func appliedToSome(_ path: String) -> Self {
+        Self(
+            reason: "The configuration pulls in \(path), and SwiftLint may apply that once more to some files below it "
+                + "and not to others."
+        )
+    }
+
     var errorDescription: String? {
         reason + " The simulation can't reproduce that, so it stopped rather than report a count that might be short."
     }

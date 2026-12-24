@@ -15,6 +15,8 @@ import Foundation
 /// put back below that folder as SwiftLint spells it: in another case than the folder
 /// (`../SHARED`), or through a link the mirror recreates.
 nonisolated struct MirrorPathMapping: Sendable {
+    /// The mirror's container as it is now.
+    let container: URL
     private let folders: [(spellings: [String], original: String)]
     private let repeatedFiles: RepeatedFiles
 
@@ -36,6 +38,7 @@ nonisolated struct MirrorPathMapping: Sendable {
         anchor: String? = nil,
         repeatedFiles: RepeatedFiles = .init()
     ) {
+        self.container = container
         self.repeatedFiles = repeatedFiles
         // The longest path first: a folder holding the workspace may be the container itself, and the outside
         // copies are in that too.

@@ -23,7 +23,8 @@ import Foundation
 /// SwiftLint matches keys as they are spelled, so one of a file that `included` has since come to name another
 /// way covers nothing. It is moved as it is spelled, then: a link in it isn't followed, and one under
 /// `/private`, which SwiftLint spells with or without that prefix depending on how it reached the file, keeps
-/// or lacks it. Only a file from elsewhere with its copy there has a key for each.
+/// or lacks it. Only a file from elsewhere with its copy there has a key for each. A copy elsewhere of a file from
+/// there has one path, and takes only the keys with the path SwiftLint has for the file (see ``Moves``).
 nonisolated enum MirrorBaseline {
     /// A real folder and where its copy is now.
     struct Place {
@@ -32,9 +33,15 @@ nonisolated enum MirrorBaseline {
         /// So too; or nil for the workspace itself, whose files SwiftLint keys relative to the lint root in
         /// the mirror.
         let mirror: String?
+        /// The lint root in the mirror, for the workspace.
+        let lintRoot: String?
 
-        /// Both absolute; no `mirror` for the workspace.
-        init(real: String, mirror: String?) {
+        /// Whether SwiftLint has two paths for what is in the folder.
+        var hasTwoSpellings: Bool { MirrorPaths.hasTwoSpellings(real + "/") }
+
+        /// All absolute; no `mirror` for the workspace.
+        init(real: String, mirror: String?, lintRoot: String? = nil) {
+            self.lintRoot = lintRoot.map(MirrorPaths.unprivate)
             self.real = real == "/" ? "" : MirrorPaths.unprivate(real)
             self.mirror = mirror.map(MirrorPaths.unprivate)
         }
@@ -51,30 +58,35 @@ nonisolated enum MirrorBaseline {
         ".swiftlint-rule-studio-baseline-\(index).json"
     }
 
-    /// Writes `baseline`, its keys moved to `places`, beside `config` as `copyName(index:)`, and
+    /// Writes `baseline`, its keys moved as `moves` has them, beside `config` as `copyName(index:)`, and
     /// returns that name — or nil when there is no baseline to copy.
-    static func write(_ baseline: URL, besideConfigAt config: URL, index: Int, places: [Place]) throws -> String? {
+    static func write(_ baseline: URL, besideConfigAt config: URL, index: Int, moves: Moves) throws -> String? {
         guard let data = try? Data(contentsOf: baseline),
               let entries = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return nil }
+        try moves.check(entries, from: baseline)
         let moved = entries.flatMap { entry -> [[String: Any]] in
-            guard let violation = entry["violation"] as? [String: Any],
-                  let location = violation["location"] as? [String: Any],
-                  let key = location["file"] as? String,
-                  let keys = move(key, to: places) else { return [entry] }
-            return keys.map { key in
-                var location = location
-                location["file"] = key
-                var violation = violation
-                violation["location"] = location
-                var entry = entry
-                entry["violation"] = violation
-                return entry
-            }
+            guard let key = key(of: entry), let keys = moves.keys(for: key) else { return [entry] }
+            return keys.map { setting($0, as: entry) }
         }
         let name = copyName(index: index)
         try JSONSerialization.data(withJSONObject: moved)
             .write(to: config.deletingLastPathComponent().appendingPathComponent(name))
         return name
+    }
+
+    /// The key of the file the baseline's `entry` is for.
+    static func key(of entry: [String: Any]) -> String? {
+        let violation = entry["violation"] as? [String: Any]
+        return (violation?["location"] as? [String: Any])?["file"] as? String
+    }
+
+    /// The baseline's `entry` for the file with `key` instead.
+    static func setting(_ key: String, as entry: [String: Any]) -> [String: Any] {
+        var violation = entry["violation"] as? [String: Any] ?? [:]
+        var location = violation["location"] as? [String: Any] ?? [:]
+        location["file"] = key
+        violation["location"] = location
+        return entry.merging(["violation": violation]) { $1 }
     }
 
     /// The keys `key` may have in the mirror, when it names a file in one of `places` by its whole path;
@@ -83,9 +95,13 @@ nonisolated enum MirrorBaseline {
     ///
     /// `key` is among them, as it may be relative after all: in `/`, every key looks like a whole path.
     static func move(_ key: String, to places: [Place]) -> [String]? {
-        let path = "/" + key
-        if let inWorkspace = places.first(where: { $0.mirror == nil })?.rest(of: path) {
-            return [String(inWorkspace.dropFirst())]
+        let path = path(of: key)
+        if let workspace = places.first(where: { $0.mirror == nil }), let rest = workspace.rest(of: path) {
+            // SwiftLint takes a relative key for the path without the `/private` this one has.
+            if path != MirrorPaths.unprivate(path), let lintRoot = workspace.lintRoot {
+                return ["private" + lintRoot + rest]
+            }
+            return [String(rest.dropFirst())]
         }
         let keys = places.flatMap { place -> [String] in
             guard let mirror = place.mirror, let rest = place.rest(of: path) else { return [] }
@@ -93,6 +109,10 @@ nonisolated enum MirrorBaseline {
         }
         return keys.isEmpty ? nil : unique([key] + keys)
     }
+
+    /// The path `key` stands for if it is a whole one. An older SwiftLint left the slash it starts with, and one with
+    /// that SwiftLint takes for the path without `/private`.
+    static func path(of key: String) -> String { key.hasPrefix("/") ? MirrorPaths.unprivate(key) : "/" + key }
 
     /// How SwiftLint may spell `copy`, the path in the mirror of the file it spells `path`: with `/private` or
     /// not, as it does that one, where macOS hides it for both.

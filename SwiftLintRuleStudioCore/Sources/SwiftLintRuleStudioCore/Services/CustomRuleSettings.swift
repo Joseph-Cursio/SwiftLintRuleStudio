@@ -43,6 +43,12 @@ struct CustomRuleSettings {
         return Self.isExecutionMode(values["execution_mode"]) && hasUsableMatchKinds
     }
 
+    /// The regexes for the paths of the files the rule is for, and of those it isn't, in a workspace at
+    /// `workspacePath`.
+    func pathPatterns(workspacePath: String) -> (included: [String], excluded: [String]) {
+        (texts("included", workspacePath) ?? [], texts("excluded", workspacePath) ?? [])
+    }
+
     /// SwiftLint takes one of the two keys, not both.
     private var hasUsableMatchKinds: Bool {
         let matched = texts("match_kinds")
@@ -57,17 +63,21 @@ struct CustomRuleSettings {
     }
 
     /// The texts under `key`: a list of nothing else, or a single one.
-    private func texts(_ key: String) -> [String]? {
+    private func texts(_ key: String, _ workspacePath: String = "/") -> [String]? {
         guard let node = values[key] else { return nil }
-        guard let items = node.sequence else { return Self.text(node).map { [$0] } }
-        let texts = items.compactMap(Self.text)
+        guard let items = node.sequence else { return Self.text(node, workspacePath).map { [$0] } }
+        let texts = items.compactMap { Self.text($0, workspacePath) }
         return texts.count == items.count ? texts : nil
     }
 
     private static func text(_ node: Node) -> String? {
-        let value = node.scalar.map(YAMLConfigurationEngine.parseScalarValue) as? String
         // The workspace's path isn't known here, but to a regex one path is as good as another.
-        return value.map { ConfigPathVariables.fillEvery($0, workspacePath: "/") }
+        text(node, "/")
+    }
+
+    private static func text(_ node: Node, _ workspacePath: String) -> String? {
+        let value = node.scalar.map(YAMLConfigurationEngine.parseScalarValue) as? String
+        return value.map { ConfigPathVariables.fillEvery($0, workspacePath: workspacePath) }
     }
 
     /// Nil for a text that is no regex.

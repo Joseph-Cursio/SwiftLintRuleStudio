@@ -25,6 +25,8 @@ final class SimulationWorkspace {
         var isRootConfiguration = false
         /// One the root config pulls in, which Enable leaves alone, though the simulation mostly doesn't.
         var isPulledIn = false
+        /// The user's file, for one of ``WorkspaceMirrorPlan/partlyAppliedConfigs``.
+        var partlyAppliedSource: String?
         /// The user's file its `baseline` names, which the mirror gets a copy of.
         var baseline: URL?
         /// Set for a nested config SwiftLint can't use, which is written as it is, not from ``original``.
@@ -43,6 +45,11 @@ final class SimulationWorkspace {
     /// The real folder the container stands for.
     private let anchor: String?
     private let repeatedFiles: MirrorPathMapping.RepeatedFiles
+    /// See ``WorkspaceMirrorPlan/lintedFiles``; also set by ``checkPathPatterns(of:parameterOverrides:)``.
+    var lintedFiles: Set<String>?
+    /// The walk SwiftLint makes in the workspace, and how many entries outside it that may meet.
+    let walk: SwiftLintFileWalk?
+    let outsideEntryLimit: Int
     /// The workspace's real path, whose copy is the root.
     let workspaceRoot: String?
     let configs: [ConfigEntry]
@@ -70,7 +77,10 @@ final class SimulationWorkspace {
         rootInContainer: String? = nil,
         customRuleIds: Set<String> = [],
         workspaceRoot: String? = nil,
-        repeatedFiles: MirrorPathMapping.RepeatedFiles = .init()
+        repeatedFiles: MirrorPathMapping.RepeatedFiles = .init(),
+        lintedFiles: [String]? = nil,
+        walk: SwiftLintFileWalk? = nil,
+        outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit
     ) {
         self.root = root
         self.movingFolder = container ?? root
@@ -81,6 +91,9 @@ final class SimulationWorkspace {
         self.customRuleIds = customRuleIds
         self.workspaceRoot = workspaceRoot
         self.repeatedFiles = repeatedFiles
+        self.lintedFiles = lintedFiles.map(Set.init)
+        self.walk = walk
+        self.outsideEntryLimit = outsideEntryLimit
         self.fileManager = fileManager
         self.lock = lock
     }
@@ -130,6 +143,7 @@ final class SimulationWorkspace {
         isAnalyzer: Bool,
         parameterOverrides: [String: AnyCodable]?
     ) throws {
+        try checkPartlyAppliedConfigs(for: ruleId)
         let freshFolder = movingFolder.deletingLastPathComponent()
             .appendingPathComponent(MirrorScope.newContainerName(), isDirectory: true)
         try fileManager.moveItem(at: movingFolder, to: freshFolder)
@@ -155,7 +169,7 @@ final class SimulationWorkspace {
                 baseline,
                 besideConfigAt: destination,
                 index: index,
-                places: baselinePlaces
+                moves: .init(places: baselinePlaces, lintedFiles: lintedFiles, ruleIds: reportedRuleIds(for: ruleId))
             ) {
                 config.passthroughNodes["baseline"] = Node(copy)
             }
@@ -197,7 +211,7 @@ final class SimulationWorkspace {
             MirrorBaseline.Place(real: $0.original.path, mirror: movingFolder.appendingPathComponent($0.path).path)
         }
         if let anchor { places.append(MirrorBaseline.Place(real: anchor, mirror: movingFolder.path)) }
-        if let workspaceRoot { places.append(MirrorBaseline.Place(real: workspaceRoot, mirror: nil)) }
+        if let workspaceRoot { places.append(.init(real: workspaceRoot, mirror: nil, lintRoot: root.path)) }
         return places
     }
 
@@ -220,33 +234,6 @@ final class SimulationWorkspace {
             try? FileManager.default.removeItem(at: folder)
             heldLock?.release()
         }
-    }
-}
-
-/// The YAML mutation that turns a rule on: sets it enabled, gives it the options in
-/// `parameterOverrides`, if any, in place of the file's, and routes it through the rule lists with
-/// `YAMLConfig.turnOnRule(_:kind:)` — `only_rules` when the file has one, otherwise
-/// `opt_in_rules` / `analyzer_rules` — so the mirror stays a file SwiftLint accepts. That
-/// routing reads the rule's deprecated names as the rule, as SwiftLint does, so
-/// `disabled_rules: [variable_name]` stops holding `identifier_name` off.
-/// Preserves the config's `included:`/`excluded:` as loaded — relative paths resolve the same in
-/// the mirror, and loading writes the rest to name their place there (see
-/// `SimulationWorkspaceBuilder.mirrorExclusions(in:pulledIn:plan:)`).
-enum ConfigRuleEnabler {
-
-    static func enableRule(
-        _ ruleId: String,
-        in config: inout YAMLConfigurationEngine.YAMLConfig,
-        isOptIn: Bool,
-        isAnalyzer: Bool,
-        parameterOverrides: [String: AnyCodable]? = nil
-    ) {
-        if let overrides = parameterOverrides {
-            var settings = config.settingsInEffect(of: ruleId) ?? RuleConfiguration(enabled: true)
-            settings.parameters = overrides.isEmpty ? nil : overrides
-            config.replaceSettings(of: ruleId, with: settings)
-        }
-        config.turnOnRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))
     }
 }
 
@@ -389,7 +376,10 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             rootInContainer: mirrored.plan.lintRoot,
             customRuleIds: loaded.customRuleIds,
             workspaceRoot: mirrored.workspaceRoot,
-            repeatedFiles: mirrored.plan.repeatedFiles
+            repeatedFiles: mirrored.plan.repeatedFiles,
+            lintedFiles: mirrored.plan.lintedFiles,
+            walk: mirrored.walk,
+            outsideEntryLimit: outsideEntryLimit
         )
     }
 }

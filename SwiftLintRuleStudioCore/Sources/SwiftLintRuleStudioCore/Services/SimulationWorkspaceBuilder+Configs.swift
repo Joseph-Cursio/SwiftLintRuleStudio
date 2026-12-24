@@ -69,6 +69,7 @@ extension SimulationWorkspaceBuilder {
                 original: config,
                 isRootConfiguration: isRootConfiguration || plan.repeatedConfigPaths.contains(file.path),
                 isPulledIn: isPulledIn,
+                partlyAppliedSource: plan.partlyAppliedConfigs.contains(file.path) ? file.source.path : nil,
                 baseline: Self.baseline(of: config)
             ))
         }
@@ -179,6 +180,7 @@ extension SimulationWorkspaceBuilder {
     ) throws {
         let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
         let base = pulledIn?.source.deletingLastPathComponent().path ?? plan.workspaceRoot
+        let renamed = referencesToRenamedConfigs(in: config, base: base, plan: plan)
         for key in ["parent_config", "child_config"] {
             guard let reference = config.passthroughNodes[key]?.string else { continue }
             let filled = ConfigPathVariables.fill(reference, workspaceRoot: root)
@@ -206,7 +208,33 @@ extension SimulationWorkspaceBuilder {
             }
         }
         keepMissingReferencesMissing(in: &config, pulledIn: pulledIn, plan: plan)
+        for key in renamed {
+            let folders = config.passthroughNodes[key]?.string?.split(separator: "/").dropLast().map(String.init) ?? []
+            let path = (folders + [WorkspaceMirrorPlan.pulledInConfigName]).joined(separator: "/")
+            config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted)
+        }
         try mirrorExclusions(in: &config, pulledIn: pulledIn, plan: plan)
+    }
+
+    /// Which of `parent_config` and `child_config` in a config read relative to the folder `base` name one whose copy
+    /// has another name (``WorkspaceMirrorPlan/renamedConfigs``).
+    private static func referencesToRenamedConfigs(
+        in config: YAMLConfigurationEngine.YAMLConfig,
+        base: String,
+        plan: WorkspaceMirrorPlan
+    ) -> [String] {
+        let root = URL(fileURLWithPath: plan.workspaceRoot, isDirectory: true)
+        return ["parent_config", "child_config"].filter { key in
+            guard let reference = config.passthroughNodes[key]?.string else { return false }
+            let filled = ConfigPathVariables.fill(reference, workspaceRoot: root)
+            let target = MirrorScopeBuilder.Target(
+                written: reference,
+                config: "",
+                base: URL(fileURLWithPath: base).pathComponents,
+                parts: MirrorPaths.components(of: MirrorPaths.fromFolder(filled, base: base, workspaceRoot: root))
+            )
+            return plan.renamedConfigs.contains(target.path)
+        }
     }
 
     /// Names another file in the same folder, one no mirror holds, where a root configuration's
