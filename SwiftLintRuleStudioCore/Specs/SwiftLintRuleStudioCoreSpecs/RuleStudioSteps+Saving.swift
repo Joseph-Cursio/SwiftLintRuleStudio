@@ -24,12 +24,19 @@ extension RuleStudioSteps {
             let changes = try settings(in: context.dataTable())
             let rule = context.arguments[0].text
             let printed = try await world.printedRule(named: rule)
-            let hasSettings = try world.requireConfig().settings(of: rule) != nil
-            try world.changeSettings(of: rule) { settings in
+            let hasSettings = try world.requireConfigKnowingLinkedRules().settingsInEffect(of: rule) != nil
+            try world.changeSettings(of: rule, parameters: printed?.parameters) { settings in
                 if !hasSettings {
                     settings.severity = printed?.defaultSeverity
                 }
                 try change(&settings, of: rule, by: changes, printed: printed)
+            }
+        }
+        try registry.define("the app refuses, since {word} has the settings of {word}") { @MainActor world, context in
+            let (name, rule) = (context.arguments[0].text, context.arguments[1].text)
+            try world.expectRefusal { refusal in
+                guard case let .settingsDecidedByChildConfigs(decided) = refusal else { return false }
+                return decided == [name: [rule]]
             }
         }
     }
@@ -73,8 +80,7 @@ extension RuleStudioSteps {
             edited != original.values || settings.severity != severity,
             "The file has these settings for \(rule) already, so there is nothing to save."
         )
-        let overrides = shown.overrides(of: printed?.parameters)
-        settings.parameters = overrides.isEmpty ? nil : overrides
+        settings.parameters = shown.values
     }
 
     /// The table's rows, each a setting and its new value, or nil to go back to SwiftLint's default.

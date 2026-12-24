@@ -239,7 +239,7 @@ enum ConfigRuleEnabler {
         parameterOverrides: [String: AnyCodable]? = nil
     ) {
         if let overrides = parameterOverrides {
-            var settings = config.settings(of: ruleId) ?? RuleConfiguration(enabled: true)
+            var settings = config.settingsInEffect(of: ruleId) ?? RuleConfiguration(enabled: true)
             settings.parameters = overrides.isEmpty ? nil : overrides
             config.setSettings(settings, of: ruleId)
         }

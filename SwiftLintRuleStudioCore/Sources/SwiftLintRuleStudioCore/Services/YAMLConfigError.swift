@@ -20,6 +20,8 @@ public enum YAMLConfigError: LocalizedError, Sendable {
     /// The configs that turn rules on, or off, against `enabled`, each with those rules. They are pulled in
     /// with `child_config`, so SwiftLint reads them last, and the file can't change that.
     case decidedByChildConfigs([String: [String]], enabled: Bool)
+    /// The configs that have the settings of rules, each with those rules. They are pulled in with `child_config` too.
+    case settingsDecidedByChildConfigs([String: [String]])
 
     public var errorDescription: String? {
         switch self {
@@ -51,7 +53,19 @@ public enum YAMLConfigError: LocalizedError, Sendable {
 
         case let .decidedByChildConfigs(decided, enabled):
             return Self.childConfigsDecide(decided, enabled: enabled)
+
+        case .settingsDecidedByChildConfigs(let decided):
+            return Self.childConfigsHaveSettings(decided)
         }
+    }
+
+    private static func childConfigsHaveSettings(_ decided: [String: [String]]) -> String {
+        let configs = decided.keys.sorted()
+        let holders = configs.map { "\($0) has the settings of \((decided[$0] ?? []).joined(separator: ", "))." }
+        let them = configs.count == 1 ? "it" : "them"
+        return holders.joined(separator: " ")
+            + " The configuration pulls \(them) in with child_config, so SwiftLint reads \(them) last, and "
+            + "settings saved here would do nothing. Change \(configs.joined(separator: " and ")) instead."
     }
 
     private static func childConfigsDecide(_ decided: [String: [String]], enabled: Bool) -> String {

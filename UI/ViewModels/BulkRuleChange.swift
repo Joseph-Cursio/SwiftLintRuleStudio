@@ -75,6 +75,8 @@ struct BulkRuleChange {
         return note
     }
 
+    /// Rules that are off are left out, and so are those whose settings a `child_config` has. What is returned says
+    /// why.
     private func setSeverity(
         _ severity: Severity, in config: inout YAMLConfigurationEngine.YAMLConfig, rules: [Rule]
     ) throws -> String? {
@@ -85,7 +87,17 @@ struct BulkRuleChange {
         guard skipped.isEmpty || skipped.count < selected.count else {
             throw NothingToChangeError(errorDescription: SkippedRulesMessage.allSkipped(skipped))
         }
-        return skipped.isEmpty ? nil : SkippedRulesMessage.someSkipped(skipped)
+        var notes = skipped.isEmpty ? [] : [SkippedRulesMessage.someSkipped(skipped)]
+        let thatAreOn = selected.filter { !skipped.contains($0.id) }
+        do {
+            try config.checkLinkedSettings(allow: severity, of: thatAreOn)
+        } catch {
+            notes.append(error.localizedDescription)
+            if config.overruledByLinkedConfigs(thatAreOn, severity: severity).count == thatAreOn.count {
+                throw NothingToChangeError(errorDescription: notes.joined(separator: "\n\n"))
+            }
+        }
+        return notes.isEmpty ? nil : notes.joined(separator: "\n\n")
     }
 
     /// SwiftLint rejects a file with `only_rules` beside `opt_in_rules` or `disabled_rules`, and

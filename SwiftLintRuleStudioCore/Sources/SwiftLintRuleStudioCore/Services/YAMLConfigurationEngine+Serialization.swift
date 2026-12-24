@@ -253,7 +253,10 @@ extension YAMLConfigurationEngine {
            let warning = Self.warningOnlyInt(for: ruleConfig) {
             return Node(String(warning), Tag(.int))
         }
-        guard let value = topLevelRuleValue(for: ruleConfig) else { return nil }
+        guard let value = topLevelRuleValue(for: ruleConfig) else {
+            // `{}` keeps the default settings where a parent_config has others.
+            return config.hidesParentSettings(of: ruleId) ? Node.mapping([:]) : nil
+        }
         return try Node(value.mapValues(PlainNumber.replacingDecimals))
     }
 

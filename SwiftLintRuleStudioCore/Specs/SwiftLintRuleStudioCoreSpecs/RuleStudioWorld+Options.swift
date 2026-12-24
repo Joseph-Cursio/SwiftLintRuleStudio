@@ -42,8 +42,13 @@ extension RuleStudioWorld {
         return printed.parameters ?? []
     }
 
-    /// What the form shows for them: the file's own values, where it has any.
+    /// What the form shows for them: the values of the file, or of one it pulls in, where there are any.
     func shownOptions(of rule: String) throws -> RuleParameterValues {
-        try RuleParameterValues(readFrom: requireConfigKnowingLinkedRules().settings(of: rule))
+        try RuleParameterValues(readFrom: requireConfigKnowingLinkedRules().settingsInEffect(of: rule))
+    }
+
+    /// The config that Rule Detail says has the rule's settings, or nil when it says nothing.
+    func sourceOfSettings(of rule: String) throws -> LinkedSettingsSource? {
+        try requireConfigKnowingLinkedRules().linkedSource(ofSettingsOf: rule)
     }
 }
