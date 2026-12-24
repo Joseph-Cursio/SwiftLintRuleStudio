@@ -66,9 +66,7 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         """
       Then Rule Detail offers no options of force_cast
 
-    # The \+ isn't YAML, so the app gives up on all six options:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/310
-    @wip
+    # YAML has no \+ in double quotes. SwiftLint prints the text as it is.
     Scenario: A text that SwiftLint prints with a backslash in it
       Given the .swiftlint.yml:
         """yaml
@@ -94,6 +92,17 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | suffix_pattern                | text    | \\+.*                         | \\+.*                         |
         | nested_type_separator         | text    | .                             | .                             |
         | require_fully_qualified_names | switch  | false                         | false                         |
+      When the user saves these settings of file_name:
+        | setting        | value    |
+        | suffix_pattern | \\+View |
+      Then the .swiftlint.yml is now:
+        """yaml
+        opt_in_rules:
+          - file_name
+        file_name:
+          severity: warning
+          suffix_pattern: \+View
+        """
 
   Rule: Some options are left to the file
 
