@@ -3,9 +3,9 @@
 //  SwiftLintRuleStudio
 //
 //  Resolves typed parameter values for the rule parameter editor.
-//  Encapsulates the read-with-default fallback chain and array-item
-//  normalization that previously lived inline in SwiftUI Binding closures,
-//  so the logic can be unit-tested independently of the view layer.
+//  Encapsulates the read-with-default fallback chain that previously lived
+//  inline in SwiftUI Binding closures, so the logic can be unit-tested
+//  independently of the view layer. Lists are in RuleParameterValues+Lists.swift.
 //
 
 import Foundation
@@ -89,22 +89,6 @@ public struct RuleParameterValues: Sendable {
         return param.defaultValue.value as? String ?? ""
     }
 
-    /// Returns a `[String]` view of the stored value (mapped via `String(describing:)`),
-    /// falling back to the same conversion of the parameter's default, then to `[]`.
-    ///
-    /// The `String(describing:)` mapping mirrors the original Binding behavior so that
-    /// numeric/heterogeneous defaults (e.g. `[Int]`) surface as user-editable strings
-    /// rather than being silently dropped.
-    public func arrayValue(for param: RuleParameter) -> [String] {
-        if let stored = values[param.name]?.value as? [Any] {
-            return stored.map { String(describing: $0) }
-        }
-        if let fallback = param.defaultValue.value as? [Any] {
-            return fallback.map { String(describing: $0) }
-        }
-        return []
-    }
-
     // MARK: - Writer
 
     /// Wraps `raw` in an `AnyCodable` and stores it under `param.name`,
@@ -131,17 +115,5 @@ public struct RuleParameterValues: Sendable {
             overrides[Self.errorLevel] = defaults[Self.errorLevel]
         }
         return overrides
-    }
-
-    // MARK: - Array Item Normalization
-
-    /// Trims surrounding whitespace from `raw` and returns the result,
-    /// or `nil` if the trimmed string is empty.
-    ///
-    /// Used by the array-item add flow to reject whitespace-only entries
-    /// without coupling that policy to the view.
-    public static func sanitizedArrayItem(_ raw: String) -> String? {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

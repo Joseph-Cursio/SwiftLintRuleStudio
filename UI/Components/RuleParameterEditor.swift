@@ -87,94 +87,6 @@ private struct StringParameterRow: View {
     }
 }
 
-private struct ArrayParameterRow: View {
-    let param: RuleParameter
-    @Binding var values: [String]
-    let hasOverride: Bool
-    let reset: () -> Void
-    @State private var newItem: String = ""
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            header
-
-            ForEach(Array(values.enumerated()), id: \.offset) { index, item in
-                HStack {
-                    Text(item)
-                        .font(.body)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                    Button {
-                        values.remove(at: index)
-                    } label: {
-                        Image(systemName: "minus.circle.fill")
-                            .foregroundStyle(.red)
-                            .accessibilityLabel("Remove item")
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(.vertical, 2)
-            }
-
-            addItemRow
-        }
-    }
-
-    private func addItem() {
-        guard let trimmed = RuleParameterValues.sanitizedArrayItem(newItem) else { return }
-        values.append(trimmed)
-        newItem = ""
-    }
-
-    private var addItemRow: some View {
-        HStack {
-            TextField("Add item...", text: $newItem)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    addItem()
-                }
-
-            Button {
-                addItem()
-            } label: {
-                Image(systemName: "plus.circle.fill")
-                    .foregroundStyle(.green)
-                    .accessibilityLabel("Add item")
-            }
-            .buttonStyle(.plain)
-            .disabled(RuleParameterValues.sanitizedArrayItem(newItem) == nil)
-        }
-    }
-
-    private var header: some View {
-        HStack {
-            Text(param.name)
-                .font(.body)
-                .fontWeight(.medium)
-
-            if let desc = param.description {
-                HelpPopover(text: desc)
-            }
-
-            Spacer()
-
-            if hasOverride {
-                let defaultCount = (param.defaultValue.value as? [Any])?.count ?? 0
-                Button("Reset", action: reset)
-                    .buttonStyle(.bordered)
-                    .tint(.orange)
-                    .controlSize(.small)
-                    .font(.caption)
-                    .help("Reset to default (\(defaultCount) items)")
-            }
-
-            Text("\(values.count) items")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-    }
-}
-
 /// Default-value indicator that doubles as a "reset to default" button when
 /// the parameter currently holds an override. Tapping it removes the entry
 /// from the parameter dictionary, causing the editor to fall back to the
@@ -267,7 +179,7 @@ struct RuleParameterEditor: View {
         case .array:
             ArrayParameterRow(
                 param: param,
-                values: arrayBinding(for: param),
+                options: options,
                 hasOverride: hasOverride,
                 reset: reset
             )
@@ -320,14 +232,11 @@ struct RuleParameterEditor: View {
         )
     }
 
-    private func arrayBinding(for param: RuleParameter) -> Binding<[String]> {
+    /// All of the rule's values, for a row that changes them itself.
+    private var options: Binding<RuleParameterValues> {
         Binding(
-            get: { RuleParameterValues(values: values).arrayValue(for: param) },
-            set: { newValue in
-                var resolver = RuleParameterValues(values: values)
-                resolver.setValue(newValue, for: param)
-                values = resolver.values
-            }
+            get: { RuleParameterValues(values: values) },
+            set: { newValue in values = newValue.values }
         )
     }
 }

@@ -254,7 +254,7 @@ extension YAMLConfigurationEngine {
             return Node(String(warning), Tag(.int))
         }
         guard let value = topLevelRuleValue(for: ruleConfig) else { return nil }
-        return try Node(value)
+        return try Node(value.mapValues(PlainNumber.replacingDecimals))
     }
 
     /// The warning threshold when `ruleConfig` is exactly a single `warning`
