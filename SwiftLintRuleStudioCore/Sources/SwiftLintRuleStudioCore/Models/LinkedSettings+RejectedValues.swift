@@ -108,8 +108,7 @@ extension LinkedSettings {
 
         case .block:
             if rulesTakingOnlyASeverity.contains(name) {
-                // What a merge key (`<<: *base`) brings in isn't read here. It can have a severity.
-                return settings.severity != nil || settings.parameters?["<<"] != nil
+                return settings.severity != nil
             }
             return RuleOptionValues(settings.parameters ?? [:], of: name).areTaken
         }

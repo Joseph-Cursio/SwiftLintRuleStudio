@@ -6,7 +6,7 @@
 //
 
 import Foundation
-import Yams
+import SwiftLintCLISeam
 
 /// The line-level editing behind `serialize(_:preservingLayoutOf:)`.
 enum LayoutPreservingEdit {
@@ -252,7 +252,7 @@ enum LayoutPreservingEdit {
     /// `yaml` read the way the engine reads a configuration, so `on` stays a string and a
     /// quoted number stays a string — the reading every edit has to preserve.
     static func load(_ yaml: String) -> Any? {
-        guard let node = try? Yams.compose(yaml: yaml) else { return nil }
+        guard let node = try? ConfigurationYAML.compose(yaml) else { return nil }
         return try? YAMLConfigurationEngine.nodeToAny(node)
     }
 

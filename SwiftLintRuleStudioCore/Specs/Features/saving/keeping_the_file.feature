@@ -446,6 +446,33 @@ Feature: What a save changes in the file, and what it leaves as it was
           severity: error
         """
 
+    Scenario: A rule that takes settings from another by a merge key, once its own change
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # A little more
+        closure_body_length:
+          <<: *limits
+          error: 120
+        """
+      When the user saves these settings of closure_body_length:
+        | setting | value |
+        | warning | 60    |
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length: &limits
+          warning: 50 # for now
+          error: 100
+
+        # A little more
+        closure_body_length:
+          error: 120
+          warning: 60
+        """
+
     Scenario: A whole file written in braces
       Given the .swiftlint.yml:
         """yaml

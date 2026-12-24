@@ -133,13 +133,13 @@ extension YAMLConfigurationEngine {
 
         for key in config.keyOrder {
             guard !seen.contains(key), let value = keyValues[key] else { continue }
-            pairs.append((Node(key), value))
+            pairs.append((keyNode(key), value))
             seen.insert(key)
         }
 
         for key in Self.defaultTopLevelKeyOrder where !seen.contains(key) {
             if let value = keyValues[key] {
-                pairs.append((Node(key), value))
+                pairs.append((keyNode(key), value))
                 seen.insert(key)
             }
         }
@@ -147,11 +147,16 @@ extension YAMLConfigurationEngine {
         let remaining = keyValues.keys.filter { !seen.contains($0) }.sorted()
         for key in remaining {
             if let value = keyValues[key] {
-                pairs.append((Node(key), value))
+                pairs.append((keyNode(key), value))
             }
         }
 
         return pairs
+    }
+
+    /// `<<` is among a config's keys only where the file has it in quotes. Without them it would be a merge key.
+    private static func keyNode(_ key: String) -> Node {
+        key == "<<" ? Node(key, Tag(.str), .doubleQuoted) : Node(key)
     }
 
     /// The lists the config has, by their keys: each a sequence, or one string where the file has it so

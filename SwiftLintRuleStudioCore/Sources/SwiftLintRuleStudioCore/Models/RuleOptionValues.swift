@@ -21,8 +21,7 @@ struct RuleOptionValues {
 
     init(_ values: [String: AnyCodable], of ruleId: String) {
         self.ruleId = ruleId
-        // What a merge key (`<<: *base`) brings in isn't read here.
-        self.values = values.filter { $0.key != "<<" }.mapValues(\.value)
+        self.values = values.mapValues(\.value)
     }
 
     /// Whether the block of `ruleId`, a current name, can have a `severity`.
