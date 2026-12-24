@@ -37,7 +37,8 @@ nonisolated struct MirrorPrivateEntries: Sendable {
         case relative
     }
 
-    private struct Key: Hashable {
+    /// An entry as written, its variables filled in, in one of the configs.
+    struct Key: Hashable {
         /// Nil for the root config.
         let config: String?
         let entry: String
@@ -76,7 +77,8 @@ nonisolated struct MirrorPrivateEntries: Sendable {
         return .hidden(pattern: isEitherWay ? path : "/private" + path)
     }
 
-    private static func inclusion(_ entry: SwiftLintFileWalk.Entry) -> Inclusion {
+    /// What SwiftLint makes of `entry`, an `included` entry the merged configuration keeps.
+    static func inclusion(_ entry: SwiftLintFileWalk.Entry) -> Inclusion {
         switch exclusion(entry) {
         case .matchesNothing:
             return .leadsNowhere

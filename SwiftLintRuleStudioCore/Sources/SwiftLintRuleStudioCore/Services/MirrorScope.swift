@@ -82,8 +82,8 @@ nonisolated struct MirrorScope: Sendable {
     let exclusions: MirrorExclusions
     /// The patterns ``exclusions`` are made from: absolute, and only those the merged configuration keeps.
     let excludedPatterns: Set<String>
-    /// See ``MirrorScopeBuilder/privateEntries``.
-    let privateEntries: MirrorPrivateEntries?
+    /// See ``MirrorScopeBuilder/readings``.
+    let readings: MirrorEntryReadings
     /// Whether the workspace lies under `/private`, as `/tmp` and `/var` do. SwiftLint reads a
     /// path there under two spellings, which changes what it does; see
     /// ``SimulationWorkspaceBuilder``.
@@ -142,7 +142,7 @@ nonisolated struct MirrorScope: Sendable {
             reach: builder.excludesAnything
                 ? .everyLink
                 : .towardIncluded(MirrorEntryIndex(placed.included.entries + placed.included.rewritten)),
-            walkRoots: placed.included.entries.isEmpty ? nil : placed.included.entries.filter { entry in
+            walkRoots: !builder.includesAnything ? nil : placed.included.entries.filter { entry in
                 !(entry.last ?? "").hasSuffix(".swift") && !isLink(entry, root: root)
             },
             includedFiles: placed.included.entries.filter { ($0.last ?? "").hasSuffix(".swift") },
@@ -152,7 +152,7 @@ nonisolated struct MirrorScope: Sendable {
             configGraph: builder.configGraph,
             exclusions: MirrorExclusions(patterns: builder.excludedPatterns),
             excludedPatterns: Set(builder.excludedPatterns),
-            privateEntries: builder.privateEntries,
+            readings: builder.readings,
             isUnderPrivate: underPrivate,
             isSpelledApart: isApart
         )

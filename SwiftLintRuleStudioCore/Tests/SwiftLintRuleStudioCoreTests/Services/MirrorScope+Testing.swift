@@ -26,7 +26,7 @@ extension MirrorScope {
             configGraph: configGraph,
             exclusions: exclusions,
             excludedPatterns: excludedPatterns,
-            privateEntries: isUnderPrivate ? privateEntries : nil,
+            readings: isUnderPrivate ? readings : MirrorEntryReadings(dataVolume: readings.dataVolume),
             isUnderPrivate: isUnderPrivate,
             isSpelledApart: isSpelledApart
         )

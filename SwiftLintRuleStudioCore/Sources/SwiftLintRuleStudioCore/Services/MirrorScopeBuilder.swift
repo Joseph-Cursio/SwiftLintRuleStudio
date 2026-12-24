@@ -66,10 +66,16 @@ nonisolated struct MirrorScopeBuilder {
     private(set) var excludedPatterns: [String] = []
     /// The merged configuration excludes something, once ``merge(as:)`` has run; it may match nothing.
     private(set) var excludesAnything = false
-    /// How SwiftLint reads the entries of a workspace in `/tmp`, `/var` or `/etc`, once ``merge(as:)`` has run; nil
-    /// for any other, where a path has one spelling.
-    private(set) var privateEntries: MirrorPrivateEntries?
+    /// How SwiftLint reads the entries, once ``merge(as:)`` has run.
+    private(set) var readings = MirrorEntryReadings()
+    /// What the merged configuration includes, once ``merge(as:)`` has run, but for what SwiftLint finds nothing
+    /// through.
     private(set) var includedTargets: [Target] = []
+    /// The merged configuration includes something, which may lead nowhere, once ``merge(as:)`` has run.
+    private(set) var includesAnything = false
+    /// The patterns among them that name nothing for a workspace in `/private`, but by which SwiftLint finds files all
+    /// the same, once ``merge(as:)`` has run.
+    private(set) var patternsPastPrivate: [String] = []
     private var referencedTargets: [(target: Target, file: URL)] = []
     private var layers: [Layer] = []
     /// The configs in the order SwiftLint merges them, as written.
@@ -106,21 +112,36 @@ nonisolated struct MirrorScopeBuilder {
     mutating func merge(as walk: SwiftLintFileWalk) {
         let merged = walk.mergedEntries()
         let ordered = orderedLayers
-        includedTargets = merged.included.map { ordered[$0.config].included[$0.index] }
+        includesAnything = !merged.included.isEmpty
         excludesAnything = !merged.excluded.isEmpty
         // `root` keeps the prefix where the folder has no path without it.
         if MirrorScope.isUnderPrivate(workingDirectory), !MirrorRegions.isInside(root.path, "/private") {
-            privateEntries = MirrorPrivateEntries(merged: merged, of: walk.configs)
+            readings.inPrivate = MirrorPrivateEntries(merged: merged, of: walk.configs)
         }
         excludedPatterns = merged.excluded.compactMap { entry in
             let pattern = ordered[entry.config].excluded[entry.index]
-            guard privateEntries != nil else { return pattern }
+            guard readings.inPrivate != nil else { return pattern }
             switch MirrorPrivateEntries.exclusion(entry) {
             case .cancelled, .matchesNothing: return nil
             case .hidden(let hidden): return hidden
             case .relative: return pattern
             }
         }
+        readings.dataVolume = MirrorDataVolumeEntries(
+            included: merged.included,
+            of: walk.configs,
+            excludedPatterns: excludedPatterns,
+            excludesAnything: excludesAnything,
+            workspace: walk.workspace
+        )
+        if readings.inPrivate != nil {
+            patternsPastPrivate = merged.included.filter { entry in
+                entry.url.path.contains("**") && MirrorPrivateEntries.inclusion(entry) == .leadsNowhere
+                    && !SwiftLintPaths.resolveGlob(entry.url, workingDirectory: walk.workspace).isEmpty
+            }
+            .map { walk.configs[$0.config].included[$0.index] }
+        }
+        includedTargets = merged.included.flatMap { targets(of: $0, in: walk.configs[$0.config]) }
         guard !excludesAnything else { return }
         var found = 0
         repeat {
@@ -129,6 +150,25 @@ nonisolated struct MirrorScopeBuilder {
                 recreatedLinks.formUnion(route.links)
             }
         } while recreatedLinks.count > found
+    }
+
+    /// Where SwiftLint finds what `entry`, which the merged configuration keeps from `config`, includes.
+    private func targets(of entry: SwiftLintFileWalk.Entry, in config: SwiftLintFileWalk.Config) -> [Target] {
+        if readings.inPrivate != nil, MirrorPrivateEntries.inclusion(entry) == .leadsNowhere { return [] }
+        let target = orderedLayers[entry.config].included[entry.index]
+        guard let paths = readings.dataVolume.paths(of: config.included[entry.index], in: config.file) else {
+            return [target]
+        }
+        let base = config.file?.deletingLastPathComponent() ?? root
+        return paths.map { path in
+            let relative = MirrorPaths.fromFolder(path, base: base.path, workspaceRoot: root)
+            return Target(
+                written: target.written,
+                config: target.config,
+                base: base.pathComponents,
+                parts: MirrorPaths.components(of: relative)
+            )
+        }
     }
 
     mutating func visit(_ config: URL, base: URL, order: Int = 0) throws {
@@ -265,65 +305,6 @@ nonisolated struct MirrorScopeBuilder {
             included: included,
             referencedConfigs: referenced
         )
-    }
-
-    /// The `included` entries as ``MirrorLinkReach`` holds them, and what beside the workspace
-    /// the mirror must hold for them.
-    private func placeIncluded(anchorCount: Int) throws -> Included {
-        var included = Included()
-        for target in includedTargets {
-            let common = commonPrefixCount(target.components)
-            let below = Array(target.components.dropFirst(common))
-            included.entries.append(relativeToRoot(target.components))
-            let literal = MirrorLinkReach.literal(of: below, in: target.components)
-            let isBeside = common < rootComponents.count
-            if isBeside {
-                guard !literal.isEmpty else {
-                    throw MirrorUnsupportedSetupError(
-                        reason: "The configuration's `included` names \(target.written), a folder holding the "
-                            + "workspace, or a pattern over one."
-                    )
-                }
-                try checkReserved(
-                    (rootComponents.prefix(common) + literal).dropFirst(anchorCount).joined(separator: "/"),
-                    written: target.written,
-                    config: target.config
-                )
-            }
-            switch way(to: target) {
-            case .nothing:
-                continue
-
-            case .asSpelled:
-                if isBeside {
-                    included.hosted.add(MirrorPaths.asOnDisk(literal, under: Array(rootComponents.prefix(common))))
-                }
-
-            case .through(let route):
-                guard !route.endsAboveWorkspace else {
-                    throw MirrorUnsupportedSetupError(
-                        reason: "\(target.config) names \(target.written) in `included`, which leads through a "
-                            + "symlink to \(route.end), a folder that holds the workspace."
-                    )
-                }
-                let place = URL(fileURLWithPath: route.link ?? route.end).pathComponents
-                included.rewritten.append(relativeToRoot(place) + below.dropFirst(route.steps))
-                let isSpelled = !excludesAnything || literal.count < below.count || isFile(target)
-                included.hosted.add(route, workspace: root.path, isSpelled: isSpelled)
-            }
-        }
-        return included
-    }
-
-    /// Refuses a path whose first folder in the container is one the container keeps for itself.
-    private func checkReserved(_ path: String, written: String, config: String) throws {
-        let first = path.split(separator: "/").first.map(String.init) ?? ""
-        guard ![MirrorScope.outsideFolderName, MirrorScope.lockFileName].contains(first) else {
-            throw MirrorUnsupportedSetupError(
-                reason: "\(config) names \(written), under a folder named \(first), which the simulation keeps "
-                    + "for itself."
-            )
-        }
     }
 
     /// How many leading components `components` shares with the workspace's. One in another case counts only

@@ -186,20 +186,24 @@ extension SimulationWorkspaceBuilder {
             // Quoted, as a variable's value may be one YAML takes for a number or a date.
             if path != reference { config.passthroughNodes[key] = Node(path, Tag(.str), .doubleQuoted) }
         }
-        config.included = config.included?.compactMap { written in
+        config.included = config.included?.flatMap { written -> [String] in
             let filled = ConfigPathVariables.fill(written, workspaceRoot: root)
-            switch plan.privateEntries?.inclusion(filled, in: pulledIn?.source) {
-            case .cancelled: return nil
-            case .leadsNowhere: return MirrorScope.absentInclusion
+            switch plan.readings.inPrivate?.inclusion(filled, in: pulledIn?.source) {
+            case .cancelled: return []
+            case .leadsNowhere: return [MirrorScope.absentInclusion]
             case .relative, nil: break
             }
-            return MirrorPaths.mirroredInclusion(
-                filled,
-                base: base,
-                workspaceRoot: root,
-                anchor: plan.anchor,
-                outsideFolders: plan.externalFolders
-            )
+            let paths = plan.readings.dataVolume.paths(of: filled, in: pulledIn?.source) ?? [filled]
+            guard !paths.isEmpty else { return [MirrorScope.absentInclusion] }
+            return paths.map { path in
+                MirrorPaths.mirroredInclusion(
+                    path,
+                    base: base,
+                    workspaceRoot: root,
+                    anchor: plan.anchor,
+                    outsideFolders: plan.externalFolders
+                )
+            }
         }
         keepMissingReferencesMissing(in: &config, pulledIn: pulledIn, plan: plan)
         try mirrorExclusions(in: &config, pulledIn: pulledIn, plan: plan)
@@ -245,7 +249,7 @@ extension SimulationWorkspaceBuilder {
             let filled = ConfigPathVariables.fillExclusion(written, workspaceRoot: root)
             let entry = filled.isEmpty ? "." : filled
             let pattern = MirrorPaths.exclusionPattern(written, base: base, workspaceRoot: root)
-            guard let privateEntries = plan.privateEntries else {
+            guard let privateEntries = plan.readings.inPrivate else {
                 return try mirroredExclusions(entry, naming: pattern, base: base.path, plan: plan)
             }
             let asRead = ConfigPathVariables.fill(written, workspaceRoot: root)
