@@ -97,16 +97,10 @@ nonisolated enum MirrorBaseline {
     /// How SwiftLint may spell `copy`, the path in the mirror of the file it spells `path`: with `/private` or
     /// not, as it does that one, where macOS hides it for both.
     private static func spellings(of copy: String, movedFrom path: String) -> [String] {
-        guard isInPrivate(copy) else { return [copy] }
+        guard MirrorPaths.hasTwoSpellings(copy) else { return [copy] }
         let hidden = "/private" + copy
-        guard isInPrivate(path) else { return [copy, hidden] }
+        guard MirrorPaths.hasTwoSpellings(path) else { return [copy, hidden] }
         return [path == MirrorPaths.unprivate(path) ? copy : hidden]
-    }
-
-    /// Whether `path` is in a folder of `/private` that has a path without it: `/tmp`, `/var` or `/etc`.
-    private static func isInPrivate(_ path: String) -> Bool {
-        let plain = MirrorPaths.unprivate(path)
-        return MirrorPaths.unprivate("/private" + plain) == plain
     }
 
     private static func unique(_ paths: [String]) -> [String] {

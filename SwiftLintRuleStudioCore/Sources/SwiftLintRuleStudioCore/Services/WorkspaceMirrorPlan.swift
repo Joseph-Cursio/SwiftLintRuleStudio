@@ -275,17 +275,6 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         }
     }
 
-    /// Whether `config` is the one in the container itself.
-    private static func isAtTop(_ config: File) -> Bool { config.path == ConfigTreeDiscovery.configFileName }
-
-    /// Whether a lookup can get out of the container without meeting a config that stops it — one the
-    /// configuration doesn't already include.
-    private func canClimbPastContainer(_ regions: MirrorRegions, scope: MirrorScope) -> Bool {
-        let atContainer = configs.first(where: Self.isAtTop)
-        if let atContainer, !scope.referencedConfigs.contains(atContainer) { return false }
-        return looksAtTop(regions, scope: scope)
-    }
-
     // MARK: - Placing
 
     /// Places `folder`'s entries at `mirrorPath`. Entries of a folder outside the workspace
