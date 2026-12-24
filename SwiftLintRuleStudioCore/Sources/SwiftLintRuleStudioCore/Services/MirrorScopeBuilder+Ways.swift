@@ -27,7 +27,7 @@ nonisolated extension MirrorScopeBuilder {
     func way(to target: Target) -> Way {
         let common = commonPrefixCount(target.components)
         let below = target.components.dropFirst(common)
-        let literal = Array(below.prefix { !MirrorLinkReach.hasGlob($0) })
+        let literal = MirrorLinkReach.literal(of: below, in: target.components)
         let base = Array(rootComponents.prefix(common))
         let route = MirrorPaths.route(along: literal, under: base, toward: root.path)
         if !route.holders.isEmpty {
@@ -87,7 +87,7 @@ nonisolated extension MirrorScopeBuilder {
     func checkPatterns(from folder: String) throws {
         // SwiftLint makes each entry a pattern starting with its config's path, where `[` starts a
         // set of characters; the container, elsewhere, takes the folder's path away.
-        if folder.contains("["), excludesAnything || !includedTargets.isEmpty {
+        if folder.contains("["), excludesAnything || includesAnything {
             throw MirrorUnsupportedSetupError(
                 reason: "The workspace is in \(folder), whose path holds a `[`. SwiftLint reads the "
                     + "configuration's `included` and `excluded` entries as patterns starting with that path, where "
@@ -101,6 +101,21 @@ nonisolated extension MirrorScopeBuilder {
             throw MirrorUnsupportedSetupError(
                 reason: "The configuration's `excluded` has \(above), which starts above \(folder), the folder a copy "
                     + "of the workspace stands for."
+            )
+        }
+        // There the container stands for `/` and `/private` both, and a wildcard for either.
+        if folder == "/", readings.inPrivate != nil, let wild = excludedPatterns.first(where: { pattern in
+            pattern.split(separator: "/").first.map { MirrorLinkReach.hasGlob(String($0)) } ?? true
+        }) {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration's `excluded` has \(wild), which starts with a wildcard at the top of the "
+                    + "disk. For a workspace under /private a copy may match it differently."
+            )
+        }
+        if let pattern = patternsPastPrivate.first {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration's `included` has the pattern \(pattern), an absolute path outside "
+                    + "/private. SwiftLint finds only some of the files there by it from a workspace in /tmp or /var."
             )
         }
     }
@@ -130,10 +145,69 @@ nonisolated extension MirrorScopeBuilder {
     func checkPattern(_ entry: String, written: String) throws {
         let start = WorkingDirectoryVariable.starts(entry) ? workingDirectory.path : ""
         let path = start + entry.dropFirst(start.isEmpty ? 0 : WorkingDirectoryVariable.reference.count)
-        guard MirrorLinkReach.hasGlob(path), MirrorPaths.unprivate(path) != path else { return }
+        guard MirrorLinkReach.isPattern(path), MirrorPaths.unprivate(path) != path else { return }
         throw MirrorUnsupportedSetupError(
             reason: "The configuration's `included` has the pattern \(written), whose path starts with /private. "
                 + "SwiftLint may find nothing for one like that. Write it relative to the configuration to simulate."
         )
+    }
+
+    /// The `included` entries as ``MirrorLinkReach`` holds them, and what beside the workspace
+    /// the mirror must hold for them.
+    func placeIncluded(anchorCount: Int) throws -> Included {
+        var included = Included()
+        for target in includedTargets {
+            let common = commonPrefixCount(target.components)
+            let below = Array(target.components.dropFirst(common))
+            included.entries.append(relativeToRoot(target.components))
+            let literal = MirrorLinkReach.literal(of: below, in: target.components)
+            let isBeside = common < rootComponents.count
+            if isBeside {
+                guard !literal.isEmpty else {
+                    throw MirrorUnsupportedSetupError(
+                        reason: "The configuration's `included` names \(target.written), a folder holding the "
+                            + "workspace, or a pattern over one."
+                    )
+                }
+                try checkReserved(
+                    (rootComponents.prefix(common) + literal).dropFirst(anchorCount).joined(separator: "/"),
+                    written: target.written,
+                    config: target.config
+                )
+            }
+            switch way(to: target) {
+            case .nothing:
+                continue
+
+            case .asSpelled:
+                if isBeside {
+                    included.hosted.add(MirrorPaths.asOnDisk(literal, under: Array(rootComponents.prefix(common))))
+                }
+
+            case .through(let route):
+                guard !route.endsAboveWorkspace else {
+                    throw MirrorUnsupportedSetupError(
+                        reason: "\(target.config) names \(target.written) in `included`, which leads through a "
+                            + "symlink to \(route.end), a folder that holds the workspace."
+                    )
+                }
+                let place = URL(fileURLWithPath: route.link ?? route.end).pathComponents
+                included.rewritten.append(relativeToRoot(place) + below.dropFirst(route.steps))
+                let isSpelled = !excludesAnything || literal.count < below.count || isFile(target)
+                included.hosted.add(route, workspace: root.path, isSpelled: isSpelled)
+            }
+        }
+        return included
+    }
+
+    /// Refuses a path whose first folder in the container is one the container keeps for itself.
+    func checkReserved(_ path: String, written: String, config: String) throws {
+        let first = path.split(separator: "/").first.map(String.init) ?? ""
+        guard ![MirrorScope.outsideFolderName, MirrorScope.lockFileName].contains(first) else {
+            throw MirrorUnsupportedSetupError(
+                reason: "\(config) names \(written), under a folder named \(first), which the simulation keeps "
+                    + "for itself."
+            )
+        }
     }
 }

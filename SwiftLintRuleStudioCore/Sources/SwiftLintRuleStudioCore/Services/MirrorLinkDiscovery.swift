@@ -35,9 +35,9 @@ nonisolated struct MirrorLinkDiscovery {
     let workspaceRoot: String
     let exclusions: MirrorExclusions
     /// See ``MirrorScope/walkRoots``.
-    let walkRoots: [[String]]?
+    let walkRoots: MirrorEntryIndex?
     /// See ``MirrorScope/includedFiles``.
-    let includedFiles: [[String]]
+    let includedFiles: MirrorEntryIndex
     /// See ``MirrorScope/isUnderPrivate``.
     let isUnderPrivate: Bool
     /// The links SwiftLint goes through, as ``SwiftLintFileWalk/key(_:)`` spells them, once its
@@ -102,8 +102,8 @@ nonisolated struct MirrorLinkDiscovery {
         self.reach = reach
         self.workspaceRoot = workspaceRoot
         self.exclusions = exclusions
-        self.walkRoots = walkRoots
-        self.includedFiles = includedFiles
+        self.walkRoots = walkRoots.map(MirrorEntryIndex.init)
+        self.includedFiles = MirrorEntryIndex(includedFiles)
         self.isUnderPrivate = isUnderPrivate
         self.linksKnownFollowed = linksKnownFollowed
         self.endlessLink = endlessLink
@@ -277,10 +277,7 @@ nonisolated struct MirrorLinkDiscovery {
 
     /// Whether an `included` entry naming `.swift` files lies past `path`.
     private func leadsToIncludedFile(_ path: String) -> Bool {
-        let depth = path.split(separator: "/").count
-        return includedFiles.contains { entry in
-            entry.count > depth && MirrorLinkReach.towardIncluded([entry]).follows(linkAt: path)
-        }
+        includedFiles.hasEntry(below: path)
     }
 
     private static func includedThroughLoop(at linkPath: String) -> MirrorUnsupportedSetupError {
@@ -332,15 +329,12 @@ nonisolated struct MirrorLinkDiscovery {
     /// be told; see ``MirrorLinkReach/walkStartDepth(of:in:)``.
     private func walkStartDepth(of path: String) -> Int? {
         guard let walkRoots else { return 0 }
-        return MirrorLinkReach.walkStartDepth(of: path, in: walkRoots)
+        return walkRoots.walkStartDepth(of: path)
     }
 
     /// Whether a walk SwiftLint makes starts below `path`: an `included` entry lies past it.
     private func hasWalkStart(below path: String) -> Bool {
-        let depth = path.split(separator: "/").count
-        return walkRoots?.contains { entry in
-            entry.count > depth && MirrorLinkReach.towardIncluded([entry]).follows(linkAt: path)
-        } ?? false
+        walkRoots?.hasEntry(below: path) ?? false
     }
 
     /// Under `/private`, whether SwiftLint matches `folder` against the patterns as `folder`'s
@@ -388,6 +382,6 @@ nonisolated struct MirrorLinkDiscovery {
 
     /// Whether SwiftLint, following every link, walks where `path` (relative to the workspace) is.
     private func isWalked(_ path: String) -> Bool {
-        walkRoots.map { MirrorLinkReach.isWithin(path, anyOf: $0) } ?? true
+        walkRoots?.holds(path) ?? true
     }
 }

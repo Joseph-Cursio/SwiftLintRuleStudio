@@ -181,6 +181,10 @@ struct MirrorScopeTests {
         let layout = try makeLayout(config: "")
         defer { try? FileManager.default.removeItem(at: layout.base) }
         let base = prefix + resolved(layout.base)
+        // SwiftLint finds nothing by a path with the prefix that leads nowhere.
+        for source in ["Shared/Code/C.swift", "ws/Sources/S.swift", "ws/Lib/L.swift"] {
+            try write("", to: layout.base.appendingPathComponent(source))
+        }
         try write(
             "parent_config: \(base)/Shared/base.yml\nincluded:\n  - \(base)/Shared/Code\n  - \(base)/ws/Sources\n",
             to: layout.workspace.appendingPathComponent(".swiftlint.yml")

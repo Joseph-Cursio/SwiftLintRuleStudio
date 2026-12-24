@@ -20,13 +20,13 @@ nonisolated enum MirrorLinkReach: Sendable, Equatable {
     /// which goes into no link, so it reaches a link only on the way to an `included` entry —
     /// each entry's standardized path components relative to the workspace here, `..` first
     /// for one beside it — and with no `included`, none at all.
-    case towardIncluded([[String]])
+    case towardIncluded(MirrorEntryIndex)
 
     /// Whether SwiftLint may follow a link to a folder at `path` (relative to the workspace).
     func follows(linkAt path: String) -> Bool {
         switch self {
         case .everyLink: true
-        case .towardIncluded(let entries): entries.contains { Self.isOnTheWay(path, to: $0) }
+        case .towardIncluded(let entries): entries.hasEntry(atOrBelow: path)
         }
     }
 
@@ -39,7 +39,7 @@ nonisolated enum MirrorLinkReach: Sendable, Equatable {
     /// component, ignoring case — SwiftLint lists files on the case-insensitive volumes macOS
     /// defaults to — with globs matching as glob(3) would, and `**` or a brace pattern taken to
     /// reach anything below it.
-    private static func isOnTheWay(_ path: String, to entry: [String]) -> Bool {
+    static func isOnTheWay(_ path: String, to entry: [String]) -> Bool {
         let expandsBraces = expandsBraces(entry)
         for (index, component) in path.split(separator: "/").map(String.init).enumerated() {
             // Beneath a whole entry: `subpaths` lists it but goes into no link inside it.
@@ -85,7 +85,19 @@ nonisolated enum MirrorLinkReach: Sendable, Equatable {
     /// SwiftLint expands an entry as a glob — braces included — only when it holds `*`, `?`
     /// or `[`; otherwise `{A,B}` is a folder's name.
     private static func expandsBraces(_ entry: [String]) -> Bool {
-        entry.contains { $0.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]")) != nil }
+        entry.contains(where: isPattern)
+    }
+
+    /// Whether SwiftLint expands `entry`, an `included` entry, as a glob.
+    static func isPattern(_ entry: String) -> Bool {
+        entry.rangeOfCharacter(from: CharacterSet(charactersIn: "*?[]")) != nil
+    }
+
+    /// The components of `entry`, an `included` entry or the end of one, before the first that holds a glob. The
+    /// whole path decides whether braces are one: SwiftLint looks for a wildcard in the folder's names too.
+    static func literal(of entry: some Collection<String>, in path: [String]) -> [String] {
+        guard path.contains(where: isPattern) else { return Array(entry) }
+        return Array(entry.prefix { !hasGlob($0) })
     }
 
     private static func matches(_ pattern: String, _ component: String) -> Bool {

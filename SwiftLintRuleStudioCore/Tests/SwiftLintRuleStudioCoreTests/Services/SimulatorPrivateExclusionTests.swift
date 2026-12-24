@@ -220,12 +220,12 @@ struct SimulatorPrivateExclusionTests {
         )
         var builder = MirrorScopeBuilder(root: workspace.resolvingSymlinksInPath(), workingDirectory: workspace)
         builder.merge(as: walk)
-        #expect(builder.privateEntries == nil)
+        #expect(builder.readings.inPrivate == nil)
 
         let temporary = FileManager.default.temporaryDirectory
         builder = MirrorScopeBuilder(root: temporary.resolvingSymlinksInPath(), workingDirectory: temporary)
         builder.merge(as: SwiftLintFileWalk(workspace: temporary, configs: walk.configs, isComplete: true))
-        #expect(builder.privateEntries != nil)
+        #expect(builder.readings.inPrivate != nil)
     }
 
     // MARK: - Helpers
