@@ -45,8 +45,11 @@ final class SimulationWorkspace {
     /// The real folder the container stands for.
     private let anchor: String?
     private let repeatedFiles: MirrorPathMapping.RepeatedFiles
-    /// See ``WorkspaceMirrorPlan/lintedFiles``.
-    let lintedFiles: Set<String>?
+    /// See ``WorkspaceMirrorPlan/lintedFiles``; also set by ``checkPathPatterns(of:parameterOverrides:)``.
+    var lintedFiles: Set<String>?
+    /// The walk SwiftLint makes in the workspace, and how many entries outside it that may meet.
+    let walk: SwiftLintFileWalk?
+    let outsideEntryLimit: Int
     /// The workspace's real path, whose copy is the root.
     let workspaceRoot: String?
     let configs: [ConfigEntry]
@@ -75,7 +78,9 @@ final class SimulationWorkspace {
         customRuleIds: Set<String> = [],
         workspaceRoot: String? = nil,
         repeatedFiles: MirrorPathMapping.RepeatedFiles = .init(),
-        lintedFiles: [String]? = nil
+        lintedFiles: [String]? = nil,
+        walk: SwiftLintFileWalk? = nil,
+        outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit
     ) {
         self.root = root
         self.movingFolder = container ?? root
@@ -87,6 +92,8 @@ final class SimulationWorkspace {
         self.workspaceRoot = workspaceRoot
         self.repeatedFiles = repeatedFiles
         self.lintedFiles = lintedFiles.map(Set.init)
+        self.walk = walk
+        self.outsideEntryLimit = outsideEntryLimit
         self.fileManager = fileManager
         self.lock = lock
     }
@@ -370,7 +377,9 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             customRuleIds: loaded.customRuleIds,
             workspaceRoot: mirrored.workspaceRoot,
             repeatedFiles: mirrored.plan.repeatedFiles,
-            lintedFiles: mirrored.plan.lintedFiles
+            lintedFiles: mirrored.plan.lintedFiles,
+            walk: mirrored.walk,
+            outsideEntryLimit: outsideEntryLimit
         )
     }
 }

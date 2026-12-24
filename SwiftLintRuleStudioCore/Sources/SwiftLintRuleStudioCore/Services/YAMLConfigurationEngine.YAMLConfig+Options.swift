@@ -36,9 +36,12 @@ extension YAMLConfigurationEngine.YAMLConfig {
     private var checkedCustomRuleIds: [String] {
         let mode = customRulesEntries.first { $0.name == Self.defaultExecutionModeKey }?.value
         guard CustomRuleSettings.isExecutionMode(mode) else { return [] }
-        return customRuleEntries
-            .filter { CustomRuleSettings($0.value.mapping.map(Self.entries(of:)) ?? []).areUsable }
-            .map(\.name)
+        return customRuleSettings.filter(\.settings.areUsable).map(\.name)
+    }
+
+    /// The file's own rules with their settings.
+    var customRuleSettings: [(name: String, settings: CustomRuleSettings)] {
+        customRuleEntries.map { ($0.name, CustomRuleSettings($0.value.mapping.map(Self.entries(of:)) ?? [])) }
     }
 
     /// A setting for all the custom rules, though it is among them in the file.
