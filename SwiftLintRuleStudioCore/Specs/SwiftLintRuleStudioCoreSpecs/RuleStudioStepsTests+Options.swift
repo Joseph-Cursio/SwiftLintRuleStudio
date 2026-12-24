@@ -71,6 +71,45 @@ extension RuleStudioStepsTests {
             message: "Rule Detail doesn't offer the option error."
         ),
         FailingCase(
+            testDescription: "an error level left out of the file said to be the default",
+            steps: """
+                    Given the .swiftlint.yml:
+                      \"""
+                      file_length: 300
+                      \"""
+                    And SwiftLint prints these options of file_length:
+                      \"""
+                      file_length:
+                        warning: 400
+                        error: 1000
+                      \"""
+                    Then Rule Detail offers these options of file_length:
+                      | option  | control | value | default |
+                      | warning | number  | 300   | 400     |
+                      | error   | number  | 1000  | 1000    |
+
+                """,
+            failingStep: "Rule Detail offers these options of file_length:",
+            message: "| error   | number  | none  | 1000    |"
+        ),
+        FailingCase(
+            testDescription: "a level back to a default that no step gives",
+            steps: """
+                    Given the .swiftlint.yml:
+                      \"""
+                      line_length:
+                        warning: 130
+                        error: 180
+                      \"""
+                    When \(settings)
+                      | setting | value |
+                      | error   |       |
+
+                """,
+            failingStep: settings,
+            message: "The app doesn't know the default of error"
+        ),
+        FailingCase(
             testDescription: "a text for a number",
             steps: printed + """
                     When \(settings)

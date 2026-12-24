@@ -171,4 +171,28 @@ struct SimulationWorkspaceRootConfigTests {
         #expect(shadow.configs.map(\.relativePath) == [".swiftlint.yml", "base.yml"])
         #expect(shadow.configs.first?.original.passthroughNodes["parent_config"] == Node("base.yml"))
     }
+
+    @Test("the options go into the workspace's own config, and those in the configs it pulls in stay", arguments: [
+        "parent_config", "child_config",
+    ])
+    func pulledInOptionsStay(key: String) throws {
+        let layout = try makeLayout()
+        defer { layout.remove() }
+        try write("line_length:\n  warning: 60\n", to: layout.folder.appendingPathComponent("team.yml"))
+        try write(
+            "\(key): ../team.yml\nline_length:\n  error: 90\n",
+            to: layout.workspace.appendingPathComponent(".swiftlint.yml")
+        )
+        let shadow = try makeShadow(layout)
+        defer { shadow.cleanup() }
+
+        for options in [[:], ["warning": AnyCodable(80)]] {
+            try shadow.applyRule("line_length", isOptIn: false, isAnalyzer: false, parameterOverrides: options)
+            let own = try YAMLConfigurationEngine.loadConfig(at: shadow.root.appendingPathComponent(".swiftlint.yml"))
+            #expect(own.rules["line_length"]?.parameters ?? [:] == options)
+            let pulledIn = shadow.root.deletingLastPathComponent().appendingPathComponent("team.yml")
+            let team = try YAMLConfigurationEngine.loadConfig(at: pulledIn)
+            #expect(team.rules["line_length"]?.parameters == ["warning": AnyCodable(60)])
+        }
+    }
 }

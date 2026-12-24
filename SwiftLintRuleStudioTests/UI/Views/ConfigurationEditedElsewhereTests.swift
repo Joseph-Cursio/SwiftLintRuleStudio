@@ -155,7 +155,7 @@ final class ConfigurationEditedElsewhereTests {
         comeBack()
         #expect(isOnInTheList)
         #expect(pane.isEnabled)
-        #expect(pane.parameterValues == ["warning": AnyCodable(80)])
+        #expect(pane.parameterValues["warning"] == AnyCodable(80))
         #expect(pane.pendingChanges == nil)
     }
 

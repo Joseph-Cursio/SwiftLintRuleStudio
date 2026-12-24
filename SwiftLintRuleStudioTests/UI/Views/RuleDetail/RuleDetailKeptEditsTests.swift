@@ -140,7 +140,7 @@ final class RuleDetailKeptEditsTests {
         // Not kept for its edits any more, as the pane shows it.
         await wait { self.unsavedChanges.keptHolders.isEmpty }
         let pane = try await pane(of: "line_length")
-        #expect(pane.parameterValues == ["warning": AnyCodable(90)])
+        #expect(pane.parameterValues["warning"] == AnyCodable(90))
         #expect(pane.pendingChanges != nil)
         #expect(try savedWarning(in: folder) == AnyCodable(100))
         try pane.saveConfiguration()
@@ -158,7 +158,7 @@ final class RuleDetailKeptEditsTests {
         navigation.section = .rules
         await wait { self.unsavedChanges.keptHolders.isEmpty }
         let pane = try await pane(of: "line_length")
-        #expect(pane.parameterValues == ["warning": AnyCodable(90)])
+        #expect(pane.parameterValues["warning"] == AnyCodable(90))
         #expect(pane.pendingChanges != nil)
     }
 
@@ -179,7 +179,7 @@ final class RuleDetailKeptEditsTests {
 
         // The other workspace's pane has its own setting, and nothing to save.
         navigation.rule = "line_length"
-        await wait { self.details.contains { $0.parameterValues == ["warning": AnyCodable(70)] } }
+        await wait { self.details.contains { $0.parameterValues["warning"] == AnyCodable(70) } }
         #expect(details.allSatisfy { $0.pendingChanges == nil })
         #expect(unsavedChanges.keptHolders.isEmpty)
     }

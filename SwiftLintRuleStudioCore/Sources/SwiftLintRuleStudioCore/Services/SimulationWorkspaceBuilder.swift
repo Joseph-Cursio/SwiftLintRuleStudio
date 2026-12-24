@@ -162,7 +162,8 @@ final class SimulationWorkspace {
                     in: &config,
                     isOptIn: isOptIn,
                     isAnalyzer: isAnalyzer,
-                    parameterOverrides: parameterOverrides
+                    // A save writes the workspace's own file. The files it pulls in keep the options they have.
+                    parameterOverrides: entry.isPulledIn ? nil : parameterOverrides
                 )
             } else if isLintedAlone, keepsOff(ruleId, entry) {
                 config.onlyRules = nil
@@ -219,8 +220,8 @@ final class SimulationWorkspace {
     }
 }
 
-/// The YAML mutation that turns a rule on: sets it enabled, applies any parameter
-/// overrides, and routes it through the rule lists with
+/// The YAML mutation that turns a rule on: sets it enabled, gives it the options in
+/// `parameterOverrides`, if any, in place of the file's, and routes it through the rule lists with
 /// `YAMLConfig.turnOnRule(_:kind:)` — `only_rules` when the file has one, otherwise
 /// `opt_in_rules` / `analyzer_rules` — so the mirror stays a file SwiftLint accepts. That
 /// routing reads the rule's deprecated names as the rule, as SwiftLint does, so
@@ -237,9 +238,9 @@ enum ConfigRuleEnabler {
         isAnalyzer: Bool,
         parameterOverrides: [String: AnyCodable]? = nil
     ) {
-        if let overrides = parameterOverrides, !overrides.isEmpty {
+        if let overrides = parameterOverrides {
             var settings = config.settings(of: ruleId) ?? RuleConfiguration(enabled: true)
-            settings.parameters = (settings.parameters ?? [:]).merging(overrides) { _, override in override }
+            settings.parameters = overrides.isEmpty ? nil : overrides
             config.setSettings(settings, of: ruleId)
         }
         config.turnOnRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))

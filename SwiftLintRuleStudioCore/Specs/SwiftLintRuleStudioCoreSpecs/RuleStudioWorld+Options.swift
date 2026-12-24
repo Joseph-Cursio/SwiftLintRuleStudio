@@ -44,6 +44,6 @@ extension RuleStudioWorld {
 
     /// What the form shows for them: the file's own values, where it has any.
     func shownOptions(of rule: String) throws -> RuleParameterValues {
-        try RuleParameterValues(values: requireConfigKnowingLinkedRules().settings(of: rule)?.parameters ?? [:])
+        try RuleParameterValues(readFrom: requireConfigKnowingLinkedRules().settings(of: rule))
     }
 }

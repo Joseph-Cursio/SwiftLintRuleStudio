@@ -43,7 +43,7 @@ extension RuleStudioSteps {
         printed: SwiftLintRuleStudioCore.Rule?
     ) throws {
         let severity = settings.severity
-        let original = RuleParameterValues(values: settings.parameters ?? [:])
+        let original = RuleParameterValues(readFrom: settings)
         var shown = original
         for (name, value) in changes {
             if name == "severity" {
@@ -51,6 +51,12 @@ extension RuleStudioSteps {
             } else if let printed {
                 try change(name, to: value, in: &shown, among: printed.parameters ?? [])
             } else {
+                // Rule Detail can write a level that is the default.
+                try expect(
+                    value != nil || !["warning", "error"].contains(name),
+                    "The app doesn't know the default of \(name): the scenario needs "
+                        + "\"Given SwiftLint prints these options of \(rule):\"."
+                )
                 shown.values[name] = value.map(option)
             }
         }

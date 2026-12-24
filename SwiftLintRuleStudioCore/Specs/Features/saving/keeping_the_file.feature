@@ -134,13 +134,13 @@ Feature: What a save changes in the file, and what it leaves as it was
           # Agreed in May
           warning: 120
           ignores_urls: true # they can't be broken
-          error: 200
+          ignores_function_declarations: true
         """
       When the user saves these settings of line_length:
-        | setting          | value |
-        | warning          | 140   |
-        | error            |       |
-        | ignores_comments | true  |
+        | setting                       | value |
+        | warning                       | 140   |
+        | ignores_function_declarations |       |
+        | ignores_comments              | true  |
       Then the .swiftlint.yml is now:
         """yaml
         line_length: # for wide screens
@@ -196,18 +196,18 @@ Feature: What a save changes in the file, and what it leaves as it was
         """yaml
         line_length:
           warning: 120
-          # Nobody reads this far
-          error: 200
+          # They read well as they are
+          ignores_function_declarations: true
           ignores_urls: true
         """
       When the user saves these settings of line_length:
-        | setting | value |
-        | error   |       |
+        | setting                       | value |
+        | ignores_function_declarations |       |
       Then the .swiftlint.yml is now:
         """yaml
         line_length:
           warning: 120
-          # Nobody reads this far
+          # They read well as they are
           ignores_urls: true
         """
 
@@ -217,16 +217,16 @@ Feature: What a save changes in the file, and what it leaves as it was
         included:
           - Sources
 
-        # Wide screens
+        # They can't be broken
         line_length:
-          warning: 140
+          ignores_urls: true
 
         # For the next release
         todo: error
         """
       When the user saves these settings of line_length:
-        | setting | value |
-        | warning |       |
+        | setting      | value |
+        | ignores_urls |       |
       Then the .swiftlint.yml is now:
         """yaml
         included:

@@ -40,6 +40,10 @@ extension RuleStudioSteps {
             values.values[name] = nil
             return
         }
+        if text == "none", RuleParameterValues.isErrorLevel(option, among: options) {
+            values.setHasErrorLevel(false)
+            return
+        }
         let value: Any? = switch option.type {
         case .integer: Int(text)
         case .boolean: Bool(text)
@@ -70,7 +74,8 @@ extension RuleStudioSteps {
     private static func value(of option: RuleParameter, in values: RuleParameterValues) -> String {
         switch option.type {
         case .integer:
-            return String(values.intValue(for: option))
+            // The pane knows an error level by the warning level beside it, which every rule with one has.
+            return option.name == "error" && !values.hasErrorLevel ? "none" : String(values.intValue(for: option))
 
         case .boolean:
             return String(values.boolValue(for: option))
