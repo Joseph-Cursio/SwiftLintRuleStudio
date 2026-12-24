@@ -66,7 +66,8 @@ struct RootConfigGraph {
     }
 
     /// Names local configs by the path SwiftLint has for them. It runs in the workspace's folder, whose path has no
-    /// symlink in it then, while the user can have opened the workspace through one.
+    /// symlink in it then, while the user can have opened the workspace through one. It goes by the path a config
+    /// names: one written out through the symlink is another file to it, even when it leads to the same one.
     private struct Names {
         private let opened: String
         /// The workspace's folder.
@@ -77,10 +78,24 @@ struct RootConfigGraph {
             workspace = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
         }
 
-        func name(of file: URL) -> String {
+        /// Where `..` in the root config leads from.
+        var folder: URL { URL(fileURLWithPath: workspace, isDirectory: true) }
+
+        func name(of file: URL) -> String { file.standardizedFileURL.path }
+
+        /// `file` below the workspace's real path, if it is in the workspace, to show it to the user.
+        private func real(_ file: URL) -> String {
             let path = file.standardizedFileURL.path
             guard path == opened || path.hasPrefix(opened + "/") else { return path }
             return workspace + path.dropFirst(opened.count)
+        }
+
+        /// `folder` below the workspace's real path, if it is in the workspace.
+        func realFolder(_ folder: URL) -> URL { URL(fileURLWithPath: real(folder), isDirectory: true) }
+
+        /// The path of `file` from the workspace's folder, as a config there would have it.
+        func relativePath(of file: URL) -> String {
+            ConfigTreeDiscovery.path(of: URL(fileURLWithPath: real(file)), from: folder)
         }
     }
 
@@ -131,9 +146,9 @@ struct RootConfigGraph {
         names = Names(workspaceRoot: workspaceRoot)
         let knownByName = Dictionary(known.map { [names] in (names.name(of: $0), $0) }) { first, _ in first }
         let root = Node(
-            name: names.name(of: configPath),
+            name: names.name(of: names.folder.appendingPathComponent(configPath.lastPathComponent)),
             links: links,
-            folder: configPath.deletingLastPathComponent(),
+            folder: names.folder,
             isRemote: false
         )
         self.configPath = configPath
@@ -278,7 +293,7 @@ struct RootConfigGraph {
                 // Not filled in: a variable may well hold a token.
                 written: reference.written,
                 cachedAt: cached,
-                pulledInFrom: node.folder,
+                pulledInFrom: names.realFolder(node.folder),
                 position: position
             )
             referenced.append(remote)
@@ -302,7 +317,8 @@ struct RootConfigGraph {
             at: file,
             loaded: loaded,
             position: position,
-            workspaceRoot: workspaceRoot
+            folder: names.realFolder(file.deletingLastPathComponent()),
+            relativePath: names.relativePath(of: file)
         ))
         return Node(
             name: reference.name,

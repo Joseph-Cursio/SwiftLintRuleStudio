@@ -71,7 +71,11 @@ public struct ConfigTreeDiscovery {
     /// that fails to parse is still included as a node, with its
     /// ``DiscoveredConfig/parseError`` set so the UI can surface it rather than
     /// silently dropping it. `failedFetch` is what ``RemoteConfigFetches/failure(in:)`` has for the workspace.
-    public func discover(in workspaceRoot: URL, failedFetch: String? = nil) -> ConfigTree {
+    ///
+    /// The workspace may have been opened through a symlink. SwiftLint runs in the real folder then, so the tree has
+    /// real paths: walking the link itself finds nothing, and `..` in a config leads elsewhere from there.
+    public func discover(in openedFolder: URL, failedFetch: String? = nil) -> ConfigTree {
+        let workspaceRoot = openedFolder.resolvingSymlinksInPath()
         let rootComponents = workspaceRoot.standardizedFileURL.pathComponents
         let urls = Self.configFileURLs(in: workspaceRoot)
 
@@ -83,7 +87,7 @@ public struct ConfigTreeDiscovery {
             RootConfigGraph(
                 of: RootConfigGraph.links(in: root.configPath),
                 at: root.configPath,
-                workspaceRoot: workspaceRoot,
+                workspaceRoot: openedFolder,
                 known: urls,
                 failedFetch: failedFetch
             )
