@@ -141,7 +141,7 @@ nonisolated struct MirrorScope: Sendable {
             rootConfig: rootConfig,
             reach: builder.excludesAnything
                 ? .everyLink
-                : .towardIncluded(placed.included.entries + placed.included.rewritten),
+                : .towardIncluded(MirrorEntryIndex(placed.included.entries + placed.included.rewritten)),
             walkRoots: placed.included.entries.isEmpty ? nil : placed.included.entries.filter { entry in
                 !(entry.last ?? "").hasSuffix(".swift") && !isLink(entry, root: root)
             },
