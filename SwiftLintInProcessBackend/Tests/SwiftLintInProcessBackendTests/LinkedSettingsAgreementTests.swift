@@ -23,6 +23,8 @@ struct LinkedSettingsCase: Sendable, CustomTestStringConvertible {
 
     private static let both = "parent_config: ../team.yml\nchild_config: Strict/lint.yml\n"
 
+    private static let unreadable = "line_length: [a]\nfile_length: abc\ntodo: 3.5\nopening_brace: ['1', 2]\n"
+
     static let all: [Self] = [
         Self(
             testDescription: "a rule only the parent sets",
@@ -83,6 +85,15 @@ struct LinkedSettingsCase: Sendable, CustomTestStringConvertible {
             ],
             flat: "force_cast: warning\nline_length: true\nidentifier_name: {}\n"
                 + "type_name: {min_length: 5}\nforce_try: warning\n"
+        ),
+        Self(
+            testDescription: "rules the file gives a list, a number or text that SwiftLint can't read",
+            files: [
+                "../team.yml": "line_length: 160\nfile_length: 500\ntodo: error\nopening_brace: error\n",
+                ".swiftlint.yml": both + unreadable,
+            ],
+            flat: unreadable,
+            isOverridden: true
         ),
         Self(
             testDescription: "a folder, written with a slash or without",
@@ -217,6 +228,9 @@ struct LinkedSettingsAgreementTests {
         let takingNothing = SwiftLintConfigurationProbe.rulesReading(NSNull()).union(released)
         #expect(LinkedSettings.rulesTakingNothing == takingNothing)
         #expect(SwiftLintConfigurationProbe.rulesReading(true).union(released) == takingNothing)
+        #expect(SwiftLintConfigurationProbe.rulesReading(["a"]).union(released) == takingNothing)
+        #expect(SwiftLintConfigurationProbe.rulesReading(3.5).union(released) == takingNothing)
+        #expect(SwiftLintConfigurationProbe.rulesReading("abc") == LinkedSettings.rulesTakingText)
         let takingBlock = SwiftLintConfigurationProbe.rulesReading([String: Any]()).union(released)
         #expect(LinkedSettings.rulesTakingAnEmptyBlock == takingBlock.subtracting(takingNothing + ["custom_rules"]))
     }

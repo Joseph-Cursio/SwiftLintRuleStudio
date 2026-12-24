@@ -5,6 +5,8 @@
 //  The rules for which a key without a value is a setting
 //
 
+import Yams
+
 extension LinkedSettings {
     /// The rules that SwiftLint gives their default settings where a config has `line_length:` with nothing after it,
     /// or `true` or `false`, whatever a config before it sets. For any other rule it says the settings are invalid
@@ -40,4 +42,21 @@ extension LinkedSettings {
         "file_header", "function_body_length", "generic_type_name", "identifier_name", "missing_docs", "nesting",
         "required_enum_case", "type_name",
     ]
+
+    /// Those of ``rulesTakingNothing`` for which text, as in `line_length: abc`, does the same.
+    static let rulesTakingText: Set<String> = [
+        "cyclomatic_complexity", "file_length", "function_parameter_count", "large_tuple", "line_length",
+        "type_body_length",
+    ]
+
+    /// The rules that SwiftLint gives their default settings for what `nodes`, the values the engine doesn't model,
+    /// hold for them: nothing, a number, or a list with something else than levels in it. An empty list says nothing.
+    static func emptyRules(in nodes: [String: Node]) -> Set<String> {
+        Set(nodes.compactMap { key, node in
+            let ruleId = RuleSwitches.canonical(key)
+            guard rulesTakingNothing.contains(ruleId), node.sequence?.isEmpty != true else { return nil }
+            let isText = (try? YAMLConfigurationEngine.nodeToAny(node)) is String
+            return isText && !rulesTakingText.contains(ruleId) ? nil : ruleId
+        })
+    }
 }

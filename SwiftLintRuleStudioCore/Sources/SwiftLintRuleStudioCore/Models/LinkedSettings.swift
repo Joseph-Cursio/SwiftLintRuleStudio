@@ -167,7 +167,6 @@ struct LinkedSettings: Equatable, Sendable {
                 ConfiguredPath(written: $0, folder: folder, workspaceRoot: workspaceRoot, isFirst: isFirst)
             }
         }
-        let emptyRules = config.passthroughNodes.filter { $0.value.null != nil }.keys.map(RuleSwitches.canonical)
         let readable = rulesTakingNothing
             .union(rulesTakingAnEmptyBlock.intersection(config.emptyBlockRules.map(RuleSwitches.canonical)))
         return Layer(
@@ -175,7 +174,7 @@ struct LinkedSettings: Equatable, Sendable {
             rules: config.ruleSettings.filter { ruleId, settings in
                 settings.severity != nil || settings.parameters?.isEmpty == false || readable.contains(ruleId)
             },
-            emptyRules: rulesTakingNothing.intersection(emptyRules),
+            emptyRules: emptyRules(in: config.passthroughNodes),
             included: paths(config.included),
             excluded: paths(config.excluded),
             reporter: config.reporter,
