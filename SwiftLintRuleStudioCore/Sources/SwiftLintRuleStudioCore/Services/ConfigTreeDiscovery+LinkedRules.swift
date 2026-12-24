@@ -35,7 +35,9 @@ public extension ConfigTreeDiscovery {
         knowing.linkedCustomRuleIds = Set(linked.configs.flatMap { $0.config?.customRuleIds ?? [] })
         let used = linked.areUsed ? linked.configs : []
         knowing.linkedRules = LinkedRuleLists(used)
-        knowing.linkedSettings = LinkedSettings(used, workspaceRoot: configPath.deletingLastPathComponent())
+        // Their folders are real ones, and the workspace may have been opened through a symlink.
+        let workspaceRoot = configPath.deletingLastPathComponent().resolvingSymlinksInPath()
+        knowing.linkedSettings = LinkedSettings(used, workspaceRoot: workspaceRoot)
         return knowing
     }
 

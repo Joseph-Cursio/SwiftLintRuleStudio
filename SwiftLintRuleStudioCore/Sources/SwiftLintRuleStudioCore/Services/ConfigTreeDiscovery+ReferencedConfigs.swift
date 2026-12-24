@@ -14,12 +14,13 @@ extension ConfigTreeDiscovery {
         at file: URL,
         loaded: LoadedConfig,
         position: Int,
-        workspaceRoot: URL
+        folder: URL,
+        relativePath: String
     ) -> DiscoveredConfig {
         DiscoveredConfig(
             configPath: file,
-            directoryPath: file.deletingLastPathComponent(),
-            relativePath: path(of: file, from: workspaceRoot),
+            directoryPath: folder,
+            relativePath: relativePath,
             depth: 0,
             isRoot: false,
             parentID: nil,

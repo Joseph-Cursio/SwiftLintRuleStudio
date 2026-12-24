@@ -93,6 +93,14 @@ nonisolated struct BranchFilesCase: Sendable, CustomTestStringConvertible {
             offHere: ["todo"], offOnRelease: ["force_cast"]
         ),
         Self(
+            testDescription: "a project opened through a link to its folder, with a parent above it on the branch only",
+            main: ["App/.swiftlint.yml": noTodo],
+            release: ["App/.swiftlint.yml": "parent_config: ../team.yml\n", "team.yml": noCast],
+            untracked: ["links/app": "-> ../repo/App"],
+            project: "links/app",
+            offHere: ["todo"], offOnRelease: ["force_cast"]
+        ),
+        Self(
             testDescription: "a folder with an accent and a space in its name",
             main: ["Données \u{E9}/.swiftlint.yml": noTodo],
             release: ["Données \u{E9}/.swiftlint.yml": noCast],
