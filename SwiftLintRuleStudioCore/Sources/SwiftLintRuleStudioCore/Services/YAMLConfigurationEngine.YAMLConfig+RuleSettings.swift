@@ -76,14 +76,27 @@ public extension YAMLConfigurationEngine.YAMLConfig {
 
     /// The rules the file has settings for that the engine can read, by their current names.
     internal var rulesWithSettings: Set<String> {
-        Set((Array(rules.keys) + bareSeverityRules.keys).map(SwiftLintDeprecations.currentName(of:)))
+        Set((Array(rules.keys) + shorthandRules.keys).map(SwiftLintDeprecations.currentName(of:)))
     }
 
-    /// Rules set with a severity on its own (`force_cast: error`), keyed as written.
-    internal var bareSeverityRules: [String: RuleConfiguration] {
+    /// Rules set with a severity on its own (`force_cast: error`) or a list of levels, keyed as written.
+    internal var shorthandRules: [String: RuleConfiguration] {
         Dictionary(uniqueKeysWithValues: unmodeledRuleKeys.compactMap { key in
-            Self.severity(in: passthroughNodes[key]).map { (key, RuleConfiguration(severity: $0)) }
+            Self.shorthandSettings(in: passthroughNodes[key]).map { (key, $0) }
         })
+    }
+
+    /// The settings `node` gives a rule: a severity on its own, or a list of levels, the warning
+    /// level first. Without a second number the rule has no error level. SwiftLint leaves out any
+    /// after that, and takes no list with something other than whole numbers in it.
+    private static func shorthandSettings(in node: Node?) -> RuleConfiguration? {
+        if let severity = severity(in: node) {
+            return RuleConfiguration(severity: severity)
+        }
+        guard let node, node.sequence != nil,
+              let levels = try? YAMLConfigurationEngine.nodeToAny(node) as? [Int], !levels.isEmpty else { return nil }
+        let parameters = zip(["warning", "error"], levels).map { ($0, AnyCodable($1)) }
+        return RuleConfiguration(parameters: Dictionary(uniqueKeysWithValues: parameters))
     }
 
     /// Replaces the settings of every rule `other` configures with the ones it has, under the

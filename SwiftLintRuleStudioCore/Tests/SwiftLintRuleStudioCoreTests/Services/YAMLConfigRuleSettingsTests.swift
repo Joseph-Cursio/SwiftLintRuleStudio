@@ -6,7 +6,7 @@
 @testable import SwiftLintRuleStudioCore
 import Testing
 
-/// A rule's settings under its current name, a deprecated alias, or as a bare severity.
+/// A rule's settings under its current name, a deprecated alias, or as a bare severity or a list of levels.
 struct YAMLConfigRuleSettingsTests {
     private typealias Engine = YAMLConfigurationEngine
 
@@ -40,6 +40,26 @@ struct YAMLConfigRuleSettingsTests {
     func readsCurrentNameFirst() throws {
         let config = try Engine.parse("variable_name: error\nidentifier_name: warning\n")
         #expect(config.settings(of: "identifier_name")?.severity == .warning)
+    }
+
+    @Test("A list of whole numbers is the warning and the error level", arguments: [
+        ("[100, 150]", ["warning": 100, "error": 150]),
+        ("\n  - 100\n  - 150", ["warning": 100, "error": 150]),
+        ("[100]", ["warning": 100]),
+        ("[100, 150, 200]", ["warning": 100, "error": 150]),
+    ])
+    func readsLevels(list: String, levels: [String: Int]) throws {
+        let config = try Engine.parse("line_length: \(list)\n")
+        let expected = RuleConfiguration(parameters: levels.mapValues { AnyCodable($0) })
+        #expect(config.ruleSettings == ["line_length": expected])
+    }
+
+    @Test("A list with anything else in it sets nothing, as SwiftLint has it", arguments: [
+        "[]", "['100', '150']", "[100, 150.5]", "[100, a]", "[100, ~]", "[0x64, 150]", "[true]", "[[100, 150]]",
+    ])
+    func readsNoLevels(list: String) throws {
+        let config = try Engine.parse("line_length: \(list)\n")
+        #expect(config.ruleSettings.isEmpty)
     }
 
     // MARK: - Writing
