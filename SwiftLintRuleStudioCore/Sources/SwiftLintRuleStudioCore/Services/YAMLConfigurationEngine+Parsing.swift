@@ -374,7 +374,7 @@ extension YAMLConfigurationEngine {
         guard let severityStr = ruleDict["severity"] as? String else {
             return nil
         }
-        return Severity(rawValue: severityStr)
+        return Severity(rawValue: severityStr.lowercased())
     }
 
     static func parseEnabledValue(from ruleDict: [String: Any]) -> Bool {
