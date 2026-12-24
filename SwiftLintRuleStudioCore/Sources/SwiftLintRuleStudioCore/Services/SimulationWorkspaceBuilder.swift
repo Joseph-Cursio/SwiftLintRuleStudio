@@ -45,6 +45,8 @@ final class SimulationWorkspace {
     /// The real folder the container stands for.
     private let anchor: String?
     private let repeatedFiles: MirrorPathMapping.RepeatedFiles
+    /// See ``WorkspaceMirrorPlan/lintedFiles``.
+    let lintedFiles: Set<String>?
     /// The workspace's real path, whose copy is the root.
     let workspaceRoot: String?
     let configs: [ConfigEntry]
@@ -72,7 +74,8 @@ final class SimulationWorkspace {
         rootInContainer: String? = nil,
         customRuleIds: Set<String> = [],
         workspaceRoot: String? = nil,
-        repeatedFiles: MirrorPathMapping.RepeatedFiles = .init()
+        repeatedFiles: MirrorPathMapping.RepeatedFiles = .init(),
+        lintedFiles: [String]? = nil
     ) {
         self.root = root
         self.movingFolder = container ?? root
@@ -83,6 +86,7 @@ final class SimulationWorkspace {
         self.customRuleIds = customRuleIds
         self.workspaceRoot = workspaceRoot
         self.repeatedFiles = repeatedFiles
+        self.lintedFiles = lintedFiles.map(Set.init)
         self.fileManager = fileManager
         self.lock = lock
     }
@@ -158,7 +162,7 @@ final class SimulationWorkspace {
                 baseline,
                 besideConfigAt: destination,
                 index: index,
-                places: baselinePlaces
+                moves: .init(places: baselinePlaces, lintedFiles: lintedFiles, ruleIds: reportedRuleIds(for: ruleId))
             ) {
                 config.passthroughNodes["baseline"] = Node(copy)
             }
@@ -200,7 +204,7 @@ final class SimulationWorkspace {
             MirrorBaseline.Place(real: $0.original.path, mirror: movingFolder.appendingPathComponent($0.path).path)
         }
         if let anchor { places.append(MirrorBaseline.Place(real: anchor, mirror: movingFolder.path)) }
-        if let workspaceRoot { places.append(MirrorBaseline.Place(real: workspaceRoot, mirror: nil)) }
+        if let workspaceRoot { places.append(.init(real: workspaceRoot, mirror: nil, lintRoot: root.path)) }
         return places
     }
 
@@ -365,7 +369,8 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
             rootInContainer: mirrored.plan.lintRoot,
             customRuleIds: loaded.customRuleIds,
             workspaceRoot: mirrored.workspaceRoot,
-            repeatedFiles: mirrored.plan.repeatedFiles
+            repeatedFiles: mirrored.plan.repeatedFiles,
+            lintedFiles: mirrored.plan.lintedFiles
         )
     }
 }

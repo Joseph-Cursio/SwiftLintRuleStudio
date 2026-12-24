@@ -31,6 +31,8 @@ struct ImpactSimulatorPathsEndToEndTests {
         /// `.swiftlint.yml` in `<far>/kit`, and in `<far>`.
         var inFolder: String?
         var aboveFolder: String?
+        /// The path in `baseline.json` for the violation in `kit/K.swift`.
+        var baselineKey: String?
         /// Whether the workspace has a link to `K.swift` as well.
         var hasFileLink = false
         /// Where SwiftLint finds violations when the folder is in `/tmp`, and when it isn't.
@@ -112,6 +114,29 @@ struct ImpactSimulatorPathsEndToEndTests {
             elsewhere: [],
             stops: .folderInPrivate
         ),
+        Layout(
+            testDescription: "a baseline with the path without /private",
+            config: "excluded: [none]\nbaseline: baseline.json\nline_length: 40\n",
+            baselineKey: "<far>/kit/K.swift",
+            inPrivate: ["A.swift", "K.swift", "S.swift"],
+            elsewhere: ["A.swift", "S.swift"]
+        ),
+        Layout(
+            testDescription: "a baseline with the path with /private",
+            config: "excluded: [none]\nbaseline: baseline.json\nline_length: 40\n",
+            baselineKey: "/private<far>/kit/K.swift",
+            inPrivate: ["A.swift", "S.swift"],
+            elsewhere: ["A.swift", "K.swift", "S.swift"]
+        ),
+        Layout(
+            testDescription: "a baseline with one of a file's two paths",
+            config: "excluded: [none]\nbaseline: baseline.json\nline_length: 40\n",
+            baselineKey: "<far>/kit/K.swift",
+            hasFileLink: true,
+            inPrivate: ["A.swift", "K.swift", "S.swift"],
+            elsewhere: ["A.swift", "S.swift"],
+            stops: .folderInPrivate
+        ),
         // Which files SwiftLint lints, and by which paths, can't be told with a variable that isn't set.
         Layout(
             testDescription: "a file with two paths, and a variable that isn't set",
@@ -132,6 +157,7 @@ struct ImpactSimulatorPathsEndToEndTests {
             "ws/A.swift": long, "<far>/kit/K.swift": long, "<far>/kit/sub/S.swift": long,
             "ws/.swiftlint.yml": layout.config,
             "<far>/kit/.swiftlint.yml": layout.inFolder, "<far>/.swiftlint.yml": layout.aboveFolder,
+            "ws/baseline.json": layout.baselineKey.map(Self.baseline),
         ])
         try folders.link("ws/Linked", to: "<far>/kit")
         if layout.hasFileLink { try folders.link("ws/File.swift", to: "<far>/kit/K.swift") }
@@ -167,5 +193,13 @@ struct ImpactSimulatorPathsEndToEndTests {
 
         #expect(try await folders.simulate("line_length") == ["A.swift", "K.swift", "S.swift"])
         await #expect(throws: MirrorUnsupportedSetupError.self) { try await folders.simulate("colon") }
+    }
+
+    nonisolated private static func baseline(coveringFileAt path: String) -> String {
+        """
+        [{"text": "", "violation": {"ruleIdentifier": "line_length", "ruleDescription": "", "ruleName": "Line Length",
+        "severity": "warning", "location": {"file": "\(path.dropFirst(path.hasPrefix("<") ? 0 : 1))", "line": 1,
+        "character": 1}, "reason": "Line should be 40 characters or less; currently it has 63 characters"}}]
+        """
     }
 }
