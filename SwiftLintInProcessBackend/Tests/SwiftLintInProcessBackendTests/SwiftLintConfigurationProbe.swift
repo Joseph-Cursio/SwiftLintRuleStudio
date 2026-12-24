@@ -91,6 +91,31 @@ enum SwiftLintConfigurationProbe {
         return Set(RuleRegistry.shared.list.list.filter { (try? $0.value.init(configuration: settings)) != nil }.keys)
     }
 
+    /// Whether the rule with this identifier can read `settings`.
+    static func canRead(_ settings: Any, for ruleId: String) -> Bool {
+        SwiftLintInProcessActor.prepare()
+        return RuleRegistry.shared.list.list[ruleId].flatMap { try? $0.init(configuration: settings) } != nil
+    }
+
+    /// The options of each rule, by its identifier. SwiftLint's own list of them leaves out those that have no value,
+    /// so this also looks at the properties of the rule's configuration, and of one that is part of it.
+    static var ruleOptions: [String: Set<String>] {
+        func keys(in configuration: Any, depth: Int = 0) -> [String] {
+            Mirror(reflecting: configuration).children.flatMap { property -> [String] in
+                let element = Mirror(reflecting: property.value).children
+                guard let key = element.first(where: { $0.label == "key" })?.value as? String else { return [] }
+                guard key.isEmpty, depth == 0 else { return [key] }
+                return element.first { $0.label == "wrappedValue" }.map { keys(in: $0.value, depth: 1) } ?? []
+            }
+        }
+        func options(of ruleType: (some SwiftLintFramework.Rule).Type) -> Set<String> {
+            let configuration = ruleType.init().configuration
+            return configuration.supportedKeys.union(keys(in: configuration))
+        }
+        SwiftLintInProcessActor.prepare()
+        return RuleRegistry.shared.list.list.mapValues { options(of: $0) }
+    }
+
     /// Writes `yaml` as the `.swiftlint.yml` of a fresh workspace and loads it the way an
     /// in-process lint of that workspace does.
     static func load(_ yaml: String) throws -> Outcome {

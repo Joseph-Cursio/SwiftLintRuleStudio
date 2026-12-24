@@ -11,8 +11,6 @@ import SwiftLintCLISeam
 /// that is there twice, in one list or both, keeps it from reading any of the rule's settings. The editor offers
 /// `warning` alone, since SwiftLint prints no `error` by default.
 extension RuleParameterValues {
-    private static let accessLevels: Set<String> = ["private", "fileprivate", "internal", "package", "public", "open"]
-
     /// Leaves `warning` empty where SwiftLint has no levels there, for those under `error`. An empty list on its own
     /// is the default.
     mutating func readAccessLevels() {
@@ -60,6 +58,6 @@ extension RuleParameterValues {
     /// The levels in `value`, a list or a single one. Nil if it has anything else.
     private static func accessLevels(in value: AnyCodable?) -> [String]? {
         let levels = value?.value as? [String] ?? (value?.value as? String).map { [$0] }
-        return levels.flatMap { accessLevels.isSuperset(of: $0) ? $0 : nil }
+        return levels.flatMap { RuleOptionForm.accessLevels.isSuperset(of: $0) ? $0 : nil }
     }
 }

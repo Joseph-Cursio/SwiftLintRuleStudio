@@ -66,7 +66,7 @@ extension LinkedSettings {
 
     /// The rules that take a block whatever its `severity` is, since they have no such option.
     static let rulesIgnoringASeverityInABlock = rulesTakingText.union(rulesTakingAnEmptyBlock)
-        .subtracting(["deployment_target", "file_header", "required_enum_case"])
+        .subtracting(RuleOptionValues.rulesReadingEveryKey)
 
     /// Whether `ruleId` is one of SwiftLint's own, for which these lists say what it takes.
     static func isListed(_ ruleId: String) -> Bool {
@@ -86,12 +86,12 @@ extension LinkedSettings {
     /// Whether `settings`, which `config` has for `ruleId`, are settings to SwiftLint. When it rejects the value, it
     /// says so and keeps those of an earlier config. A rule that isn't among SwiftLint's own takes any.
     ///
-    /// In a block, this looks at the severity and the levels. SwiftLint rejects one for the type of any other option
-    /// too, such as `ignores_urls: 3`, which counts here.
+    /// In a block, SwiftLint takes all of the options or none: see ``RuleOptionValues``.
     static func takes(_ settings: RuleConfiguration, for ruleId: String, in config: YAMLConfig) -> Bool {
         let name = RuleSwitches.canonical(ruleId)
         func isAmong(_ keys: some Sequence<String>) -> Bool { keys.contains { RuleSwitches.canonical($0) == name } }
 
+        guard readsEveryKey(ofBlockFor: name, severity: settings.severity, in: config) else { return false }
         let hasUnreadSeverity = isAmong(config.unreadSeverityRules)
         if hasUnreadSeverity, !rulesIgnoringASeverityInABlock.contains(name) { return false }
         guard settings.severity != nil || settings.parameters?.isEmpty == false else {
@@ -111,10 +111,16 @@ extension LinkedSettings {
                 // What a merge key (`<<: *base`) brings in isn't read here. It can have a severity.
                 return settings.severity != nil || settings.parameters?["<<"] != nil
             }
-            guard rulesTakingText.contains(name) || rulesTakingLevelsOrABlock.contains(name) else { return true }
-            let levels = [RuleParameterValues.warningLevel, RuleParameterValues.errorLevel]
-            return levels.allSatisfy { level in settings.parameters?[level].map { $0.value is Int } ?? true }
+            return RuleOptionValues(settings.parameters ?? [:], of: name).areTaken
         }
+    }
+
+    /// Whether SwiftLint takes the `enabled` and the severity that the block of `name` has. Only the
+    /// ``RuleOptionValues/rulesReadingEveryKey`` can reject it for those.
+    private static func readsEveryKey(ofBlockFor name: String, severity: Severity?, in config: YAMLConfig) -> Bool {
+        let isOn = config.writtenSwitches[name]?.value
+        return (isOn == nil || name == "file_header" && isOn is String)
+            && (severity == nil || RuleOptionValues.canHaveSeverity(name))
     }
 
     /// The engine has a number as a block with a warning level, and leaves a severity or a list out of its rules.

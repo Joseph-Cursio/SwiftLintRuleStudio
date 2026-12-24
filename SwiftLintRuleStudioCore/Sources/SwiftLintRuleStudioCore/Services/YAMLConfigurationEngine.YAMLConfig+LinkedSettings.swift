@@ -33,6 +33,19 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         linkedSettings.settings(of: ruleId, around: self)?.1
     }
 
+    /// The options in effect for `ruleId`, without those that are of another type than SwiftLint wants, such as
+    /// `ignores_urls: 3`. For them, Rule Detail shows the default.
+    func optionsInEffect(of ruleId: String) -> RuleParameterValues {
+        let settings = settingsInEffect(of: ruleId)
+        var options = RuleParameterValues(readFrom: settings)
+        for name in Self.optionsOfAnotherType(in: settings, of: ruleId) { options.values[name] = nil }
+        return options
+    }
+
+    internal static func optionsOfAnotherType(in settings: RuleConfiguration?, of ruleId: String) -> Set<String> {
+        RuleOptionValues(settings?.parameters ?? [:], of: RuleSwitches.canonical(ruleId)).ofAnotherType
+    }
+
     /// Changes the settings in effect for `ruleId` to `settings`, whose `parameters` are the options as
     /// ``RuleParameterValues`` has them. The file gets all of them that differ from their default in `parameters`,
     /// SwiftLint's list of the rule's options, also where a `parent_config` sets them. Without a change to them, all
@@ -44,9 +57,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         to settings: RuleConfiguration,
         parameters: [RuleParameter]?
     ) throws {
-        let options = RuleParameterValues(values: settings.parameters ?? [:])
         let current = settingsInEffect(of: ruleId)
-        let currentOptions = RuleParameterValues(readFrom: current)
+        let currentOptions = optionsInEffect(of: ruleId)
+        let options = RuleParameterValues(values: Self.leavingOut(
+            Self.optionsOfAnotherType(in: settings, of: ruleId),
+            of: settings.parameters ?? [:],
+            ifIn: current
+        ))
         guard settings.severity != current?.severity
             || options.overrides(of: parameters) != currentOptions.overrides(of: parameters)
             || !options.hasSameAccessLevels(as: currentOptions, parameters: parameters) else { return }

@@ -48,7 +48,7 @@ struct RuleDetailState: Equatable {
             // to defaults at display time via RuleParameterValues. Pre-filling defaults here
             // would cause generateDiff/applyEnabledRule to emit the full default block on save,
             // polluting the workspace YAML with redundant entries.
-            parameters: RuleParameterValues(readFrom: settings).values
+            parameters: config.optionsInEffect(of: rule.id).values
         )
     }
 }

@@ -37,9 +37,18 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId) else { return }
         let current = self.settings(of: ruleId)
         let name = settingsName(of: ruleId)
+        var settings = settings
+        let unread = Self.optionsOfAnotherType(in: settings, of: ruleId)
+        if let options = settings.parameters, !unread.isEmpty {
+            // SwiftLint would reject the change for one of these.
+            let kept = Self.leavingOut(unread, of: options, ifIn: current)
+            settings.parameters = kept.isEmpty ? nil : kept
+        }
+        if !RuleOptionValues.canHaveSeverity(RuleSwitches.canonical(ruleId)) { settings.severity = nil }
         rules[name] = settings
         // One that SwiftLint can't read would have it reject the change.
         if settings.severity == nil { writtenSeverities[name] = nil }
+        writtenSwitches[name] = nil
         if settings.severity == nil, settings.parameters?.isEmpty != false,
            linkedSettings.settingsBeforeFile(of: ruleId) != nil {
             emptyBlockRules.insert(name)
@@ -51,11 +60,21 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
     }
 
+    /// `options` without those in `names` that are the same in `current`, what a file has.
+    internal static func leavingOut(
+        _ names: Set<String>,
+        of options: [String: AnyCodable],
+        ifIn current: RuleConfiguration?
+    ) -> [String: AnyCodable] {
+        options.filter { name, value in !names.contains(name) || value != current?.parameters?[name] }
+    }
+
     /// Gives the rules that are on this severity, and returns the others, which stay as they are.
     /// SwiftLint warns on every run about settings for a rule that is off.
     ///
     /// The options a `parent_config` gives a rule go into the file with it. A rule whose settings a `child_config` has
-    /// stays as it is, and isn't among those returned: see ``checkLinkedSettings(allow:of:)``.
+    /// stays as it is, and isn't among those returned: see ``checkLinkedSettings(allow:of:)``. Nor is
+    /// `required_enum_case`, which has a severity for each case and none of its own.
     mutating func setSeverity(_ severity: Severity, of rules: [Rule]) -> [Rule] {
         var skipped: [Rule] = []
         for rule in rules {
@@ -64,6 +83,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                 continue
             }
             if case .childConfig = linkedSource(ofSettingsOf: rule.id) { continue }
+            guard RuleOptionValues.canHaveSeverity(rule.id) else { continue }
             var settings = settingsInEffect(of: rule.id) ?? RuleConfiguration(enabled: true)
             guard settings.severity != severity else { continue }
             settings.severity = severity
@@ -76,11 +96,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     /// settings, which it keeps. One without any gets no entry where a config the file pulls in has some: an empty one
     /// would hide them.
     mutating func turnOnRule(_ ruleId: String, kind: RuleListKind) {
-        let own = settings(of: ruleId)
-        if own != nil || linkedSource(ofSettingsOf: ruleId) == nil {
-            var settings = own ?? RuleConfiguration(enabled: true)
-            settings.enabled = true
-            setSettings(settings, of: ruleId)
+        let name = settingsName(of: ruleId)
+        if rules[name] != nil {
+            rules[name]?.enabled = true
+            // SwiftLint would reject the settings for it.
+            writtenSwitches[name] = nil
+        } else if settings(of: ruleId) == nil, linkedSource(ofSettingsOf: ruleId) == nil {
+            setSettings(RuleConfiguration(enabled: true), of: ruleId)
         }
         enableRule(ruleId, kind: kind)
     }
@@ -143,6 +165,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             let otherName = other.settingsName(of: ruleId)
             rules[name] = other.rules[otherName]
             writtenSeverities[name] = other.writtenSeverities[otherName]
+            writtenSwitches[name] = other.writtenSwitches[otherName]
             passthroughNodes[name] = other.rules[otherName] == nil ? other.passthroughNodes[otherName] : nil
         }
     }
@@ -162,6 +185,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                   written as? String != YAMLConfigurationEngine.parseSeverity(from: block)?.rawValue
                       || !(written is String) else { return nil }
             return AnyCodable(written)
+        }
+    }
+
+    /// See the property of this name.
+    internal static func writtenSwitches(in dict: [String: Any]) -> [String: AnyCodable] {
+        dict.filter { RuleOptionValues.rulesReadingEveryKey.contains($0.key) }.compactMapValues { value in
+            (value as? [String: Any])?["enabled"].map { AnyCodable($0) }
         }
     }
 
@@ -194,6 +224,12 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         let setToNothing = LinkedSettings.emptyRules(in: passthroughNodes)
         let unmodeled = unmodeledRuleKeys.filter { ruleId in
             if passthroughNodes[ruleId]?.null != nil { return true }
+            // Quoted, they set nothing either.
+            switch passthroughNodes[ruleId]?.string {
+            case "true": return true
+            case "false": return !disabled.contains(SwiftLintDeprecations.currentName(of: ruleId))
+            default: break
+            }
             if let settings = Self.shorthandSettings(in: passthroughNodes[ruleId]) {
                 return !LinkedSettings.takes(settings, for: ruleId, in: self)
             }

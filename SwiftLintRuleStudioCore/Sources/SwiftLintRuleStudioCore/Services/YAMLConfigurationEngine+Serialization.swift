@@ -257,6 +257,9 @@ extension YAMLConfigurationEngine {
         if let severity = config.writtenSeverity(of: ruleId) {
             value = (value ?? [:]).merging(["severity": severity.value]) { $1 }
         }
+        if let isOn = config.writtenSwitches[ruleId] {
+            value = (value ?? [:]).merging(["enabled": isOn.value]) { $1 }
+        }
         guard let value else {
             // `{}` keeps the default settings where a parent_config has others.
             return config.hidesParentSettings(of: ruleId) ? Node.mapping([:]) : nil

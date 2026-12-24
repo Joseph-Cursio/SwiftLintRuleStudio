@@ -72,6 +72,18 @@ struct ConfigImportRuleSettingsTests {
             expected: "force_cast: warning\ntodo: error\nfunction_body_length: 40\n"
         ),
         Merge(
+            testDescription: "a quoted switch for a rule that text gives its defaults, or for no rule",
+            existing: "line_length: 90\n",
+            imported: "line_length: 'true'\nbogus_rule: 'false'\n",
+            expected: "line_length: 90\n"
+        ),
+        Merge(
+            testDescription: "one option SwiftLint rejects, or a quoted switch",
+            existing: "line_length: 90\ntodo: error\n",
+            imported: "line_length:\n  warning: 80\n  ignores_urls: 3\ntodo: 'true'\n",
+            expected: "line_length: 90\ntodo: error\n"
+        ),
+        Merge(
             testDescription: "values SwiftLint rejects, and the engine doesn't model",
             existing: "force_cast: warning\nforce_try: warning\ntodo: error\nfunction_body_length: 40\n",
             imported: "force_cast: abc\nforce_try: 3.5\ntodo: abc\nfunction_body_length: [a]\n",

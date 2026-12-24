@@ -87,13 +87,16 @@ public extension YAMLConfigurationEngine.YAMLConfig {
 
     /// Folds `old` into the configuration `newId` already has, the new value winning wherever
     /// both set a key, and returns whether any old setting survived. A new entry that is a
-    /// severity shorthand becomes `old` with that severity; one the engine cannot read is kept.
+    /// severity shorthand becomes `old` with that severity, and a quoted `"true"` or `"false"`, which sets nothing,
+    /// becomes `old`; any other the engine cannot read is kept.
     private mutating func mergeConfiguration(_ old: RuleConfiguration, into newId: String) -> Bool {
         var merged: RuleConfiguration
         if let existing = rules[newId] {
             merged = existing
         } else if let severity = Self.severity(in: passthroughNodes[newId]) {
             merged = RuleConfiguration(enabled: old.enabled, severity: severity)
+        } else if ["true", "false"].contains(passthroughNodes[newId]?.string) {
+            merged = RuleConfiguration(enabled: old.enabled)
         } else {
             return false
         }
@@ -102,7 +105,9 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             merged.severity = severity
             survived = true
         }
-        for (key, value) in old.parameters ?? [:] where merged.parameters?[key] == nil {
+        // SwiftLint would reject the whole entry for an option it can't read.
+        for (key, value) in old.parameters ?? [:]
+        where merged.parameters?[key] == nil && RuleOptionForm.of(key, in: newId)?.takes(value.value) != false {
             merged.parameters = (merged.parameters ?? [:]).merging([key: value]) { current, _ in current }
             survived = true
         }

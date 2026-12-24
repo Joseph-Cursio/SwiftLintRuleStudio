@@ -55,6 +55,7 @@ extension YAMLConfigurationEngine {
             config.scalarShorthandRules = Self.scalarShorthandRuleKeys(in: dict)
             config.emptyBlockRules = YAMLConfig.emptyBlockRuleKeys(in: dict)
             config.writtenSeverities = YAMLConfig.writtenSeverities(in: dict)
+            config.writtenSwitches = YAMLConfig.writtenSwitches(in: dict)
             config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
 
             // Layout, recovered from the raw text rather than the tree.
@@ -237,7 +238,8 @@ extension YAMLConfigurationEngine {
         from dict: [String: Any],
         into config: inout SwiftLintConfiguration
     ) {
-        for (key, value) in dict where !Self.reservedTopLevelKeys.contains(key) {
+        // A quoted `"true"` or `'false'` is a text to SwiftLint, so it rides through as any other text does.
+        for (key, value) in dict where !Self.reservedTopLevelKeys.contains(key) && !(value is String) {
             if let ruleConfig = parseRuleConfiguration(from: value) {
                 config.rules[key] = ruleConfig
             }
@@ -341,15 +343,11 @@ extension YAMLConfigurationEngine {
     /// the `line_length: 120` shorthand — so serialization can re-emit them in
     /// that exact form instead of expanding to a mapping.
     static func scalarShorthandRuleKeys(in dict: [String: Any]) -> Set<String> {
-        var keys: Set<String> = []
-        for (key, value) in dict where !reservedTopLevelKeys.contains(key) {
-            if value is Int { keys.insert(key) }
-        }
-        return keys
+        Set(dict.filter { key, value in !reservedTopLevelKeys.contains(key) && value is Int }.keys)
     }
 
-    /// The configuration for a rule written as a bare boolean (`rule: true`, or the string
-    /// `"false"`), or nil when the value isn't one.
+    /// The configuration for a rule written as a bare boolean (`rule: true`, or in the legacy `rules:` block
+    /// the string `"false"`), or nil when the value isn't one.
     private static func switchConfiguration(from ruleValue: Any) -> RuleConfiguration? {
         if let boolRuleValue = ruleValue as? Bool {
             return RuleConfiguration(enabled: boolRuleValue)

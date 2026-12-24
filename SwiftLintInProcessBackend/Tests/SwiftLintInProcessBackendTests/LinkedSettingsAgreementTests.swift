@@ -106,6 +106,17 @@ struct LinkedSettingsCase: Sendable, CustomTestStringConvertible {
             flat: "force_cast: warning\nfunction_body_length: 40\ntodo: error\nforce_try: warning\nfile_length: 300\n"
         ),
         Self(
+            testDescription: "rules with one option SwiftLint rejects, and quoted switches",
+            files: [
+                "../team.yml": "file_header: {required_string: abc}\nfile_length: 500\nnesting: {type_level: 3}\n",
+                ".swiftlint.yml": both + "opt_in_rules: [file_header]\nline_length: 130\nnesting: {type_level: '2'}\n"
+                    + "todo: 'false'\nfile_length: \"true\"\n",
+                "Strict/lint.yml": "file_header: {enabled: true}\nline_length: {warning: 90, ignores_urls: 3}\n",
+            ],
+            flat: "opt_in_rules: [file_header]\nfile_header: {required_string: abc}\nfile_length: \"true\"\n"
+                + "line_length: 130\nnesting: {type_level: 3}\ntodo: 'false'\n"
+        ),
+        Self(
             testDescription: "a folder, written with a slash or without",
             files: ["../team.yml": "excluded: [Foo/Pods/, Foo/Gen]\n", ".swiftlint.yml": both + "excluded: [Pods]\n"],
             flat: "excluded: [Gen/, ./Pods/]\n",
