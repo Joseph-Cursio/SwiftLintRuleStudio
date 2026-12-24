@@ -84,6 +84,19 @@ struct RuleSettingsNameTests {
         #expect(saved == "variable_name:\n  min_length: 3\n  max_length: 50\n")
     }
 
+    @Test("Rule Detail shows the levels the file has as a list, and an edit keeps the others")
+    func detailKeepsLevels() throws {
+        let rule = RuleDetailViewModelTestHelpers.createTestRule(id: "line_length", isOptIn: false)
+        let saved = try detail(rule, over: "line_length: [100, 150]\n") {
+            #expect($0.parameterValues == ["warning": AnyCodable(100), "error": AnyCodable(150)])
+            #expect($0.severity == nil)
+            #expect($0.pendingChanges == nil)
+            $0.updateParameter("warning", value: AnyCodable(110))
+        }
+
+        #expect(saved == "line_length:\n  error: 150\n  warning: 110\n")
+    }
+
     /// Both have a level that is the default, which a save leaves out when an option is edited.
     @Test("Turning a rule on leaves the settings that weren't edited as they're written", arguments: [
         "line_length: [120, 200] # agreed\n",

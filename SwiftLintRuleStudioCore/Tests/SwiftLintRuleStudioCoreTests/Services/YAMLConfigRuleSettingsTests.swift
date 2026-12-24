@@ -51,6 +51,7 @@ struct YAMLConfigRuleSettingsTests {
     func readsLevels(list: String, levels: [String: Int]) throws {
         let config = try Engine.parse("line_length: \(list)\n")
         let expected = RuleConfiguration(parameters: levels.mapValues { AnyCodable($0) })
+        #expect(config.settings(of: "line_length") == expected)
         #expect(config.ruleSettings == ["line_length": expected])
     }
 
@@ -59,6 +60,7 @@ struct YAMLConfigRuleSettingsTests {
     ])
     func readsNoLevels(list: String) throws {
         let config = try Engine.parse("line_length: \(list)\n")
+        #expect(config.settings(of: "line_length") == nil)
         #expect(config.ruleSettings.isEmpty)
     }
 
@@ -81,6 +83,35 @@ struct YAMLConfigRuleSettingsTests {
             $0.turnOnRule(rule, kind: .standard)
         }
         #expect(result == yaml)
+    }
+
+    @Test("A list of levels stays as it's written unless they change", arguments: [
+        "line_length: [100, 150] # agreed\n", "line_length: [100, 150, 200]\n", "line_length:\n  - 100\n  - 150\n",
+    ])
+    func keepsLevels(yaml: String) throws {
+        var levels = ["warning": AnyCodable(100), "error": AnyCodable(150)]
+        let kept = try saved(yaml) {
+            $0.setSettings(RuleConfiguration(parameters: levels), of: "line_length")
+            $0.turnOnRule("line_length", kind: .standard)
+        }
+        #expect(kept == yaml)
+
+        levels["warning"] = AnyCodable(110)
+        let changed = try saved(yaml) { $0.setSettings(RuleConfiguration(parameters: levels), of: "line_length") }
+        #expect(try Engine.parse(changed).settings(of: "line_length")?.parameters == levels)
+    }
+
+    @Test("A shorthand leaves the file with the rule's last setting, and one that can't be read stays", arguments: [
+        ("line_length: [100, 150]\n", ""),
+        ("line_length: error\n", ""),
+        ("line_length: 100\n", ""),
+        ("line_length: [a]\n", "line_length: [a]\n"),
+    ])
+    func removesShorthand(settings: String, left: String) throws {
+        let result = try saved("reporter: json\n" + settings) {
+            $0.setSettings(RuleConfiguration(enabled: true), of: "line_length")
+        }
+        #expect(result == "reporter: json\n" + left)
     }
 
     // MARK: - Turning on and off
