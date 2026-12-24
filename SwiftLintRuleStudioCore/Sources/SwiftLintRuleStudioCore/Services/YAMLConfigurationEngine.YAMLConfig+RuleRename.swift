@@ -105,7 +105,9 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             merged.severity = severity
             survived = true
         }
-        for (key, value) in old.parameters ?? [:] where merged.parameters?[key] == nil {
+        // SwiftLint would reject the whole entry for an option it can't read.
+        for (key, value) in old.parameters ?? [:]
+        where merged.parameters?[key] == nil && RuleOptionForm.of(key, in: newId)?.takes(value.value) != false {
             merged.parameters = (merged.parameters ?? [:]).merging([key: value]) { current, _ in current }
             survived = true
         }

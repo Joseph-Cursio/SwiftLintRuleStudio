@@ -72,6 +72,11 @@ public class YAMLConfigurationEngine {
         /// or something that is no severity, such as `3`, for which `rules` has none. See ``writtenSeverity(of:)``.
         var writtenSeverities: [String: AnyCodable] = [:]
 
+        /// The `enabled` in the block of a rule that reads every key there, such as `file_header`. SwiftLint rejects
+        /// the block for it, so a save keeps it until the rule gets other settings. Any other rule ignores it, and a
+        /// save leaves it out. With `enabled: false`, the app takes the rule to be off and a save leaves the block out.
+        var writtenSwitches: [String: AnyCodable] = [:]
+
         /// The lists written as one string (`excluded: Pods`), which SwiftLint reads as a list of one. A
         /// save writes each that way again, as long as it has one entry.
         var singleStringLists: Set<String> = []

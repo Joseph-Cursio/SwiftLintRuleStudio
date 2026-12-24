@@ -40,6 +40,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         rules[name] = settings
         // One that SwiftLint can't read would have it reject the change.
         if settings.severity == nil { writtenSeverities[name] = nil }
+        writtenSwitches[name] = nil
         if settings.severity == nil, settings.parameters?.isEmpty != false,
            linkedSettings.settingsBeforeFile(of: ruleId) != nil {
             emptyBlockRules.insert(name)
@@ -76,11 +77,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     /// settings, which it keeps. One without any gets no entry where a config the file pulls in has some: an empty one
     /// would hide them.
     mutating func turnOnRule(_ ruleId: String, kind: RuleListKind) {
-        let own = settings(of: ruleId)
-        if own != nil || linkedSource(ofSettingsOf: ruleId) == nil {
-            var settings = own ?? RuleConfiguration(enabled: true)
-            settings.enabled = true
-            setSettings(settings, of: ruleId)
+        let name = settingsName(of: ruleId)
+        if rules[name] != nil {
+            rules[name]?.enabled = true
+            // SwiftLint would reject the settings for it.
+            writtenSwitches[name] = nil
+        } else if settings(of: ruleId) == nil, linkedSource(ofSettingsOf: ruleId) == nil {
+            setSettings(RuleConfiguration(enabled: true), of: ruleId)
         }
         enableRule(ruleId, kind: kind)
     }
@@ -143,6 +146,7 @@ public extension YAMLConfigurationEngine.YAMLConfig {
             let otherName = other.settingsName(of: ruleId)
             rules[name] = other.rules[otherName]
             writtenSeverities[name] = other.writtenSeverities[otherName]
+            writtenSwitches[name] = other.writtenSwitches[otherName]
             passthroughNodes[name] = other.rules[otherName] == nil ? other.passthroughNodes[otherName] : nil
         }
     }
@@ -162,6 +166,13 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                   written as? String != YAMLConfigurationEngine.parseSeverity(from: block)?.rawValue
                       || !(written is String) else { return nil }
             return AnyCodable(written)
+        }
+    }
+
+    /// See the property of this name.
+    internal static func writtenSwitches(in dict: [String: Any]) -> [String: AnyCodable] {
+        dict.filter { RuleOptionValues.rulesReadingEveryKey.contains($0.key) }.compactMapValues { value in
+            (value as? [String: Any])?["enabled"].map { AnyCodable($0) }
         }
     }
 
