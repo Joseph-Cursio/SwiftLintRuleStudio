@@ -96,6 +96,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// tell that a link isn't followed for ever, or the mirror has a ``missingLink``, or a pattern in `excluded`
     /// is for paths the mirror has none of; else nil. The mirror is checked against them.
     var retracedFiles: [String]?
+    /// See ``findRepeatedFiles(_:outsideEntryLimit:)``.
+    var repeatedFiles = MirrorPathMapping.RepeatedFiles()
     /// A link SwiftLint may go through that the mirror leaves out, having nowhere to point it: it
     /// leads to a folder holding the workspace.
     var missingLink: MirrorHosted.FolderLink?
@@ -192,6 +194,7 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
         try placeHostedLinks(scope, regions: regions)
         try retraceMissingLink(scope, outsideEntryLimit: outsideEntryLimit)
         try retracePrivatePatterns(scope, outsideEntryLimit: outsideEntryLimit)
+        try findRepeatedFiles(scope, outsideEntryLimit: outsideEntryLimit)
         stopLookups(from: regions)
         climbsPastContainer = canClimbPastContainer(regions, scope: scope)
         if climbsPastContainer, !scope.isUnderPrivate, !scope.referencedConfigs.contains(where: Self.isAtTop) {

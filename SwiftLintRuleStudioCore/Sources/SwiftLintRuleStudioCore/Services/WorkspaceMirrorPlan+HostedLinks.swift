@@ -76,6 +76,35 @@ nonisolated extension WorkspaceMirrorPlan {
         retracedFiles = found.files
     }
 
+    /// Finds the files outside the workspace that SwiftLint lints more than once.
+    ///
+    /// From a workspace elsewhere it lints one in `/tmp`, `/var` or `/etc` twice when it reaches it both with
+    /// `/private` and without. The copies of those are beside the workspace's, where a file has just the one path.
+    /// Where SwiftLint's walk can't be told, each counts once. So does one below a config the root one pulls in:
+    /// SwiftLint passes over that only by the path it has it by, and by the other lints the file with other settings.
+    mutating func findRepeatedFiles(_ scope: MirrorScope, outsideEntryLimit limit: Int) throws {
+        guard !externalFolders.isEmpty else { return }
+        let included = scope.walk.mergedEntries().included.map(\.url)
+        let filesWithSlash = included.filter { $0.hasDirectoryPath && SwiftLintPaths.isSwiftFile($0) }
+        repeatedFiles.namedAsFolder = Set(filesWithSlash.map {
+            SwiftLintFileWalk.key($0.resolvingSymlinksInPath().path)
+        })
+
+        guard !scope.isUnderPrivate,
+              externalFolders.contains(where: { MirrorPaths.hasTwoSpellings($0.original.path) }) else { return }
+        var files = retracedFiles
+        if files == nil, case .finds(let found) = try scope.walk.run(outsideEntryLimit: limit) { files = found.files }
+        let configs = scope.configGraph.map { URL(fileURLWithPath: SwiftLintFileWalk.key($0)) }
+        let foldersOfConfigs = configs
+            .filter { $0.lastPathComponent == ConfigTreeDiscovery.configFileName }
+            .map { $0.deletingLastPathComponent().path }
+        let inPrivate = (files ?? []).filter(MirrorPaths.hasTwoSpellings).map(SwiftLintFileWalk.key)
+        var once: Set<String> = []
+        repeatedFiles.lintedTwice = Set(inPrivate.filter { file in
+            !once.insert(file).inserted && !foldersOfConfigs.contains { MirrorRegions.isInside(file, $0) }
+        })
+    }
+
     /// Recreates the links on the way to the folders `included` entries name beside the
     /// workspace (see ``MirrorHosted``), each pointing at the mirror of its target.
     mutating func placeHostedLinks(_ scope: MirrorScope, regions: MirrorRegions) throws {

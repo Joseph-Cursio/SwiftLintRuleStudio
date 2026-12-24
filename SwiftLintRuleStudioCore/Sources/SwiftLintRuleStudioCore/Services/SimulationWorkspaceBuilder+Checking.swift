@@ -28,7 +28,8 @@ extension SimulationWorkspaceBuilder {
             rootConfig: root.appendingPathComponent(ConfigTreeDiscovery.configFileName)
         )
         if case .finds(let found) = try walk.run(outsideEntryLimit: outsideEntryLimit) {
-            let files = found.files.map { SwiftLintFileWalk.key(mapping.originalPath(of: $0) ?? $0) }
+            let originals = mapping.originals(of: found.files)
+            let files = found.files.flatMap { originals[$0] ?? [] }.map(SwiftLintFileWalk.key)
             if files.sorted() == expected.map(SwiftLintFileWalk.key).sorted() { return }
         }
         throw missingLink?.refusal ?? MirrorUnsupportedSetupError(

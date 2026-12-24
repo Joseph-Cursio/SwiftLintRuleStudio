@@ -16,10 +16,27 @@ import Foundation
 /// (`../SHARED`), or through a link the mirror recreates.
 nonisolated struct MirrorPathMapping: Sendable {
     private let folders: [(spellings: [String], original: String)]
+    private let repeatedFiles: RepeatedFiles
+
+    /// Files outside the workspace that SwiftLint may lint more than once, as ``SwiftLintFileWalk/key(_:)`` spells
+    /// them.
+    struct RepeatedFiles: Sendable, Equatable {
+        /// Those it lints twice, though it lints their copies once, and finds the same in both times.
+        var lintedTwice: Set<String> = []
+        /// Those an `included` entry names with a `/` at the end. It lints such a file once more for that, in the
+        /// workspace and in the mirror.
+        var namedAsFolder: Set<String> = []
+    }
 
     /// `folders`' mirrors, inside the container at `container` as it is now, which stands for the
     /// folder at `anchor`.
-    init(container: URL, folders: [WorkspaceMirrorPlan.ExternalFolder], anchor: String? = nil) {
+    init(
+        container: URL,
+        folders: [WorkspaceMirrorPlan.ExternalFolder],
+        anchor: String? = nil,
+        repeatedFiles: RepeatedFiles = .init()
+    ) {
+        self.repeatedFiles = repeatedFiles
         // The longest path first: a folder holding the workspace may be the container itself, and the outside
         // copies are in that too.
         let longestFirst = folders.sorted { $0.path.count > $1.path.count }
@@ -39,5 +56,33 @@ nonisolated struct MirrorPathMapping: Sendable {
             }
         }
         return nil
+    }
+
+    /// The real files that `reported`, the files SwiftLint lints in the mirror, stand for: for each its own, as
+    /// many times as SwiftLint lints that because of it. One not in the mirror stands for itself.
+    ///
+    /// SwiftLint lints a file in `/tmp`, `/var` or `/etc` twice when it reaches it with `/private` and without, and
+    /// one anywhere else once. The mirror is there only when the workspace is, so it has two such paths for a file
+    /// from elsewhere, one of which stands for nothing, and one path for a file that may have two.
+    func originals(of reported: some Sequence<String>) -> [String: [String]] {
+        var taken: Set<String> = []
+        // The path without `/private` goes first: by that one SwiftLint gives the copy the file's own configuration.
+        let (hidden, plain) = Set(reported).reduce(into: ([String](), [String]())) { paths, path in
+            if path.hasPrefix("/private/") { paths.0.append(path) } else { paths.1.append(path) }
+        }
+        return (plain + hidden).reduce(into: [:]) { originals, path in
+            guard let original = originalPath(of: path) else {
+                originals[path] = [path]
+                return
+            }
+            let key = SwiftLintFileWalk.key(original)
+            if repeatedFiles.namedAsFolder.contains(key) {
+                originals[path] = [original]
+            } else if MirrorPaths.hasTwoSpellings(original) {
+                originals[path] = repeatedFiles.lintedTwice.contains(key) ? [original, original] : [original]
+            } else {
+                originals[path] = taken.insert(MirrorPaths.unprivate(path)).inserted ? [original] : []
+            }
+        }
     }
 }
