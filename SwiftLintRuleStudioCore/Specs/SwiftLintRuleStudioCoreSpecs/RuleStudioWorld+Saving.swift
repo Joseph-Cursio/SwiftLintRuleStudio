@@ -12,14 +12,14 @@ extension RuleStudioWorld {
         _ body: (inout RuleConfiguration) throws -> Void
     ) throws {
         var changed = try requireConfigKnowingLinkedRules()
-        let current = changed.settingsInEffect(of: rule)
-        var settings = current ?? RuleConfiguration(enabled: true)
+        var settings = changed.settingsInEffect(of: rule) ?? RuleConfiguration(enabled: true)
         try body(&settings)
-        guard settings != current else {
-            throw StepFailure("The file has these settings for \(rule) already, so there is nothing to save.")
-        }
         try change {
+            let written = changed.settings(of: rule)
             try changed.changeSettings(of: rule, to: settings, parameters: parameters)
+            guard changed.settings(of: rule) != written else {
+                throw StepFailure("The file has these settings for \(rule) already, so there is nothing to save.")
+            }
             try save(changed)
         }
     }

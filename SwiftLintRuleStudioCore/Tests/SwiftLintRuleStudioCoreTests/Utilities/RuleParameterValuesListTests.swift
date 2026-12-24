@@ -163,4 +163,71 @@ struct RuleParameterValuesListTests {
         #expect(isStored(values, [60, 90]))
         #expect(Self.stored(YAMLNullOrDate.null).arrayValue(for: Self.numberList) == ["0.0", "1.0", "100.0"])
     }
+
+    // MARK: - Lists under warning and error
+
+    private static let accessLevels = option(["open", "public"], name: "warning")
+
+    /// What a save writes under `warning`, for a rule with `settings` in the file.
+    private static func savedWarnings(_ settings: [String: AnyCodable]) -> [String]? {
+        RuleParameterValues(readFrom: RuleConfiguration(parameters: settings))
+            .overrides(of: [accessLevels])["warning"]?.value as? [String]
+    }
+
+    @Test("Beside a list under error, one under warning is saved even when it is the default")
+    func keepsDefaultWarnings() {
+        let levels = AnyCodable(["open", "public"])
+        #expect(Self.savedWarnings(["warning": levels, "error": AnyCodable(["package"])]) == ["open", "public"])
+        #expect(Self.savedWarnings(["warning": levels, "error": AnyCodable("package")]) == ["open", "public"])
+        #expect(Self.savedWarnings(["warning": levels, "error": AnyCodable([String]())]) == nil)
+        #expect(Self.savedWarnings(["warning": levels]) == nil)
+    }
+
+    @Test("Without a list under warning, one under error leaves the rule none, and a save adds none")
+    func readsNoWarnings() {
+        for settings in [["error": AnyCodable(["package"])], ["error": AnyCodable("package")]] {
+            let values = RuleParameterValues(readFrom: RuleConfiguration(parameters: settings))
+            #expect(values.arrayValue(for: Self.accessLevels).isEmpty)
+            #expect(values.overrides(of: [Self.accessLevels]) == settings)
+            #expect(values.overrides(of: nil) == settings)
+        }
+    }
+
+    @Test("An empty list under warning alone is the default")
+    func readsEmptyWarnings() {
+        let settings = RuleConfiguration(parameters: ["warning": AnyCodable([String]())])
+        #expect(RuleParameterValues(readFrom: settings).arrayValue(for: Self.accessLevels) == ["open", "public"])
+    }
+
+    @Test("A level is saved once, and not under warning if error has it")
+    func savesLevelsOnce() {
+        let error = AnyCodable(["open"])
+        #expect(Self.savedWarnings(["warning": AnyCodable(["open", "public"]), "error": error]) == ["public"])
+        #expect(Self.savedWarnings(["warning": AnyCodable(["internal", "internal"])]) == ["internal"])
+        #expect(Self.savedWarnings(["warning": AnyCodable(["open", "public", "open"])]) == nil)
+        #expect(Self.savedWarnings(["warning": AnyCodable(["open"]), "error": error]) == nil)
+    }
+
+    @Test("What SwiftLint can't read under error leaves the default under warning", arguments: [
+        AnyCodable([5]), AnyCodable(["bogus"]), AnyCodable("bogus"), AnyCodable(["package", "package"])
+    ])
+    func ignoresUnreadableErrors(error: AnyCodable) {
+        let values = RuleParameterValues(readFrom: RuleConfiguration(parameters: ["error": error]))
+        #expect(values.arrayValue(for: Self.accessLevels) == ["open", "public"])
+        #expect(values.overrides(of: [Self.accessLevels]) == ["error": error])
+    }
+
+    @Test("A number under warning isn't replaced when error can't be read", arguments: [
+        AnyCodable([300]), AnyCodable("300"), AnyCodable("abc"), AnyCodable("open"), AnyCodable(["open"])
+    ])
+    func correctsErrorLimit(error: AnyCodable) {
+        let limits = ["warning": 120, "error": 200].map { name, limit in
+            RuleParameter(name: name, type: .integer, defaultValue: AnyCodable(limit))
+        }
+        var values = RuleParameterValues(readFrom: RuleConfiguration(parameters: ["error": error]))
+        values.values["error"] = AnyCodable(300)
+        #expect(values.overrides(of: limits) == ["error": AnyCodable(300)])
+        values.setHasErrorLevel(false)
+        #expect(values.overrides(of: limits) == ["warning": AnyCodable(120)])
+    }
 }
