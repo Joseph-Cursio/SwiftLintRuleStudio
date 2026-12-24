@@ -17,7 +17,8 @@ public struct RuleSimulationOptions {
     /// Whether the rule needs SourceKit and this edition can't load it. Such a rule lints
     /// clean whatever the code holds, so it is reported as unmeasurable rather than simulated.
     public var isSourceKitUnavailable: Bool
-    /// Optional parameter overrides applied to the rule's configuration.
+    /// The options to give the rule in place of those the workspace's own file has, as a save would write them. Nil
+    /// leaves the file's. The files it pulls in with `parent_config` and `child_config` keep theirs either way.
     public var parameterOverrides: [String: AnyCodable]?
 
     /// Creates options describing how a single rule should be simulated.

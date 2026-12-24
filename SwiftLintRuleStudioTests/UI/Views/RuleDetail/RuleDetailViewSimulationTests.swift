@@ -92,12 +92,12 @@ struct RuleDetailViewSimulationTests {
         let options = RuleDetailView.simulationOptions(
             for: Self.makeRule(usesSourceKit: true),
             capabilities: [],
-            parameterValues: [:]
+            parameters: [:]
         )
 
         #expect(options.isSourceKitUnavailable, "else it would come back a \"safe\" 0")
         #expect(options.isOptIn)
-        #expect(options.parameterOverrides == nil)
+        #expect(options.parameterOverrides?.isEmpty == true, "else the file's own options would count")
     }
 
     @Test("With SourceKit, a SourceKit rule is simulated, with the editor's unsaved parameters")
@@ -105,7 +105,7 @@ struct RuleDetailViewSimulationTests {
         let options = RuleDetailView.simulationOptions(
             for: Self.makeRule(usesSourceKit: true),
             capabilities: Set(AppCapability.allCases),
-            parameterValues: ["warning": AnyCodable(80)]
+            parameters: ["warning": AnyCodable(80)]
         )
 
         #expect(!options.isSourceKitUnavailable)

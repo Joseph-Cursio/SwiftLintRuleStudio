@@ -137,4 +137,18 @@ struct YAMLConfigRuleSettingsTests {
         }
         #expect(result == "variable_name:\n  min_length: 4\n")
     }
+
+    @Test("Simulating a rule with new options takes the file's others out, as a save would")
+    func simulationReplacesOptions() throws {
+        func simulated(_ options: [String: AnyCodable]?) throws -> String {
+            try saved("line_length:\n  warning: 150\n  error: 200\n") {
+                ConfigRuleEnabler.enableRule(
+                    "line_length", in: &$0, isOptIn: false, isAnalyzer: false, parameterOverrides: options
+                )
+            }
+        }
+        #expect(try simulated(["warning": AnyCodable(150)]) == "line_length:\n  warning: 150\n")
+        #expect(try !simulated([:]).contains("line_length"))
+        #expect(try simulated(nil) == "line_length:\n  warning: 150\n  error: 200\n")
+    }
 }

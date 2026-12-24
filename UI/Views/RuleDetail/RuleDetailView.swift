@@ -286,7 +286,7 @@ struct RuleDetailView: View {
         let options = Self.simulationOptions(
             for: rule,
             capabilities: capabilities,
-            parameterValues: viewModel.parameterValues
+            parameters: viewModel.parametersToPersist()
         )
         let simulate = {
             try await simulator.simulateRule(
@@ -304,17 +304,17 @@ struct RuleDetailView: View {
 
     /// The options for simulating `rule` from the editor. Built from the edition's
     /// capabilities, so a SourceKit rule where SourceKit can't load comes back unmeasurable
-    /// rather than as a "safe" 0; and carrying the editor's in-memory parameter values, so the
+    /// rather than as a "safe" 0; and carrying the `parameters` a save would write, so the
     /// simulation reflects edits not yet saved rather than the workspace YAML.
     static func simulationOptions(
         for rule: Rule,
         capabilities: Set<AppCapability>,
-        parameterValues: [String: AnyCodable]
+        parameters: [String: AnyCodable]
     ) -> RuleSimulationOptions {
         RuleSimulationOptions(
             rule: rule,
             capabilities: capabilities,
-            parameterOverrides: parameterValues.isEmpty ? nil : parameterValues
+            parameterOverrides: parameters
         )
     }
 
