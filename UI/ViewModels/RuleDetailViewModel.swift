@@ -66,6 +66,8 @@ class RuleDetailViewModel {
     var isSaving: Bool = false
     var saveError: Error?
     var pendingChanges: PendingRuleChanges?
+    /// The config the workspace's own pulls in that the rule's settings come from, or nil if they are its own.
+    private(set) var linkedSource: LinkedSettingsSource?
 
     // MARK: - Properties
 
@@ -113,11 +115,14 @@ class RuleDetailViewModel {
             try yamlEngine.load()
         } catch {
             if pendingChanges == nil {
+                linkedSource = nil
                 adopt(.reading(rule, from: YAMLConfigurationEngine.YAMLConfig()))
             }
             throw error
         }
-        adopt(.reading(rule, from: yamlEngine.getConfig()))
+        let config = yamlEngine.getConfig()
+        linkedSource = config.linkedSource(ofSettingsOf: rule.id)
+        adopt(.reading(rule, from: config))
     }
 
     /// Update enabled state
@@ -151,10 +156,16 @@ class RuleDetailViewModel {
     /// Returns the subset of `parameterValues` that should be persisted to YAML:
     /// entries whose value differs from the parameter's default. Entries that
     /// match the default are stripped so the workspace YAML only contains real
-    /// overrides, but for the levels SwiftLint reads together; see
-    /// `RuleParameterValues.overrides(of:)`.
+    /// overrides, but for the levels SwiftLint reads together, and defaults that take the place
+    /// of what a `parent_config` sets; see `YAMLConfig.optionsToWrite(_:of:severity:parameters:)`.
     func parametersToPersist() -> [String: AnyCodable] {
-        RuleParameterValues(values: parameterValues).overrides(of: rule.parameters)
+        let config = yamlEngine?.getConfig() ?? YAMLConfigurationEngine.YAMLConfig()
+        return config.optionsToWrite(
+            RuleParameterValues(values: parameterValues),
+            of: rule.id,
+            severity: severity,
+            parameters: rule.parameters
+        )
     }
 
     /// Generate diff for pending changes
@@ -198,6 +209,7 @@ class RuleDetailViewModel {
             try applyRuleChanges(to: &config)
             try yamlEngine.validate(config)
             try yamlEngine.save(config: config, createBackup: true)
+            linkedSource = config.linkedSource(ofSettingsOf: rule.id)
             finalizeSaveSuccess()
         } catch {
             saveError = error

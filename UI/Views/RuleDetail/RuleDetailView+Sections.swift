@@ -32,6 +32,8 @@ extension RuleDetailView {
                 // be evaluated by the in-app linter here.
                 notLintedNotice
 
+                linkedSettingsNotice(model: model)
+
                 parametersSection(model: model)
 
                 unsavedChangesNotice(model: model)
@@ -265,15 +267,28 @@ extension RuleDetailView {
     @ViewBuilder
     private var notLintedNotice: some View {
         if let notLintedReason = rule.notLintedReason(capabilities: capabilities) {
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "nosign")
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-                Text(notLintedReason.notCheckedNotice)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityIdentifier("RuleDetailNotCheckedNotice")
+            notice(notLintedReason.notCheckedNotice, systemImage: "nosign")
+                .accessibilityIdentifier("RuleDetailNotCheckedNotice")
+        }
+    }
+
+    /// Says that the settings shown aren't in the file a save writes.
+    @ViewBuilder
+    private func linkedSettingsNotice(model: RuleDetailViewModel) -> some View {
+        if model.isEnabled, let source = model.linkedSource {
+            notice(source.settingsNotice, systemImage: "link")
+                .accessibilityIdentifier("RuleDetailLinkedSettingsNotice")
+        }
+    }
+
+    private func notice(_ text: String, systemImage: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: systemImage)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

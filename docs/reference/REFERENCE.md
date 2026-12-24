@@ -128,7 +128,7 @@ The Bulk Operation Toolbar is visible only when multi-select mode is active. It 
 |--------|--------|
 | **Enable All** | Marks all selected rules as enabled in a proposed config; opt-in rules are added to `opt_in_rules` and removed from `disabled_rules` |
 | **Disable All** | Marks all selected rules as disabled; rules are removed from `opt_in_rules` |
-| **Set Severity** | Sets a uniform severity (Warning / Error) for the selected rules that are on. SwiftLint warns about settings for a rule that is off, so those are skipped, and the preview names them |
+| **Set Severity** | Sets a uniform severity (Warning / Error) for the selected rules that are on. SwiftLint warns about settings for a rule that is off, so those are skipped, and the preview names them. So are rules whose settings a `child_config` has, since SwiftLint reads that file last. The options a `parent_config` gives a rule are written with its severity, because SwiftLint takes a rule's settings from one file |
 | **Preview** | Opens the YAML Diff Preview sheet showing the combined change for all selected rules |
 | **Clear Selection** | Deselects all rules without exiting multi-select mode |
 
@@ -172,6 +172,7 @@ Displays a rationale paragraph extracted from the markdown documentation. Shows 
 | **Enable this rule** toggle | Enables or disables the rule in the pending config changes. Toggle state reflects the current saved configuration. |
 | **Severity** picker | Visible when the rule is enabled. Segmented control with Warning / Error / Hint options. |
 | **Parameters** | Visible when the rule is enabled and exposes configurable parameters. Each parameter is shown as a labeled field with its type and default value. A rule with a **warning** and an **error** level has a checkbox beside **error**: without an error level, every violation is a warning. SwiftLint reads a file that sets **warning** alone that way, so the app writes both when the rule has both. A list takes new entries of the kind it has: numbers, texts, or several items that share a place, with commas between them. Ranges, and the modules in **allowed_transitive_imports**, can be removed, and are added in the file. |
+| **Settings from another file** | Visible when the rule is enabled and its settings come from a file pulled in with `parent_config` or `child_config`, which it names. SwiftLint takes all of a rule's settings from the last file that has any: the `parent_config` first, then `.swiftlint.yml`, then the `child_config`. So when you change a setting a `parent_config` has, a save writes them all to `.swiftlint.yml`, and even the defaults if you put every one back. A change to settings a `child_config` has is refused, since it would do nothing. |
 | **"You have unsaved changes"** warning | Appears whenever `pendingChanges` is non-nil — i.e., any toggle, severity, or parameter change that has not yet been saved. The changes are kept when you select another rule or screen, and the rule list marks the rule "Unsaved changes". Opening another workspace and quitting ask whether to save them. |
 | **Simulate Impact** button | Available when a workspace is open. Runs a background SwiftLint simulation and opens the Impact Simulation sheet. |
 

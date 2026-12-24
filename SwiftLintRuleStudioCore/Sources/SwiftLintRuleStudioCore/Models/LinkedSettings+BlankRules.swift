@@ -2,7 +2,7 @@
 //  LinkedSettings+BlankRules.swift
 //  SwiftLintRuleStudio
 //
-//  The rules for which a key without a value is a setting
+//  The rules for which a key without a value, or with one SwiftLint can't read, is a setting
 //
 
 import Yams
@@ -50,7 +50,8 @@ extension LinkedSettings {
     ]
 
     /// The rules that SwiftLint gives their default settings for what `nodes`, the values the engine doesn't model,
-    /// hold for them: nothing, a number, or a list with something else than levels in it. An empty list says nothing.
+    /// hold for them: nothing, a decimal number, a list with something else than levels in it, or for some of them
+    /// text. An empty list says nothing.
     static func emptyRules(in nodes: [String: Node]) -> Set<String> {
         Set(nodes.compactMap { key, node in
             let ruleId = RuleSwitches.canonical(key)
@@ -58,5 +59,13 @@ extension LinkedSettings {
             let isText = (try? YAMLConfigurationEngine.nodeToAny(node)) is String
             return isText && !rulesTakingText.contains(ruleId) ? nil : ruleId
         })
+    }
+
+    /// Whether SwiftLint gives `ruleId` its default settings where `config` has an entry for it that sets nothing:
+    /// `true`, `false` or `{}`. For any other rule, it keeps what an earlier config sets.
+    static func countsWithoutSettings(_ ruleId: String, in config: YAMLConfig) -> Bool {
+        let name = RuleSwitches.canonical(ruleId)
+        return rulesTakingNothing.contains(name) || rulesTakingAnEmptyBlock.contains(name)
+            && config.emptyBlockRules.contains { RuleSwitches.canonical($0) == name }
     }
 }

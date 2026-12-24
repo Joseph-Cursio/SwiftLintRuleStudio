@@ -70,8 +70,11 @@ struct MergedSettings {
 /// SwiftLint merges each onto the ones before it (`Configuration.merged(withChild:)`), the furthest parent first.
 struct LinkedSettings: Equatable, Sendable {
     private struct Layer: Equatable {
+        /// Its path from the workspace, or its URL.
+        let name: String
         let rules: [String: RuleConfiguration]
-        /// The rules it names without a value that SwiftLint then takes as set, to nothing.
+        /// The rules it names without a value, or with one SwiftLint can't read, that SwiftLint then takes as set, to
+        /// nothing. See ``LinkedSettings/emptyRules(in:)``.
         let emptyRules: Set<String>
         let included: [ConfiguredPath]
         let excluded: [ConfiguredPath]
@@ -106,6 +109,7 @@ struct LinkedSettings: Equatable, Sendable {
             guard let config = linked.config, let position = linked.rootGraphPosition else { continue }
             let layer = Self.layer(
                 config,
+                name: linked.relativePath,
                 folder: linked.directoryPath,
                 workspaceRoot: workspaceRoot,
                 isFirst: position < 0 && parents.isEmpty
@@ -137,12 +141,7 @@ struct LinkedSettings: Equatable, Sendable {
                 customRules: own.customRulesNodes
             )
         }
-        let ownLayer = Self.layer(
-            own,
-            folder: workspaceRoot,
-            workspaceRoot: workspaceRoot,
-            isFirst: parents.isEmpty
-        )
+        let ownLayer = layer(ofFile: own)
         let layers = parents + [ownLayer] + children
         let paths = Self.paths(of: layers)
         // The file's own entries stay as they are written.
@@ -161,18 +160,67 @@ struct LinkedSettings: Equatable, Sendable {
         )
     }
 
-    private static func layer(_ config: YAMLConfig, folder: URL, workspaceRoot: URL, isFirst: Bool) -> Layer {
+    /// The settings SwiftLint takes for `ruleId`, with where they come from, if a config the file pulls in has them
+    /// and not `own`, the file.
+    func settings(of ruleId: String, around own: YAMLConfig) -> (RuleConfiguration, LinkedSettingsSource)? {
+        guard !parents.isEmpty || !children.isEmpty else { return nil }
+        let layers = parents.map { ($0, LinkedSettingsSource.parentConfig($0.name) as LinkedSettingsSource?) }
+            + [(layer(ofFile: own), nil)]
+            + children.map { ($0, .childConfig($0.name)) }
+        guard let last = Self.lastSettings(of: ruleId, in: layers) else {
+            // Nobody sets anything, but such a child would hide what the file gets.
+            let name = RuleSwitches.canonical(ruleId)
+            return children.last { $0.emptyRules.contains(name) }
+                .map { (RuleConfiguration(), .childConfig($0.name)) }
+        }
+        return last.1.map { (last.0, $0) }
+    }
+
+    /// The settings `ruleId` has without the file's own, unless a config read after it has some.
+    func settingsBeforeFile(of ruleId: String) -> RuleConfiguration? {
+        Self.lastSettings(of: ruleId, in: parents.map { ($0, ()) })?.0
+    }
+
+    /// The settings of the last of `layers` that has any for `ruleId`, and what stands beside that one.
+    private static func lastSettings<Source>(
+        of ruleId: String,
+        in layers: [(Layer, Source)]
+    ) -> (RuleConfiguration, Source)? {
+        let name = RuleSwitches.canonical(ruleId)
+        return layers.reduce(nil) { last, next in
+            if let settings = next.0.rules[name] { return (settings, next.1) }
+            return last != nil && next.0.emptyRules.contains(name) ? (RuleConfiguration(), next.1) : last
+        }
+    }
+
+    private func layer(ofFile own: YAMLConfig) -> Layer {
+        Self.layer(
+            own,
+            name: ConfigTreeDiscovery.configFileName,
+            folder: workspaceRoot,
+            workspaceRoot: workspaceRoot,
+            isFirst: parents.isEmpty
+        )
+    }
+
+    private static func layer(
+        _ config: YAMLConfig,
+        name: String,
+        folder: URL,
+        workspaceRoot: URL,
+        isFirst: Bool
+    ) -> Layer {
         func paths(_ written: [String]?) -> [ConfiguredPath] {
             (written ?? []).map {
                 ConfiguredPath(written: $0, folder: folder, workspaceRoot: workspaceRoot, isFirst: isFirst)
             }
         }
-        let readable = rulesTakingNothing
-            .union(rulesTakingAnEmptyBlock.intersection(config.emptyBlockRules.map(RuleSwitches.canonical)))
         return Layer(
+            name: name,
             // `force_cast: true` sets nothing, and leaves what an earlier config sets.
             rules: config.ruleSettings.filter { ruleId, settings in
-                settings.severity != nil || settings.parameters?.isEmpty == false || readable.contains(ruleId)
+                settings.severity != nil || settings.parameters?.isEmpty == false
+                    || countsWithoutSettings(ruleId, in: config)
             },
             emptyRules: emptyRules(in: config.passthroughNodes),
             included: paths(config.included),

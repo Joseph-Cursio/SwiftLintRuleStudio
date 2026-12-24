@@ -55,6 +55,24 @@ struct SimulationWorkspaceEnableTests {
         #expect(RuleEnablementResolver.isRuleEnabled(identifierName, config: config))
     }
 
+    @Test("a simulation with other options keeps the severity a parent config gives the rule, or keeps out what it has")
+    func optionsBesideParentConfig() throws {
+        let workspace = try makeTempFolder()
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let config = workspace.appendingPathComponent(".swiftlint.yml")
+        try write("todo: error\nnesting:\n  type_level: 4\n", to: workspace.appendingPathComponent("team.yml"))
+        try write("parent_config: team.yml\nnesting:\n  ignore_coding_keys: false\n", to: config)
+
+        var changed = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: config)
+        for (ruleId, options) in [("todo", ["only": AnyCodable(["FIXME"])]), ("nesting", [:])] {
+            ConfigRuleEnabler.enableRule(
+                ruleId, in: &changed, isOptIn: false, isAnalyzer: false, parameterOverrides: options
+            )
+        }
+        #expect(changed.settings(of: "todo")?.severity == .error)
+        #expect(try YAMLConfigurationEngine.serialize(changed).contains("nesting: {}\n"))
+    }
+
     @Test("the rule is enabled in the configs the root pulls in, not in nested ones")
     func rootConfigurationOnly() throws {
         let base = try makeTempFolder()

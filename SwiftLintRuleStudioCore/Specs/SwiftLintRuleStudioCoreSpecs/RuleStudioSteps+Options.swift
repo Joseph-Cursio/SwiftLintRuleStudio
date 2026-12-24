@@ -25,6 +25,14 @@ extension RuleStudioSteps {
             let options = try await world.requireOfferedOptions(of: context.arguments[0].text)
             try expectNoRows(options.map { [$0.name] }, what: "Rule Detail")
         }
+        try registry.define("Rule Detail says that {word} has the settings of {word}") { @MainActor world, context in
+            let name = context.arguments[0].text
+            let source = try world.sourceOfSettings(of: context.arguments[1].text)
+            try expect(
+                source == .parentConfig(name) || source == .childConfig(name),
+                "Rule Detail \(source.map { "says that they come from \($0.name)" } ?? "says nothing of the kind")."
+            )
+        }
     }
 
     /// Changes an option in `values` as Rule Detail's form does. An empty value is its button for the default.

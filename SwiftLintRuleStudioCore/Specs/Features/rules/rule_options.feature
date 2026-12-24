@@ -330,10 +330,6 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | [60, 120.5] |
         | []          |
 
-    # The form shows the defaults, 50 and 100. A save of one option then drops the other, since SwiftLint takes a rule's
-    # settings from one file, the last that has any:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/312
-    @wip
     Scenario: The options a parent_config sets
       Given the file team.yml:
         """yaml
@@ -355,6 +351,287 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
         | option  | control | value | default |
         | warning | number  | 60    | 50      |
         | error   | number  | 120   | 100     |
+      And Rule Detail says that team.yml has the settings of function_body_length
+
+  # Not option by option: one in the .swiftlint.yml hides every one the parent_config sets.
+  Rule: SwiftLint takes all of a rule's settings from the last file that has any
+
+    Scenario Outline: The .swiftlint.yml has something for the rule too
+      Given the file team.yml:
+        """yaml
+        line_length:
+          warning: 100
+          error: 150
+          ignores_urls: true
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        line_length: <settings>
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      Then Rule Detail offers these options of line_length:
+        | option       | control | value     | default |
+        | warning      | number  | <warning> | 120     |
+        | error        | number  | <error>   | 200     |
+        | ignores_urls | switch  | <urls>    | false   |
+
+      # SwiftLint can't read the last three. For line_length it takes the defaults then, not what team.yml has, and for
+      # an empty list it doesn't.
+      Examples:
+        | settings            | warning | error | urls  |
+        | {warning: 130}      | 130     | none  | false |
+        | 130                 | 130     | none  | false |
+        | {}                  | 120     | 200   | false |
+        | [a]                 | 120     | 200   | false |
+        | many                | 120     | 200   | false |
+        | []                  | 100     | 150   | true  |
+
+    Scenario: A child_config has something for the rule
+      Given the file strict.yml:
+        """yaml
+        line_length: [80, 90]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        line_length:
+          warning: 100
+          ignores_urls: true
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      Then Rule Detail offers these options of line_length:
+        | option       | control | value | default |
+        | warning      | number  | 80    | 120     |
+        | error        | number  | 90    | 200     |
+        | ignores_urls | switch  | false | false   |
+      And Rule Detail says that strict.yml has the settings of line_length
+
+    Scenario: Changing one option copies the others from the parent_config
+      Given the file team.yml:
+        """yaml
+        line_length:
+          warning: 100
+          error: 150
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting      | value |
+        | ignores_urls | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        line_length:
+          error: 150
+          ignores_urls: true
+          warning: 100
+        """
+
+    # Without them in the file, the rule would have the limits of team.yml again.
+    Scenario: The limits of a parent_config, set to their defaults, are written
+      Given the file team.yml:
+        """yaml
+        line_length:
+          warning: 100
+          error: 150
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning |       |
+        | error   |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        line_length:
+          error: 200
+          warning: 120
+        """
+
+    # Level by level: with a warning level alone, SwiftLint has no error level.
+    Scenario: The one limit of a parent_config, set to its default, is written with the other
+      Given the file team.yml:
+        """yaml
+        line_length: 100
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning |       |
+        | error   | 200   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        line_length:
+          error: 200
+          warning: 120
+        """
+
+    # An empty block is enough to keep out what team.yml has.
+    Scenario Outline: The last option in the file, set to its default, leaves an empty block
+      Given the file team.yml:
+        """yaml
+        <rule>: <parent>
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        <rule>:
+          <option>: <value>
+        """
+      And SwiftLint prints these options of <rule>:
+        """yaml
+        <rule>:
+          <option>: <default>
+        """
+      When the user saves these settings of <rule>:
+        | setting  | value |
+        | <option> |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        <rule>: {}
+        """
+
+      Examples:
+        | rule                | parent          | option              | value | default |
+        | trailing_whitespace | error           | ignores_empty_lines | true  | false   |
+        | nesting             | {type_level: 4} | ignore_coding_keys  | true  | false   |
+
+    Scenario Outline: A save keeps an entry that sets nothing, but keeps out what the parent_config has
+      Given the file team.yml:
+        """yaml
+        line_length: [100, 150]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        line_length: <settings>
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        line_length: {}
+        opt_in_rules:
+          - empty_count
+        """
+
+      Examples:
+        | settings |
+        | {}       |
+        | true     |
+
+    Scenario: A new severity copies the options from the parent_config
+      Given the file team.yml:
+        """yaml
+        trailing_whitespace:
+          ignores_empty_lines: true
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user sets the severity of trailing_whitespace to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        trailing_whitespace:
+          ignores_empty_lines: true
+          severity: error
+        """
+
+    Scenario: Turning a rule on leaves its settings to the parent_config
+      Given the file team.yml:
+        """yaml
+        disabled_rules: [line_length]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns on the standard rule line_length
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules:
+          - line_length
+        """
+
+    Scenario: What a child_config has can't be changed in the .swiftlint.yml
+      Given the file strict.yml:
+        """yaml
+        line_length: [80, 90]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        """
+      And SwiftLint prints these options of line_length:
+        """yaml
+        line_length:
+          warning: 120
+          error: 200
+          ignores_urls: false
+        """
+      When the user saves these settings of line_length:
+        | setting      | value |
+        | ignores_urls | true  |
+      Then the app refuses, since strict.yml has the settings of line_length
+
+    Scenario: Nor can its severity
+      Given the file strict.yml:
+        """yaml
+        force_cast: warning
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        """
+      When the user sets the severity of force_cast to error
+      Then the app refuses, since strict.yml has the settings of force_cast
 
   Rule: A save writes the options that differ from their default
 

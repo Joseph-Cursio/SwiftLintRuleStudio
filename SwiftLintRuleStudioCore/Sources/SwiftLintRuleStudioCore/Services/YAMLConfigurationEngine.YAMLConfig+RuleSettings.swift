@@ -31,14 +31,22 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         guard !YAMLConfigurationEngine.reservedTopLevelKeys.contains(ruleId), settings != current else { return }
         let name = settingsName(of: ruleId)
         rules[name] = settings
+        if settings.severity == nil, settings.parameters?.isEmpty != false,
+           linkedSettings.settingsBeforeFile(of: ruleId) != nil {
+            emptyBlockRules.insert(name)
+        }
         if current != nil {
-            // Without any settings the rule leaves the file, and a save would write this one again.
+            // Without any settings the rule leaves the file, unless a `parent_config` has some, and a save would write
+            // this one again.
             passthroughNodes[name] = nil
         }
     }
 
     /// Gives the rules that are on this severity, and returns the others, which stay as they are.
     /// SwiftLint warns on every run about settings for a rule that is off.
+    ///
+    /// The options a `parent_config` gives a rule go into the file with it. A rule whose settings a `child_config` has
+    /// stays as it is, and isn't among those returned: see ``checkLinkedSettings(allow:of:)``.
     mutating func setSeverity(_ severity: Severity, of rules: [Rule]) -> [Rule] {
         var skipped: [Rule] = []
         for rule in rules {
@@ -46,7 +54,9 @@ public extension YAMLConfigurationEngine.YAMLConfig {
                 skipped.append(rule)
                 continue
             }
-            var settings = settings(of: rule.id) ?? RuleConfiguration(enabled: true)
+            if case .childConfig = linkedSource(ofSettingsOf: rule.id) { continue }
+            var settings = settingsInEffect(of: rule.id) ?? RuleConfiguration(enabled: true)
+            guard settings.severity != severity else { continue }
             settings.severity = severity
             setSettings(settings, of: rule.id)
         }
@@ -54,11 +64,15 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     /// Turns `ruleId` on: in the rule lists, through ``enableRule(_:kind:)``, and in its
-    /// settings, which it keeps.
+    /// settings, which it keeps. One without any gets no entry where a config the file pulls in has some: an empty one
+    /// would hide them.
     mutating func turnOnRule(_ ruleId: String, kind: RuleListKind) {
-        var settings = settings(of: ruleId) ?? RuleConfiguration(enabled: true)
-        settings.enabled = true
-        setSettings(settings, of: ruleId)
+        let own = settings(of: ruleId)
+        if own != nil || linkedSource(ofSettingsOf: ruleId) == nil {
+            var settings = own ?? RuleConfiguration(enabled: true)
+            settings.enabled = true
+            setSettings(settings, of: ruleId)
+        }
         enableRule(ruleId, kind: kind)
     }
 

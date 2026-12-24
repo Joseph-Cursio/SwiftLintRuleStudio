@@ -147,5 +147,33 @@ extension RuleStudioStepsTests {
             failingStep: "the .swiftlint.yml is now:",
             message: "+ |   warning: 140    |"
         ),
+        FailingCase(
+            testDescription: "a severity the app sets, said to be refused",
+            steps: limits + """
+                    When the user sets the severity of line_length to warning
+                    Then the app refuses, since strict.yml has the settings of line_length
+
+                """,
+            failingStep: "the app refuses, since strict.yml has the settings of line_length",
+            message: "The app refused nothing."
+        ),
+        FailingCase(
+            testDescription: "a refusal about a rule's settings, said to be about another rule",
+            steps: """
+                    Given the file strict.yml:
+                      \"""
+                      force_cast: warning
+                      \"""
+                    And the .swiftlint.yml:
+                      \"""
+                      child_config: strict.yml
+                      \"""
+                    When the user sets the severity of force_cast to error
+                    Then the app refuses, since strict.yml has the settings of todo
+
+                """,
+            failingStep: "the app refuses, since strict.yml has the settings of todo",
+            message: "The app refused for another reason: strict.yml has the settings of force_cast."
+        ),
     ]
 }

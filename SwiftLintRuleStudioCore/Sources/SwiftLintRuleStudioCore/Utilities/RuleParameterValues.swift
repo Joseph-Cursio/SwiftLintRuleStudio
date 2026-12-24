@@ -116,4 +116,16 @@ public struct RuleParameterValues: Sendable {
         }
         return overrides
     }
+
+    /// The defaults in `parameters` of the options that `settings` has, written so that SwiftLint reads them as they
+    /// are: with the warning level, the error level too.
+    static func defaults(
+        of parameters: [RuleParameter]?,
+        setIn settings: RuleConfiguration
+    ) -> [String: AnyCodable] {
+        var names = Set((settings.parameters ?? [:]).keys)
+        if names.contains(warningLevel) { names.insert(errorLevel) }
+        let defaults = (parameters ?? []).filter { names.contains($0.name) }.map { ($0.name, $0.defaultValue) }
+        return Dictionary(defaults) { first, _ in first }
+    }
 }

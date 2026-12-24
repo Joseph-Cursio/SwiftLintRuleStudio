@@ -34,7 +34,8 @@ struct RuleDetailState: Equatable {
 
     /// `rule` as SwiftLint runs it under `config`.
     static func reading(_ rule: Rule, from config: YAMLConfigurationEngine.YAMLConfig) -> Self {
-        let settings = config.settings(of: rule.id)
+        // A `parent_config` or `child_config` can have them too.
+        let settings = config.settingsInEffect(of: rule.id)
         return Self(
             // Enablement follows SwiftLint's own precedence — see RuleEnablementResolver, which
             // the rule browser and the audit share so all three surfaces agree.
@@ -43,7 +44,7 @@ struct RuleDetailState: Equatable {
             // falls back to its default. An entry with no explicit severity deliberately yields
             // nil rather than the default, so saving does not emit a severity the user never set.
             severity: settings == nil ? rule.defaultSeverity : settings?.severity,
-            // Only overrides actually present in the YAML are stored; missing entries fall back
+            // Only overrides actually present in the files are stored; missing entries fall back
             // to defaults at display time via RuleParameterValues. Pre-filling defaults here
             // would cause generateDiff/applyEnabledRule to emit the full default block on save,
             // polluting the workspace YAML with redundant entries.

@@ -160,5 +160,18 @@ extension RuleStudioStepsTests {
             failingStep: "the .swiftlint.yml is now:",
             message: "- |   warning: 120       |"
         ),
+        FailingCase(
+            testDescription: "settings of the file itself, said to come from another",
+            steps: """
+                    Given the .swiftlint.yml:
+                      \"""
+                      line_length: 100
+                      \"""
+                    Then Rule Detail says that team.yml has the settings of line_length
+
+                """,
+            failingStep: "Rule Detail says that team.yml has the settings of line_length",
+            message: "Rule Detail says nothing of the kind."
+        ),
     ]
 }
