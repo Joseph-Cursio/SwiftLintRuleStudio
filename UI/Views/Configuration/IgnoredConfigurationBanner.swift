@@ -50,11 +50,13 @@ struct IgnoredConfigurationBanner: View {
     }
 
     private var message: String {
-        // The banner shows plain text, not Markdown. It names the command, since the in-process edition refuses to lint
-        // in some of these cases. A pulled-in file can still count for its own folder, so it says nothing of those.
+        // The banner shows plain text, not Markdown. SwiftLint can't lint at all in some of these cases: in the
+        // sandboxed edition, or when it stops at a folder's own config, which is one that this file pulls in. Such a
+        // config can also still count for its folder, so this says nothing of the pulled-in ones.
         problem.explanation.replacingOccurrences(of: "`", with: "")
-            + (problem.dropsOnEveryRun ? " The" : " On those runs the")
-            + " swiftlint command falls back to its default configuration, without any setting from this file. "
+            + (problem.dropsOnEveryRun ? " " : " On those runs ")
+            + "SwiftLint uses no setting from this file. "
+            + "Where it can still lint, it goes by its default configuration. "
             + "The app still shows each rule as the file sets it, and changes you make in it "
             + (problem.dropsOnEveryRun ? "have no effect until this is fixed." : "don't count on those runs.")
     }

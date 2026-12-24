@@ -98,6 +98,11 @@ struct RootConfigGraph {
     private var positions: [String: Int] = [:]
     /// The others. See ``ConfigTree/referencedConfigs``.
     private(set) var referenced: [DiscoveredConfig] = []
+    /// The first remote config, in the order SwiftLint gets to them, that it has no copy to use of, with its variables
+    /// filled in. SwiftLint gets no further when it can't fetch it. Nil if something else stops SwiftLint before that.
+    private(set) var remoteWithoutCopy: String?
+    /// Whether SwiftLint gets no further than the configs followed so far, because of what is in one of them.
+    private var isStopped = false
     /// The local files looked for, found or not.
     private(set) var files: [URL] = []
     private var references: ConfigReferenceGraph
@@ -105,18 +110,23 @@ struct RootConfigGraph {
     private let ownListsClash: Bool
     /// How the remote configs are written, by name. A variable may well hold a token.
     private var writtenAddresses: [String: String] = [:]
+    /// See ``RemoteConfigFetches/failure(in:)``.
+    private let failedFetch: String?
+    let configPath: URL
     private let workspaceRoot: URL
     private let names: Names
     private let rootName: String
 
     /// The graph of the root config at `configPath`, which has `links`. `known` has the workspace's own configs, and
-    /// `copies` the files of another version of the project.
+    /// `copies` the files of another version of the project. `failedFetch` is the remote config that SwiftLint is known
+    /// to have failed to fetch.
     init(
         of links: Links?,
         at configPath: URL,
         workspaceRoot: URL,
         known: [URL] = [],
-        copies: ConfigFileCopies = ConfigFileCopies()
+        copies: ConfigFileCopies = ConfigFileCopies(),
+        failedFetch: String? = nil
     ) {
         names = Names(workspaceRoot: workspaceRoot)
         let knownByName = Dictionary(known.map { [names] in (names.name(of: $0), $0) }) { first, _ in first }
@@ -126,7 +136,9 @@ struct RootConfigGraph {
             folder: configPath.deletingLastPathComponent(),
             isRemote: false
         )
+        self.configPath = configPath
         self.workspaceRoot = workspaceRoot
+        self.failedFetch = failedFetch
         rootName = root.name
         references = ConfigReferenceGraph(
             root: root.name,
@@ -148,7 +160,11 @@ struct RootConfigGraph {
                 else { break }
                 current = next
                 check(current)
-                if let other = self.reference(otherKey, of: current) { record(other, otherKey, of: current) }
+                if let other = self.reference(otherKey, of: current) {
+                    record(other, otherKey, of: current)
+                    // SwiftLint follows this one as well, and refuses the configs for it afterwards.
+                    if !visited.contains(other.name) { isStopped = true }
+                }
             }
         }
         referenced.sort { ($0.rootGraphPosition ?? 0) < ($1.rootGraphPosition ?? 0) }
@@ -156,14 +172,23 @@ struct RootConfigGraph {
 
     /// Why SwiftLint drops these configs, the root config with them, or nil when it uses them as far as the way they
     /// name each other goes. Neither a file it can't read (``DiscoveredConfig/failsInSwiftLint``) nor clashing lists in
-    /// the root config itself, which the app offers to repair, count here.
+    /// the root config itself, which the app offers to repair, count here. Nor does a remote config that couldn't be
+    /// fetched: it may be there next time, with nothing changed in the files.
     var rejection: RootConfigurationRejection? { references.rejection }
+
+    /// The same, with a remote config that SwiftLint couldn't fetch when it last linted, and still has no copy of.
+    private var rejectionSoFar: RootConfigurationRejection? {
+        guard rejection?.dropsOnEveryRun != true, let failedFetch, failedFetch == remoteWithoutCopy else {
+            return rejection
+        }
+        return .notFetched(failedFetch)
+    }
 
     /// The same for the user, with the root config's own clashing lists. Those count on every run.
     var problem: RootConfigurationProblem? {
-        var rejection = rejection
-        if ownListsClash, rejection?.dropsOnEveryRun != true { rejection = .onlyRulesConflict(rootName) }
-        return rejection.map(problem)
+        var reason = rejectionSoFar
+        if ownListsClash, reason?.dropsOnEveryRun != true { reason = .onlyRulesConflict(rootName) }
+        return reason.map(problem)
     }
 
     /// What the user has to know when the app doesn't offer to repair it: as ``problem``, but with the pulled-in files
@@ -178,8 +203,8 @@ struct RootConfigGraph {
                     + " can't be opened, or \(unreadable.count == 1 ? "isn't" : "aren't") valid YAML."
             )
         }
-        guard let rejection, rejection.dropsOnEveryRun || !ownListsClash else { return nil }
-        return problem(rejection)
+        guard let reason = rejectionSoFar, reason.dropsOnEveryRun || !ownListsClash else { return nil }
+        return problem(reason)
     }
 
     private func problem(_ rejection: RootConfigurationRejection) -> RootConfigurationProblem {
@@ -210,6 +235,7 @@ struct RootConfigGraph {
             writtenAddresses[reference.name] = writtenAddresses[reference.name] ?? reference.written
         } else if node.isRemote {
             references.reject(.remoteNamesLocal(node.name, local: reference.written))
+            isStopped = true
             return
         }
         references.add(
@@ -239,16 +265,24 @@ struct RootConfigGraph {
         copies: ConfigFileCopies
     ) -> Node? {
         guard let file = reference.file else {
-            guard let url = URL(string: reference.name) else { return nil }
             let cached = ConfigTreeDiscovery.remoteConfigCacheURL(for: reference.name, in: workspaceRoot)
-            referenced.append(ConfigTreeDiscovery.remoteConfig(
+            let url = URL(string: reference.name)
+            // SwiftLint doesn't look for a copy when the address isn't valid. That of another can have the same name.
+            if !isStopped, url == nil || !FileManager.default.fileExists(atPath: cached.path) {
+                remoteWithoutCopy = reference.name
+                isStopped = true
+            }
+            guard let url else { return nil }
+            let remote = ConfigTreeDiscovery.remoteConfig(
                 at: url,
                 // Not filled in: a variable may well hold a token.
                 written: reference.written,
                 cachedAt: cached,
                 pulledInFrom: node.folder,
                 position: position
-            ))
+            )
+            referenced.append(remote)
+            isStopped = isStopped || remote.failsInSwiftLint
             return Node(name: reference.name, links: Self.links(in: cached), folder: node.folder, isRemote: true)
         }
         if let config = known[reference.name] {
@@ -262,9 +296,11 @@ struct RootConfigGraph {
         }
         files.append(file)
         guard let source = copies.source(of: file) else { return nil }
+        let loaded = LoadedConfig.read(source)
+        isStopped = isStopped || loaded.failsInSwiftLint
         referenced.append(ConfigTreeDiscovery.referencedFile(
             at: file,
-            loaded: LoadedConfig.read(source),
+            loaded: loaded,
             position: position,
             workspaceRoot: workspaceRoot
         ))

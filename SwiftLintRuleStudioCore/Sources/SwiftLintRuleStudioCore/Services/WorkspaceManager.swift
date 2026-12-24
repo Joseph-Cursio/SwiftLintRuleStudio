@@ -84,6 +84,9 @@ public class WorkspaceManager {
     /// The names the user dismissed the warning about, by the workspace's id. See ``dismiss(_:)``.
     var dismissedCustomRuleNames: [String: [String]] = [:]
 
+    /// The remote configs SwiftLint couldn't fetch, which the analyzer finds out.
+    public let remoteConfigFetches = RemoteConfigFetches()
+
     /// The changes ``openWorkspace(at:)`` and ``canQuit()`` ask about before they leave the open workspace.
     public let unsavedChanges = UnsavedChanges()
 

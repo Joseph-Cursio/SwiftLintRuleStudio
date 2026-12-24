@@ -70,8 +70,8 @@ public struct ConfigTreeDiscovery {
     /// Each `.swiftlint.yml` is parsed with ``YAMLConfigurationEngine``; a config
     /// that fails to parse is still included as a node, with its
     /// ``DiscoveredConfig/parseError`` set so the UI can surface it rather than
-    /// silently dropping it.
-    public func discover(in workspaceRoot: URL) -> ConfigTree {
+    /// silently dropping it. `failedFetch` is what ``RemoteConfigFetches/failure(in:)`` has for the workspace.
+    public func discover(in workspaceRoot: URL, failedFetch: String? = nil) -> ConfigTree {
         let rootComponents = workspaceRoot.standardizedFileURL.pathComponents
         let urls = Self.configFileURLs(in: workspaceRoot)
 
@@ -84,7 +84,8 @@ public struct ConfigTreeDiscovery {
                 of: RootConfigGraph.links(in: root.configPath),
                 at: root.configPath,
                 workspaceRoot: workspaceRoot,
-                known: urls
+                known: urls,
+                failedFetch: failedFetch
             )
         }
 

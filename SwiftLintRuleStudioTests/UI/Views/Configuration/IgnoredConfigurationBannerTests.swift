@@ -24,7 +24,7 @@ struct IgnoredConfigurationBannerTests {
         let texts = try texts(onEveryRun: true)
         #expect(texts.first == "SwiftLint ignores this .swiftlint.yml")
         let message = try #require(texts.last)
-        #expect(message.hasPrefix("base.yml has settings for todo under more than one of its names. The swiftlint"))
+        #expect(message.hasPrefix("base.yml has settings for todo under more than one of its names. SwiftLint uses no"))
         #expect(message.hasSuffix("have no effect until this is fixed."))
     }
 
@@ -33,7 +33,7 @@ struct IgnoredConfigurationBannerTests {
         let texts = try texts(onEveryRun: false)
         #expect(texts.first == "SwiftLint ignores this .swiftlint.yml on some runs")
         let message = try #require(texts.last)
-        #expect(message.contains(" On those runs the swiftlint command falls back"))
+        #expect(message.contains(" On those runs SwiftLint uses no setting"))
         #expect(message.hasSuffix("don't count on those runs."))
     }
 }

@@ -434,6 +434,18 @@ Feature: Which .swiftlint.yml files apply in a folder
         | notice                                                                                      |
         | https://example.com/base.yml isn't shown: SwiftLint fetches it the next time it lints here. |
 
+    Scenario: A parent on the web that SwiftLint couldn't fetch leaves the root out too
+      Given the file .swiftlint.yml:
+        """yaml
+        parent_config: https://example.com/base.yml
+        disabled_rules: [todo]
+        """
+      When the user analyzes the project, and SwiftLint reports nothing
+      Then the layer chain for root is "https://example.com/base.yml (not in effect) ▸ root (not in effect)"
+      And the Config Map says about root:
+        | notice                                                                                                                                                                                                                         |
+        | SwiftLint ignores the root config and every config it pulls in and starts from its defaults. SwiftLint couldn't fetch https://example.com/base.yml when it last linted here, or couldn't save it, and has no copy from before. |
+
     Scenario: One that SwiftLint can't read leaves the root out too
       Given the file .swiftlint.yml:
         """yaml

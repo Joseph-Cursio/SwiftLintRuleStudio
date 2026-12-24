@@ -587,6 +587,8 @@ It covers the workspace's own `.swiftlint.yml` and the configs it pulls in with 
 
 SwiftLint fetches a `parent_config` or `child_config` that is a web address each time it lints, and keeps a copy in the workspace, which is what the app reads. So the app reads the configuration again when an analysis finishes. Until SwiftLint has first fetched the file, the app doesn't know what it sets.
 
+When SwiftLint can't fetch the file, or can't save it in the workspace, and has no copy from before, it ignores the whole `.swiftlint.yml`. After such an analysis, a warning above every section but the **Config Map** says so and names the address. The Config Map says it in its own notice. The warning goes away once an analysis has fetched the file, or when the address changes.
+
 The sandboxed Explorer edition has no network access, so it can't fetch one. It goes by the copy that `swiftlint` left in the workspace when it was last run outside the app.
 
 ### Editing .swiftlint.yml in Another App

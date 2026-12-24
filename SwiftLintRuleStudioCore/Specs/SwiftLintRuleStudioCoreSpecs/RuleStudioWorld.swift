@@ -175,8 +175,11 @@ final class RuleStudioWorld {
     /// Why SwiftLint ignores the file, as the app's warning has it.
     func reasonToIgnoreFile() throws -> RootConfigurationProblem? {
         _ = try requireConfig()
-        return ConfigTreeDiscovery.problemBeyondRepair(at: files.config)
+        return ConfigTreeDiscovery.problemBeyondRepair(at: files.config, failedFetch: failedFetch)
     }
+
+    /// The remote config that SwiftLint couldn't fetch when the app last analyzed the project.
+    var failedFetch: String? { runningApp?.workspaces.remoteConfigFetches.failure(in: files.project) }
 
     private func requireInstalledVersion() throws -> String {
         guard let installedVersion else {

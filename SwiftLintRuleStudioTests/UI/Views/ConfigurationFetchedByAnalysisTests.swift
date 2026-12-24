@@ -56,10 +56,11 @@ final class ConfigurationFetchedByAnalysisTests {
         try text.write(to: file, atomically: true, encoding: .utf8)
     }
 
-    /// The app analyzes, and SwiftLint fetches the remote config, which is `yaml` by now.
-    private func analyze(fetching yaml: String) async throws {
+    /// The app analyzes, and SwiftLint fetches the remote config, which is `yaml` by now, or can't when that is nil.
+    private func analyze(fetching yaml: String?) async throws {
         let copy = ConfigTreeDiscovery.remoteConfigCacheURL(for: Self.reference, in: folder)
         await swiftLint.setLintCommandHandler { _, _ in
+            guard let yaml else { return Data("[]".utf8) }
             try FileManager.default.createDirectory(
                 at: copy.deletingLastPathComponent(), withIntermediateDirectories: true
             )
@@ -111,6 +112,9 @@ final class ConfigurationFetchedByAnalysisTests {
         defer { ViewHosting.expel() }
         #expect(reason() == nil)
 
+        try await analyze(fetching: nil)
+        #expect(reason()?.hasPrefix("SwiftLint couldn't fetch \(Self.reference) when it last linted") == true)
+
         try await analyze(fetching: "only_rules: [todo]\ndisabled_rules: [todo]\n")
         #expect(reason() == "\(Self.reference) has `only_rules` together with `opt_in_rules` or `disabled_rules`.")
 
@@ -145,13 +149,18 @@ final class ConfigurationFetchedByAnalysisTests {
         try write("disabled_rules: [todo]\n", to: "Sub/.swiftlint.yml")
         let viewModel = ConfigMapViewModel(
             workspacePath: folder,
-            ruleKinds: RuleKinds(container.ruleRegistry.rules)
+            ruleKinds: RuleKinds(container.ruleRegistry.rules),
+            remoteConfigFetches: container.workspaceManager.remoteConfigFetches
         )
         try await show(ConfigMapView(viewModel: viewModel, ruleKinds: viewModel.ruleKinds))
         defer { ViewHosting.expel() }
         let sub = try #require(viewModel.treeRows.first { $0.displayName == "Sub" })
         viewModel.select(rowID: sub.id)
         #expect(viewModel.resolvedDisplay?.ruleRows.map(\.id) == ["todo"])
+
+        #expect(viewModel.treeRows.map(\.isNotInEffect) == [false, false])
+        try await analyze(fetching: nil)
+        #expect(viewModel.treeRows.map(\.isNotInEffect) == [true, false])
 
         try await analyze(fetching: "disabled_rules: [force_cast]\n")
         #expect(viewModel.selectedRowID == sub.id)

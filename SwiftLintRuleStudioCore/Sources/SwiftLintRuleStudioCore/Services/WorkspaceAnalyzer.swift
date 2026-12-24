@@ -49,6 +49,7 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
     public let swiftLintCLI: SwiftLintCLIProtocol
     public let violationStorage: ViolationStorageProtocol
     public let fileTracker: FileTracker
+    private let remoteConfigFetches: RemoteConfigFetches
     // The in-flight analyze() call, so that cancelAnalysis() can reach it even
     // though analyze() returns a value.
     private var pendingAnalysis: Task<AnalysisResult, any Error>?
@@ -68,10 +69,12 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
         swiftLintCLI: SwiftLintCLIProtocol,
         violationStorage: ViolationStorageProtocol,
         fileTracker: FileTracker? = nil,
+        remoteConfigFetches: RemoteConfigFetches = RemoteConfigFetches(),
         now: DateProvider = .system
     ) {
         self.swiftLintCLI = swiftLintCLI
         self.violationStorage = violationStorage
+        self.remoteConfigFetches = remoteConfigFetches
         self.now = now
 
         // Create file tracker with cache in app support directory
@@ -107,11 +110,13 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                 let actualConfigPath = self.resolveConfigPath(configPath, workspace: workspace)
                 // One instant for the whole run. Every violation this pass finds was found by
                 // this pass, and stamping them individually made that untrue by microseconds.
-                let report = try await self.runLintAndParse(
-                    configPath: actualConfigPath,
-                    workspacePath: workspace.path,
-                    detectedAt: startedAt
-                )
+                let report = try await self.remoteConfigFetches.recording(in: workspace.path) {
+                    try await self.runLintAndParse(
+                        configPath: actualConfigPath,
+                        workspacePath: workspace.path,
+                        detectedAt: startedAt
+                    )
+                }
                 let violations = report.violations
                 // A run superseded by a newer analyze() (which cancels this one)
                 // must not overwrite the newer run's stored results or UI state.
