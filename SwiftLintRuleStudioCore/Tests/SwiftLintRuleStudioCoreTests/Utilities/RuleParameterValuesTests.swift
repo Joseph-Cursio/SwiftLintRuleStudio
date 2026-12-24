@@ -220,6 +220,89 @@ struct RuleParameterValuesTests {
         #expect(RuleParameterValues.sanitizedArrayItem("with spaces inside") == "with spaces inside")
     }
 
+    // MARK: - Warning and error levels
+
+    private static let limits = [
+        RuleParameter(name: "warning", type: .integer, defaultValue: AnyCodable(120)),
+        RuleParameter(name: "error", type: .integer, defaultValue: AnyCodable(200)),
+        RuleParameter(name: "ignores_urls", type: .boolean, defaultValue: AnyCodable(false)),
+    ]
+
+    private struct LevelCase: Sendable {
+        let file: [String: Int]
+        let written: [String: Int]
+        var hasErrorLevel = true
+
+        var settings: RuleConfiguration { RuleConfiguration(parameters: file.mapValues(AnyCodable.init)) }
+        var writtenValues: [String: AnyCodable] { written.mapValues(AnyCodable.init) }
+    }
+
+    /// SwiftLint 0.65.1 reads each file and what is written for it as the same levels.
+    nonisolated private static let unchanged: [LevelCase] = [
+        LevelCase(file: ["warning": 150, "error": 200], written: ["warning": 150, "error": 200]),
+        LevelCase(file: ["warning": 150, "error": 180], written: ["warning": 150, "error": 180]),
+        LevelCase(file: ["warning": 120, "error": 180], written: ["error": 180]),
+        LevelCase(file: ["warning": 120, "error": 200], written: [:]),
+        LevelCase(file: ["error": 180], written: ["error": 180]),
+        LevelCase(file: ["error": 200], written: [:]),
+        LevelCase(file: [:], written: [:]),
+        LevelCase(file: ["warning": 150], written: ["warning": 150], hasErrorLevel: false),
+        LevelCase(file: ["warning": 120], written: ["warning": 120], hasErrorLevel: false),
+    ]
+
+    @Test("Reading a file and writing it leaves the levels SwiftLint goes by as they are", arguments: unchanged)
+    private func levelsStay(_ testCase: LevelCase) {
+        let values = RuleParameterValues(readFrom: testCase.settings)
+        #expect(values.hasErrorLevel == testCase.hasErrorLevel)
+        #expect(values.overrides(of: Self.limits) == testCase.writtenValues)
+        #expect(values.overrides(of: nil) == testCase.settings.parameters)
+    }
+
+    nonisolated private static let newWarning: [LevelCase] = [
+        LevelCase(file: [:], written: ["warning": 150, "error": 200]),
+        LevelCase(file: ["error": 180], written: ["warning": 150, "error": 180]),
+        LevelCase(file: ["warning": 130], written: ["warning": 150]),
+        LevelCase(file: ["warning": 130, "error": 200], written: ["warning": 150, "error": 200]),
+    ]
+
+    @Test("A new warning level leaves the error level as it is shown", arguments: newWarning)
+    private func newWarningLevel(_ testCase: LevelCase) {
+        var values = RuleParameterValues(readFrom: testCase.settings)
+        values.setValue(150, for: Self.limits[0])
+        #expect(values.overrides(of: Self.limits) == testCase.writtenValues)
+    }
+
+    @Test("Turning the error level off writes the warning level alone, and turning it on brings the default")
+    func errorLevelOffAndOn() {
+        var values = RuleParameterValues(values: ["error": AnyCodable(180)])
+        values.setHasErrorLevel(false)
+        #expect(!values.hasErrorLevel)
+        #expect(values.overrides(of: Self.limits) == ["warning": AnyCodable(120)])
+
+        values.setValue(150, for: Self.limits[0])
+        values.setHasErrorLevel(true)
+        #expect(values.intValue(for: Self.limits[1]) == 200)
+        #expect(values.overrides(of: Self.limits) == ["warning": AnyCodable(150), "error": AnyCodable(200)])
+
+        values.setValue(170, for: Self.limits[1])
+        values.setHasErrorLevel(true)
+        #expect(values.intValue(for: Self.limits[1]) == 170, "It had one already.")
+    }
+
+    @Test("Levels SwiftLint can't read, and an option of another rule called error, are left alone")
+    func otherValues() {
+        let broken = ["warning": AnyCodable("long")]
+        let read = RuleParameterValues(readFrom: RuleConfiguration(parameters: broken))
+        #expect(read.overrides(of: Self.limits) == broken)
+        let onlyWarning = [Self.limits[0]]
+        let values = RuleParameterValues(values: ["warning": AnyCodable(150)])
+        #expect(values.overrides(of: onlyWarning) == values.values)
+
+        #expect(RuleParameterValues.isErrorLevel(Self.limits[1], among: Self.limits))
+        #expect(!RuleParameterValues.isErrorLevel(Self.limits[0], among: Self.limits))
+        #expect(!RuleParameterValues.isErrorLevel(Self.limits[1], among: [Self.limits[1]]))
+    }
+
     // MARK: - Overrides
 
     @Test("overrides(of:) leaves out what is the default, and keeps an option that isn't in the list")

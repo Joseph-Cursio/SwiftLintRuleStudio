@@ -69,7 +69,7 @@ class RuleDetailViewModel {
 
     // MARK: - Properties
 
-    /// As the pane last showed it: the registry can have a newer one when it is shown again.
+    /// As the pane shows it, or last did: the registry can have a newer one when it is shown again.
     var rule: Rule
     /// The folder of the workspace the edits are for.
     let workspace: URL?
@@ -92,7 +92,7 @@ class RuleDetailViewModel {
         let state = RuleDetailState(
             isEnabled: rule.isEnabled,
             severity: rule.severity,
-            parameters: rule.configuredParameters ?? [:]
+            parameters: RuleParameterValues(readFrom: RuleConfiguration(parameters: rule.configuredParameters)).values
         )
         self.original = state
         self.isEnabled = state.isEnabled
@@ -151,7 +151,8 @@ class RuleDetailViewModel {
     /// Returns the subset of `parameterValues` that should be persisted to YAML:
     /// entries whose value differs from the parameter's default. Entries that
     /// match the default are stripped so the workspace YAML only contains real
-    /// overrides.
+    /// overrides, but for the levels SwiftLint reads together; see
+    /// `RuleParameterValues.overrides(of:)`.
     func parametersToPersist() -> [String: AnyCodable] {
         RuleParameterValues(values: parameterValues).overrides(of: rule.parameters)
     }

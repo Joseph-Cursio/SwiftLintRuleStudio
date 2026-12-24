@@ -160,7 +160,8 @@ final class RuleDetailRefreshTests {
         pane.updateEnabled(true)
         try pane.saveConfiguration()
         #expect(try savedConfig().disabledRules?.contains("line_length") != true)
-        #expect(try savedParameters() == ["warning": AnyCodable(90)])
+        // Turning the rule off took its settings along, so the pane shows the default error level since.
+        #expect(try savedParameters() == ["warning": AnyCodable(90), "error": AnyCodable(200)])
     }
 
     @Test("the pane reads the file again however it was changed", arguments: [
@@ -177,7 +178,7 @@ final class RuleDetailRefreshTests {
             object: nil,
             userInfo: userInfo
         )
-        await wait { pane.parameterValues == ["warning": AnyCodable(80)] }
+        await wait { pane.parameterValues["warning"] == AnyCodable(80) }
         #expect(pane.pendingChanges == nil)
     }
 
@@ -226,6 +227,28 @@ final class RuleDetailRefreshTests {
         try container.workspaceManager.createDefaultConfigFile()
         await wait { !pane.parameterValues.isEmpty }
         #expect(pane.pendingChanges == nil)
+    }
+
+    @Test("a save goes by the rule's options once they have loaded, in a pane that was open before")
+    func optionsLoadLater() async throws {
+        try write("reporter: json\n")
+        let withoutOptions = Rule(id: rule.id, name: rule.name, description: "", category: .metrics, isOptIn: false)
+        container.ruleRegistry.setRulesForTesting([withoutOptions])
+        let pane = try #require(await showPanes(1).first)
+        defer { ViewHosting.expel() }
+        #expect(pane.rule.parameters == nil)
+        container.ruleRegistry.setRulesForTesting([rule])
+        await wait { pane.rule.parameters != nil }
+
+        pane.updateParameter("warning", value: AnyCodable(150))
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == ["warning": AnyCodable(150), "error": AnyCodable(200)])
+
+        var values = RuleParameterValues()
+        values.setHasErrorLevel(false)
+        pane.parameterValues = values.values
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == ["warning": AnyCodable(120)])
     }
 
     // MARK: - Two windows

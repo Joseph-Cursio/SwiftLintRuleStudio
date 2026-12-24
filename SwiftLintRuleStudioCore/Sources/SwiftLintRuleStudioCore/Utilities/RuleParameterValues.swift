@@ -14,6 +14,10 @@ import Foundation
 /// resolves typed values for a `RuleParameter`, falling back to the
 /// parameter's `defaultValue` and then to a type-appropriate zero value
 /// when no usable value is available.
+///
+/// An option that is missing has its default. In the file that isn't so for a rule's error level: SwiftLint has none
+/// when the file sets the warning level alone. So here that is a value of its own; see ``init(readFrom:)`` and
+/// ``overrides(of:)``.
 public struct RuleParameterValues: Sendable {
     /// Underlying parameter storage. Reads and writes flow through this dictionary
     /// so callers can round-trip the wrapper back into the source of truth.
@@ -21,6 +25,42 @@ public struct RuleParameterValues: Sendable {
 
     public init(values: [String: AnyCodable] = [:]) {
         self.values = values
+    }
+
+    /// The options `settings`, a rule's settings in the file, has.
+    public init(readFrom settings: RuleConfiguration?) {
+        values = settings?.parameters ?? [:]
+        if values[Self.warningLevel]?.value is Int, values[Self.errorLevel] == nil {
+            values[Self.errorLevel] = Self.noLevel
+        }
+    }
+
+    // MARK: - Warning and Error Levels
+
+    /// Stands for an error level the rule doesn't have. No file has it: SwiftLint takes no `error: null` or the like.
+    private struct NoLevel: Sendable, CustomStringConvertible {
+        let description = "no error level"
+    }
+
+    private static let warningLevel = "warning"
+    private static let errorLevel = "error"
+    private static let noLevel = AnyCodable(NoLevel())
+
+    /// Whether `param` is the error level of a rule with a warning level beside it, which can do without one.
+    public static func isErrorLevel(_ param: RuleParameter, among parameters: [RuleParameter]) -> Bool {
+        param.name == errorLevel && param.type == .integer
+            && parameters.contains { $0.name == warningLevel && $0.type == .integer }
+    }
+
+    /// Whether the rule has an error level. Without one, SwiftLint reports all of its violations as warnings.
+    public var hasErrorLevel: Bool {
+        !(values[Self.errorLevel]?.value is NoLevel)
+    }
+
+    /// Takes the rule's error level away, or gives it the default one if it has none.
+    public mutating func setHasErrorLevel(_ hasLevel: Bool) {
+        guard hasLevel != hasErrorLevel else { return }
+        values[Self.errorLevel] = hasLevel ? nil : Self.noLevel
     }
 
     // MARK: - Typed Readers
@@ -75,9 +115,22 @@ public struct RuleParameterValues: Sendable {
 
     /// The values a save writes: those that differ from the default in `parameters`, SwiftLint's list of the rule's
     /// options, and those of options that aren't in it. Without a list, that is all of them.
+    ///
+    /// The levels are written so that SwiftLint reads them as they are here. Beside a warning level it goes by an
+    /// error level only if the file has one, so that one is written even when it is the default. Without an error
+    /// level, the warning level is written even then: SwiftLint takes both defaults when the file has neither.
     public func overrides(of parameters: [RuleParameter]?) -> [String: AnyCodable] {
         let defaults = Dictionary((parameters ?? []).map { ($0.name, $0.defaultValue) }) { first, _ in first }
-        return values.filter { name, value in value != defaults[name] }
+        var overrides = values.filter { name, value in value != defaults[name] }
+        if !hasErrorLevel {
+            overrides[Self.errorLevel] = nil
+            if defaults[Self.errorLevel] != nil {
+                overrides[Self.warningLevel] = values[Self.warningLevel] ?? defaults[Self.warningLevel]
+            }
+        } else if overrides[Self.warningLevel]?.value is Int, overrides[Self.errorLevel] == nil {
+            overrides[Self.errorLevel] = defaults[Self.errorLevel]
+        }
+        return overrides
     }
 
     // MARK: - Array Item Normalization

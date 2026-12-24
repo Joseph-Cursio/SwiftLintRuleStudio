@@ -82,6 +82,52 @@ final class RuleDetailUnsavedEditsTests {
         #expect(try savedParameters() == ["error": AnyCodable(150)])
     }
 
+    @Test("a new warning level keeps the error level the pane shows, whatever the file has for it by then", arguments: [
+        ("{}\n", "{}\n", ["warning": 90, "error": 200]),
+        ("{}\n", "line_length:\n  error: 150\n", ["warning": 90, "error": 150]),
+        ("line_length:\n  warning: 100\n  error: 200\n", "line_length:\n  warning: 100\n  error: 200\n",
+         ["warning": 90, "error": 200]),
+        ("line_length:\n  warning: 100\n", "line_length:\n  warning: 100\n", ["warning": 90]),
+        ("line_length: 100\n", "line_length:\n  warning: 100\n  error: 150\n", ["warning": 90, "error": 150]),
+        ("line_length:\n  error: 150\n", "line_length:\n  warning: 80\n", ["warning": 90]),
+    ])
+    func newWarningLevel(read: String, laterFile: String, saved: [String: Int]) throws {
+        try write(read)
+        let pane = try loadedPane()
+        pane.updateParameter("warning", value: AnyCodable(90))
+        try write(laterFile)
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == saved.mapValues(AnyCodable.init))
+
+        try pane.loadConfiguration()
+        #expect(pane.pendingChanges == nil)
+    }
+
+    @Test("turning the error level off is an edit, and so is turning it on")
+    func errorLevel() throws {
+        let pane = try loadedPane()
+        #expect(pane.pendingChanges == nil)
+        #expect(!RuleParameterValues(values: pane.parameterValues).hasErrorLevel)
+
+        func setHasErrorLevel(_ hasLevel: Bool) {
+            var values = RuleParameterValues(values: pane.parameterValues)
+            values.setHasErrorLevel(hasLevel)
+            pane.parameterValues = values.values
+        }
+        setHasErrorLevel(true)
+        #expect(pane.pendingChanges != nil)
+        setHasErrorLevel(false)
+        #expect(pane.pendingChanges == nil)
+        setHasErrorLevel(true)
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == ["warning": AnyCodable(100), "error": AnyCodable(200)])
+
+        setHasErrorLevel(false)
+        #expect(pane.pendingChanges != nil)
+        try pane.saveConfiguration()
+        #expect(try savedParameters() == ["warning": AnyCodable(100)])
+    }
+
     @Test("a setting reset in the pane is reset in the file, whatever else changed there")
     func saveResetsASetting() throws {
         let pane = try loadedPane()

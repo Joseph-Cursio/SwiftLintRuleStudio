@@ -26,6 +26,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- A save in Rule Detail no longer removes a rule's error level when it is SwiftLint's default (#308). With `warning: 150` and `error: 200` for `line_length`, changing any option took `error` out, and SwiftLint then reported every long line as a warning. A new warning level now brings the error level along
+- Rule Detail shows when a rule has no error level, because the file sets `warning` alone (#308), and can turn the error level on and off. It showed the default one
 - Simulate Impact in Rule Detail measures the rule with the options a save would write. An option you had put back to its default, without saving yet, still had the value from the file
 - The Config Map says when SwiftLint refuses the root config and the files it pulls in with `parent_config` and `child_config`, and why (#182): they name each other in a circle, one has a second parent or child, a file has `only_rules` beside `opt_in_rules` or `disabled_rules`, a file sets up a rule under two of its names, or a remote file names a local one. SwiftLint uses its defaults then, but the Config Map showed their settings. When the files don't fit together, or the reason is in a `parent_config` or `child_config`, the rule list and the warning about a custom rule with the name of one of SwiftLint's own no longer count what those files say
 - Starting an analysis cancels the one that is running, also when that one had cancelled another. Before, the older one could finish as well, and the app took the newest for done while it was still running

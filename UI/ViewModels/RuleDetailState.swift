@@ -11,7 +11,8 @@ import SwiftLintRuleStudioCore
 struct RuleDetailState: Equatable {
     var isEnabled: Bool
     var severity: Severity?
-    /// Only what the file overrides. The defaults of the others are filled in where they're shown.
+    /// Only what the file overrides, as ``RuleParameterValues`` has it. The defaults of the others are filled in where
+    /// they're shown.
     var parameters: [String: AnyCodable]
 
     /// This state as edits to `original`, made to `latest` instead: whatever wasn't edited is as `latest`
@@ -46,7 +47,7 @@ struct RuleDetailState: Equatable {
             // to defaults at display time via RuleParameterValues. Pre-filling defaults here
             // would cause generateDiff/applyEnabledRule to emit the full default block on save,
             // polluting the workspace YAML with redundant entries.
-            parameters: settings?.parameters ?? [:]
+            parameters: RuleParameterValues(readFrom: settings).values
         )
     }
 }

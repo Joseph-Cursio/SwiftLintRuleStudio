@@ -362,10 +362,74 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           - indentation_width
         """
 
-    # Beside a warning level, SwiftLint goes by an error level only if the file has one. The app leaves 100 out all the
-    # same, since it is the default:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/308
-    @wip
+    # Should the severity be there? It is SwiftLint's own for the rule. The app adds it when the file has nothing for the
+    # rule yet.
+    @undecided
+    Scenario: A rule's first option brings the default severity along
+      Given the .swiftlint.yml:
+        """yaml
+        reporter: json
+        """
+      And SwiftLint prints these options of trailing_whitespace:
+        """yaml
+        trailing_whitespace:
+          severity: warning
+          ignores_empty_lines: false
+          ignores_comments: true
+        """
+      When the user saves these settings of trailing_whitespace:
+        | setting             | value |
+        | ignores_empty_lines | true  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        trailing_whitespace:
+          ignores_empty_lines: true
+          severity: warning
+        """
+
+  # SwiftLint has the default error level when the file sets no level, and none when it sets a warning level alone.
+  Rule: Beside a warning level, a rule has an error level only if the file sets one
+
+    Scenario Outline: The file sets a warning level alone
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length: <settings>
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value     | default |
+        | warning | number  | <warning> | 50      |
+        | error   | number  | none      | 100     |
+
+      Examples:
+        | settings      | warning |
+        | {warning: 60} | 60      |
+        | 60            | 60      |
+        | {warning: 50} | 50      |
+
+    Scenario: The file sets an error level alone
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length:
+          error: 80
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      Then Rule Detail offers these options of function_body_length:
+        | option  | control | value | default |
+        | warning | number  | 50    | 50      |
+        | error   | number  | 80    | 100     |
+
     Scenario: A new warning level leaves the error level as it was
       Given the .swiftlint.yml:
         """yaml
@@ -388,8 +452,6 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           warning: 60
         """
 
-    # The app takes error out, though it isn't what the user changed. The issue is the same.
-    @wip
     Scenario: Another option leaves the error level in the file
       Given the .swiftlint.yml:
         """yaml
@@ -415,30 +477,63 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
           ignores_default_parameters: false
         """
 
-    # Should the severity be there? It is SwiftLint's own for the rule. The app adds it when the file has nothing for the
-    # rule yet.
-    @undecided
-    Scenario: A rule's first option brings the default severity along
+    Scenario Outline: Another option doesn't bring an error level
       Given the .swiftlint.yml:
         """yaml
-        reporter: json
+        function_parameter_count:
+          warning: <warning>
         """
-      And SwiftLint prints these options of trailing_whitespace:
+      And SwiftLint prints these options of function_parameter_count:
         """yaml
-        trailing_whitespace:
-          severity: warning
-          ignores_empty_lines: false
-          ignores_comments: true
+        function_parameter_count:
+          warning: 5
+          error: 8
+          ignores_default_parameters: true
         """
-      When the user saves these settings of trailing_whitespace:
-        | setting             | value |
-        | ignores_empty_lines | true  |
+      When the user saves these settings of function_parameter_count:
+        | setting                    | value |
+        | ignores_default_parameters | false |
       Then the .swiftlint.yml is now:
         """yaml
-        reporter: json
-        trailing_whitespace:
-          ignores_empty_lines: true
-          severity: warning
+        function_parameter_count:
+          warning: <warning>
+          ignores_default_parameters: false
+        """
+
+      Examples:
+        | warning |
+        | 6       |
+        | 5       |
+
+    Scenario: The user takes the error level away, and gives it back
+      Given the .swiftlint.yml:
+        """yaml
+        function_body_length:
+          error: 80
+        """
+      And SwiftLint prints these options of function_body_length:
+        """yaml
+        function_body_length:
+          warning: 50
+          error: 100
+        """
+      When the user saves these settings of function_body_length:
+        | setting | value |
+        | error   | none  |
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length:
+          warning: 50
+        """
+      When the user saves these settings of function_body_length:
+        | setting | value |
+        | warning | 60    |
+        | error   |       |
+      Then the .swiftlint.yml is now:
+        """yaml
+        function_body_length:
+          warning: 60
+          error: 100
         """
 
   Rule: A list is saved whole, once an entry is added or removed

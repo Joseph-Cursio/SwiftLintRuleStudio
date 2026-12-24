@@ -41,6 +41,8 @@ private struct RuleDetailEventHandlers: ViewModifier {
     private func adoptRule(from newRules: [Rule]) {
         if let updatedRule = newRules.first(where: { $0.id == ruleId }) {
             currentRule = updatedRule
+            // The rule's options can load once the pane is open. A save goes by their defaults.
+            viewModel.rule = updatedRule
         }
         rebuildString()
     }

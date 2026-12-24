@@ -8,74 +8,6 @@
 import SwiftLintRuleStudioCore
 import SwiftUI
 
-private struct IntegerParameterRow: View {
-    let param: RuleParameter
-    @Binding var value: Int
-    let hasOverride: Bool
-    let reset: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(param.name)
-                    .font(.body)
-                    .fontWeight(.medium)
-
-                if let desc = param.description {
-                    HelpPopover(text: desc)
-                }
-
-                Spacer()
-            }
-
-            controls
-        }
-    }
-
-    @ViewBuilder
-    private var defaultIndicator: some View {
-        if let defaultInt = param.defaultValue.value as? Int {
-            DefaultIndicator(
-                label: "Default: \(defaultInt)",
-                isOverridden: hasOverride && value != defaultInt,
-                reset: reset
-            )
-        }
-    }
-
-    private var controls: some View {
-        HStack(spacing: 12) {
-            Slider(
-                value: Binding(
-                    get: { Double(value) },
-                    set: { value = Int($0) }
-                ),
-                in: 1...500
-            )
-            .frame(maxWidth: 200)
-            .accessibilityLabel(param.name)
-            .accessibilityValue("\(value)")
-
-            TextField(
-                "Value",
-                value: $value,
-                format: .number
-            )
-            .textFieldStyle(.roundedBorder)
-            .frame(width: 70)
-
-            Stepper("", value: $value, in: 1...10_000)
-                .labelsHidden()
-                .accessibilityLabel(param.name)
-                .accessibilityValue("\(value)")
-
-            Spacer()
-
-            defaultIndicator
-        }
-    }
-}
-
 private struct BooleanParameterRow: View {
     let param: RuleParameter
     @Binding var value: Bool
@@ -247,7 +179,7 @@ private struct ArrayParameterRow: View {
 /// the parameter currently holds an override. Tapping it removes the entry
 /// from the parameter dictionary, causing the editor to fall back to the
 /// schema's default at display time.
-private struct DefaultIndicator: View {
+struct DefaultIndicator: View {
     let label: String
     let isOverridden: Bool
     let reset: () -> Void
@@ -264,7 +196,7 @@ private struct DefaultIndicator: View {
     }
 }
 
-private struct HelpPopover: View {
+struct HelpPopover: View {
     let text: String
     @State private var isShowing = false
 
@@ -311,6 +243,7 @@ struct RuleParameterEditor: View {
             IntegerParameterRow(
                 param: param,
                 value: intBinding(for: param),
+                hasLevel: RuleParameterValues.isErrorLevel(param, among: parameters) ? hasErrorLevel : nil,
                 hasOverride: hasOverride,
                 reset: reset
             )
@@ -342,6 +275,17 @@ struct RuleParameterEditor: View {
     }
 
     // MARK: - Bindings
+
+    private var hasErrorLevel: Binding<Bool> {
+        Binding(
+            get: { RuleParameterValues(values: values).hasErrorLevel },
+            set: { newValue in
+                var resolver = RuleParameterValues(values: values)
+                resolver.setHasErrorLevel(newValue)
+                values = resolver.values
+            }
+        )
+    }
 
     private func intBinding(for param: RuleParameter) -> Binding<Int> {
         Binding(
