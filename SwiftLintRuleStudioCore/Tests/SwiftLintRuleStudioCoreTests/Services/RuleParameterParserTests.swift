@@ -172,6 +172,28 @@ struct RuleParameterParserTests {
         #expect(items[1] as? String == "foo")
     }
 
+    // MARK: - Backslashes
+
+    @Test("backslashes in quoted texts are read as SwiftLint prints them")
+    func readsBackslashes() throws {
+        // The first text is file_name's. YAML would refuse \+ and \d, and read \b, \\ and \n as something else.
+        let cliOutput = #"""
+        Configuration (YAML):
+
+          some_rule:
+            suffix_pattern: "\+.*"
+            pattern: "\bfoo\\n\n"
+            last: "\"
+            excluded: ["\d+", "plain", "a\.b"]
+            symbols: [one\two, three]
+        """#
+        let params = try #require(RuleParameterParser.parseParameters(from: cliOutput, ruleId: "some_rule"))
+        let texts = params.prefix(3).map { $0.defaultValue.value as? String }
+        #expect(texts == [#"\+.*"#, #"\bfoo\\n\n"#, #"\"#])
+        #expect(params[3].defaultValue.value as? [String] == [#"\d+"#, "plain", #"a\.b"#])
+        #expect(params[4].defaultValue.value as? [String] == [#"one\two"#, "three"])
+    }
+
     // MARK: - Placeholder-shaped YAML is rejected (Yams crash regression)
 
     @Test("placeholder YAML with {Name}: keys returns nil instead of crashing Yams")

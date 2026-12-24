@@ -27,7 +27,8 @@ public enum RuleParameterParser {
         // `{Protocol Name}: {Case Name 1}: {warning|error}`). Yams fatal-errors
         // on those, so reject them before they reach the parser.
         guard !looksLikePlaceholderYAML(yamlBlock) else { return nil }
-        guard let root = try? ConfigurationYAML.load(yamlBlock) as? [String: Any] else { return nil }
+        let yaml = escapingBackslashes(in: yamlBlock)
+        guard let root = try? ConfigurationYAML.load(yaml) as? [String: Any] else { return nil }
         // SwiftLint wraps the parameters under the rule id, e.g.
         //   cyclomatic_complexity:
         //     warning: 10
@@ -56,6 +57,19 @@ public enum RuleParameterParser {
             }
         }
         return false
+    }
+
+    /// `yamlBlock` with the backslashes in its quoted texts doubled, as YAML has them.
+    ///
+    /// SwiftLint puts a text in double quotes and leaves it at that. YAML takes a backslash in them for the start of an
+    /// escape: `"\+.*"` is an error, which would lose all of the rule's options, and `"\b"` is another character.
+    static func escapingBackslashes(in yamlBlock: String) -> String {
+        var pieces = yamlBlock.components(separatedBy: "\"")
+        // Every second piece stands between two quotes.
+        for index in stride(from: 1, to: pieces.count, by: 2) {
+            pieces[index] = pieces[index].replacingOccurrences(of: "\\", with: "\\\\")
+        }
+        return pieces.joined(separator: "\"")
     }
 
     /// Extracts the indented YAML block following the "Configuration (YAML):" header,
