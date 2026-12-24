@@ -63,20 +63,28 @@ nonisolated enum MirrorPaths {
         return pattern.hasPrefix("/private/") && isFirmlinked ? String(rest) : pattern
     }
 
+    /// Whether the absolute `path` is in `/tmp`, `/var` or `/etc`, with `/private` before it or not.
+    static func hasTwoSpellings(_ path: String) -> Bool {
+        let plain = unprivate(path)
+        return unprivate("/private" + plain) == plain
+    }
+
     /// `path`, a config's `included` entry or linked config with its variables filled in, as the mirror's
     /// copy of the config in the folder `base` has it. One written absolute, or from `~/` or `${PWD}`,
     /// is written from `base`, as absolute it would name the original there; and an empty one, which
     /// names `base`, as `.`.
     ///
     /// Only a relative path spells `base` with the `/private` macOS hides, and the copy is there too; what
-    /// the config names in `/tmp`, `/var` or `/etc` is then with it.
+    /// the config names in `/tmp`, `/var` or `/etc` is then with it. From any other `base` a relative path that
+    /// climbs to `/private` is written without it, as an absolute one is.
     static func fromFolder(_ path: String, base: String, workspaceRoot: URL) -> String {
         guard !path.isEmpty else { return "." }
         let filled = WorkingDirectoryVariable.starts(path)
             ? workspaceRoot.path + path.dropFirst(WorkingDirectoryVariable.reference.count)
             : path
-        guard filled.hasPrefix("/") || filled.hasPrefix("~/"),
-              let absolute = absolute(filled, base: base) else { return path }
+        guard let absolute = absolute(filled, base: base) else { return path }
+        let isRelative = !filled.hasPrefix("/") && !filled.hasPrefix("~/")
+        guard !isRelative || climbsToPrivate(absolute, base: base) else { return path }
         let endsInSlash = namesFolder(filled)
         let target = unprivate(absolute)
         guard unprivate(base) == base else {
@@ -84,6 +92,12 @@ nonisolated enum MirrorPaths {
             return written(from: base, to: (isHidden ? "/private" : "") + target, endsInSlash: endsInSlash)
         }
         return written(from: base, to: target, endsInSlash: endsInSlash)
+    }
+
+    /// Whether the absolute `path` has a `/private` that ``unprivate(_:)`` drops, and the folder `base` it is
+    /// written from is without.
+    private static func climbsToPrivate(_ path: String, base: String) -> Bool {
+        unprivate(path) != path && unprivate(base) == base
     }
 
     /// Whether SwiftLint takes `path` for a folder by how it is written: `Gen/`, and so `Gen/.` and
@@ -115,48 +129,6 @@ nonisolated enum MirrorPaths {
         return path.isEmpty ? "." : path.joined(separator: "/") + (endsInSlash ? "/" : "")
     }
 
-    /// Where the way down a path leads through the links on it, as far as the mirror must recreate
-    /// them.
-    struct Route {
-        /// The links on the way to a folder that holds the workspace, and that folder's real path.
-        var holders: [MirrorHosted.FolderLink] = []
-        /// The first link to any other folder. What lies past it is in that folder's mirror.
-        var link: String?
-        /// The real folder the way leads to, up to ``link`` when it goes through one.
-        var end = ""
-        /// Whether ``end`` holds the workspace.
-        var endsAboveWorkspace = false
-        /// Whether the last step of the way is a link to a folder.
-        var endsAtLink = false
-        /// How many steps lead to ``link``, or to ``end`` without one.
-        var steps = 0
-        /// Every link on the way, up to ``link``.
-        var links: [String] { holders.map(\.path) + [link].compactMap(\.self) }
-    }
-
-    /// The way down `components` from the folder `base` names, for a workspace at `workspace`.
-    static func route(along components: [String], under base: [String], toward workspace: String) -> Route {
-        var route = Route()
-        var folder = "/" + base.dropFirst().joined(separator: "/")
-        for component in components {
-            folder = asOnDisk([component], under: folder)
-            route.endsAtLink = false
-            route.steps += 1
-            guard let target = folderLinkTarget(folder) else { continue }
-            guard holds(target, workspace) else {
-                route.link = folder
-                route.endsAtLink = route.steps == components.count
-                break
-            }
-            route.holders.append(MirrorHosted.FolderLink(path: folder, target: target))
-            route.endsAtLink = true
-            folder = target
-        }
-        route.end = folder
-        route.endsAboveWorkspace = route.link == nil && holds(folder, workspace)
-        return route
-    }
-
     /// The path of `components` below the folder `base` names, each as the disk spells it: an entry
     /// may differ in case on a volume that ignores it, and the mirror holds a folder once however
     /// many ways its name is written.
@@ -181,11 +153,6 @@ nonisolated enum MirrorPaths {
         }
         guard let item = identity(first) else { return false }
         return item == identity(second)
-    }
-
-    /// Whether `folder` holds `workspace` and isn't it.
-    private static func holds(_ folder: String, _ workspace: String) -> Bool {
-        folder != workspace && MirrorRegions.isInside(workspace, folder)
     }
 
     /// The real path of the folder the symlink at `path` leads to; nil when it isn't one.
@@ -366,9 +333,10 @@ nonisolated enum MirrorPaths {
     }
 
     /// Whether `entry` names anything but where it is written relative to: absolute, from `~/`,
-    /// or climbing above `anchor` on the way.
+    /// or climbing above `anchor` on the way, or to `/private`.
     private static func needsRewriting(_ entry: String, base: String, anchor: String) -> Bool {
         guard !entry.hasPrefix("/"), !entry.hasPrefix("~/") else { return true }
+        if let path = absolute(entry, base: base), climbsToPrivate(path, base: base) { return true }
         let anchorDepth = anchor.split(separator: "/").count
         var depth = base.split(separator: "/").count
         for component in components(of: entry) where component != "." {

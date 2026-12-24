@@ -53,6 +53,29 @@ nonisolated extension WorkspaceMirrorPlan {
         retracedFiles = found.files
     }
 
+    /// Finds what SwiftLint lints in the workspace, to check the mirror against, where a pattern in `excluded` may
+    /// match a path with `/private` in front, and the mirror holds something from `/tmp`, `/var` or `/etc` for a
+    /// workspace elsewhere.
+    ///
+    /// SwiftLint takes with one what it lists in a folder there, by its real path, but not a Swift file an
+    /// `included` entry names or a link leads to, whose path is without `/private`. The mirror has one path for both.
+    mutating func retracePrivatePatterns(_ scope: MirrorScope, outsideEntryLimit limit: Int) throws {
+        guard retracedFiles == nil, !scope.isUnderPrivate,
+              externalFolders.contains(where: { MirrorPaths.hasTwoSpellings($0.original.path) }),
+              let pattern = scope.walk.mergedEntries().excluded.map(\.url.path).first(where: { path in
+                  MirrorLinkReach.hasGlob(path) && (path.hasPrefix("/private/")
+                      || MirrorLinkReach.hasGlob(String(path.split(separator: "/").first ?? "")))
+              }) else { return }
+        guard case .finds(let found) = try scope.walk.run(outsideEntryLimit: limit) else {
+            throw MirrorUnsupportedSetupError(
+                reason: "The configuration's `excluded` has the pattern \(pattern), which may match a path that starts "
+                    + "with /private. SwiftLint may not match every file there with it. Write it relative to the "
+                    + "configuration to simulate."
+            )
+        }
+        retracedFiles = found.files
+    }
+
     /// Recreates the links on the way to the folders `included` entries name beside the
     /// workspace (see ``MirrorHosted``), each pointing at the mirror of its target.
     mutating func placeHostedLinks(_ scope: MirrorScope, regions: MirrorRegions) throws {
