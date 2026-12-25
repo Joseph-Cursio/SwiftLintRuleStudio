@@ -1,10 +1,10 @@
 import Foundation
 
-/// The files of one scenario, in a temporary folder of their own that goes when the scenario does: the project the
-/// app has open, and whatever the app keeps outside it.
+/// The files of one scenario, in a folder of their own that goes when the scenario does: the project the app has open,
+/// and whatever the app keeps outside it. The folder is in the user's caches, unless the scenario asks for a temporary
+/// one: those are under `/private`, where SwiftLint treats some projects differently.
 nonisolated final class ScenarioFiles: Sendable {
-    private let folder = FileManager.default.temporaryDirectory
-        .appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
+    private let folder: URL
 
     /// The folder of the project the app has open.
     var project: URL { folder.appendingPathComponent("Project", isDirectory: true) }
@@ -24,7 +24,9 @@ nonisolated final class ScenarioFiles: Sendable {
     var violations: URL { folder.appendingPathComponent("violations.db") }
 
     /// The project starts as an empty folder. If it can't be made, the first file written to it fails.
-    init() {
+    init(inTemporaryFolder isTemporary: Bool = false) {
+        let place = isTemporary ? FileManager.default.temporaryDirectory : URL.cachesDirectory
+        folder = place.appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
     }
 

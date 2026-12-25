@@ -35,7 +35,8 @@ final class ConfigurationFetchedByAnalysisTests {
             userDefaults: IsolatedUserDefaults.create(for: "ConfigurationFetchedByAnalysis")
         )
         container.onboardingManager.hasCompletedOnboarding = true
-        folder = FileManager.default.temporaryDirectory
+        // Under /private, as the temporary folder is, SwiftLint would still apply the project's own config.
+        folder = URL.cachesDirectory
             .appendingPathComponent("ConfigurationFetchedByAnalysis-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try write("let value = 1\n", to: "File.swift")

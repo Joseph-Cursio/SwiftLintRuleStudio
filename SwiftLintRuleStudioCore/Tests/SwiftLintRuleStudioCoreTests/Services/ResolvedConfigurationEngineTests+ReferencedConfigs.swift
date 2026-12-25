@@ -14,8 +14,8 @@ import Testing
 extension ResolvedConfigurationEngineTests {
     /// A repository whose config opts in `empty_count` and disables `todo`, with a package
     /// opened on its own at `Packages/Foo` that inherits it.
-    private func makePackageWorkspace() throws -> (repository: URL, workspace: URL) {
-        let repository = try makeWorkspace()
+    private func makePackageWorkspace(inCaches: Bool = false) throws -> (repository: URL, workspace: URL) {
+        let repository = try makeWorkspace(inCaches: inCaches)
         try writeConfig("opt_in_rules:\n  - empty_count\ndisabled_rules:\n  - todo\n", at: "", in: repository)
         try writeConfig(
             "parent_config: ../../.swiftlint.yml\ndisabled_rules:\n  - force_cast\n",
@@ -206,7 +206,7 @@ extension ResolvedConfigurationEngineTests {
     @Test("a pulled-in config SwiftLint can't read costs the whole root configuration")
     @MainActor
     func testUnreadableParentConfig() throws {
-        let (repository, workspace) = try makePackageWorkspace()
+        let (repository, workspace) = try makePackageWorkspace(inCaches: true)
         defer { cleanup(repository) }
         try writeConfig("disabled_rules: [todo\n", at: "", in: repository)
         try writeConfig(
@@ -234,7 +234,7 @@ extension ResolvedConfigurationEngineTests {
     @Test("beside a config SwiftLint can't read, a folder's config the root pulls in is a nested one again")
     @MainActor
     func testUnreadableChildConfigBesideANestedOne() throws {
-        let workspace = try makeWorkspace()
+        let workspace = try makeWorkspace(inCaches: true)
         defer { cleanup(workspace) }
         try writeConfig("child_config: Sub/.swiftlint.yml\nopt_in_rules: [empty_count]\n", at: "", in: workspace)
         try writeConfig(

@@ -14,8 +14,8 @@ import Testing
 extension ConfigMapPresenterTests {
     /// A package opened on its own at `Packages/Foo`, pulling in its repository's config and a
     /// remote config SwiftLint hasn't fetched yet.
-    private func makePackageWorkspace() throws -> (repository: URL, workspace: URL) {
-        let repository = try makeWorkspace()
+    private func makePackageWorkspace(inCaches: Bool = false) throws -> (repository: URL, workspace: URL) {
+        let repository = try makeWorkspace(inCaches: inCaches)
         try writeConfig("disabled_rules:\n  - todo\nexcluded:\n  - Pods\n", at: "", in: repository)
         try writeConfig(
             "parent_config: ../../.swiftlint.yml\nchild_config: https://example.com/strict.yml\n"
@@ -87,7 +87,7 @@ extension ConfigMapPresenterTests {
     @Test("a pulled-in config SwiftLint can't read marks the root's layers as not in effect, and says why")
     @MainActor
     func testIgnoredRootConfiguration() throws {
-        let (repository, workspace) = try makePackageWorkspace()
+        let (repository, workspace) = try makePackageWorkspace(inCaches: true)
         defer { cleanup(repository) }
         try writeConfig("disabled_rules: [todo\n", at: "", in: repository)
         let configTree = tree(in: workspace)
@@ -163,7 +163,7 @@ extension ConfigMapPresenterTests {
     ])
     @MainActor
     func testRefusedRootConfiguration(root: String, base: String, notice: String) throws {
-        let workspace = try makeWorkspace()
+        let workspace = try makeWorkspace(inCaches: true)
         defer { cleanup(workspace) }
         try writeConfig(root + "disabled_rules: [todo]\n", at: "", in: workspace)
         try base.write(to: workspace.appendingPathComponent("base.yml"), atomically: true, encoding: .utf8)
@@ -183,7 +183,7 @@ extension ConfigMapPresenterTests {
     @Test("configs SwiftLint drops on some runs show as in effect, and the notice says so")
     @MainActor
     func testRootConfigurationRefusedOnSomeRuns() throws {
-        let workspace = try makeWorkspace()
+        let workspace = try makeWorkspace(inCaches: true)
         defer { cleanup(workspace) }
         let files = [
             ".swiftlint.yml": "parent_config: one/base.yml\ndisabled_rules: [todo]\n",

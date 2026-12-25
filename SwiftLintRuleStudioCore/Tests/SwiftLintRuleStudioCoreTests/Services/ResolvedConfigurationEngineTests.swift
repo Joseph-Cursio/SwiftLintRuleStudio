@@ -16,10 +16,11 @@ struct ResolvedConfigurationEngineTests {
 
     // MARK: - Helpers
 
-    func makeWorkspace() throws -> URL {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ResolvedConfigTests", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    /// In the temporary folder, which is under `/private`, unless it is to be in the user's caches. SwiftLint applies a
+    /// root config whose configuration it drops only in the first (``ConfigTree/appliesRootConfigAlone``).
+    func makeWorkspace(inCaches: Bool = false) throws -> URL {
+        let root = (inCaches ? URL.cachesDirectory : FileManager.default.temporaryDirectory)
+            .appendingPathComponent("ResolvedConfigTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root
     }
