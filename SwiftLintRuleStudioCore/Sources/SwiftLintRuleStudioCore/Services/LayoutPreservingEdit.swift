@@ -260,9 +260,9 @@ enum LayoutPreservingEdit {
     /// A value no other value equals, for a section that doesn't parse.
     private struct Unparseable {}
 
-    /// The value a section gives its key.
+    /// The value a section gives its key. The line break at its end is part of a text such as `regex: |`.
     static func value(of section: LayoutSection) -> Any {
-        let text = ([section.keyLine] + section.core).joined(separator: "\n")
+        let text = ([section.keyLine] + section.core).joined(separator: "\n") + "\n"
         guard let mapping = load(text) as? [String: Any], let value = mapping[section.key] else {
             return Unparseable()
         }

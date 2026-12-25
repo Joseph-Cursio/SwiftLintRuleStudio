@@ -124,4 +124,12 @@ struct YAMLConfigTextWithHashTests {
 
         #expect(try saved(yaml, by: .save) == yaml + "opt_in_rules:\n  - empty_count\n")
     }
+
+    @Test("a section that ends with a text of several lines stays as it was", arguments: ["|", "|-", ">"])
+    func keepsSectionsThatEndWithText(header: String) throws {
+        let rule = "    no_foo:\n        # Why\n        regex: \(header)\n            foo\n            bar\n\n"
+        let yaml = "custom_rules:\n\(rule)# Later\ntodo: error\n"
+
+        #expect(try saved(yaml, by: .save) == yaml + "\nopt_in_rules:\n  - empty_count\n")
+    }
 }
