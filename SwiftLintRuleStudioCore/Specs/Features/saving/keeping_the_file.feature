@@ -236,6 +236,31 @@ Feature: What a save changes in the file, and what it leaves as it was
           ignores_comments: true
         """
 
+    Scenario: A setting that is commented out below the others
+      Given the .swiftlint.yml:
+        """yaml
+        line_length:
+          # Agreed in May
+          warning: 120
+          # Nobody reads this far
+          error: 200
+          # ignores_urls: true
+        reporter: json
+        """
+      When the user saves these settings of line_length:
+        | setting | value |
+        | warning | 140   |
+      Then the .swiftlint.yml is now:
+        """yaml
+        line_length:
+          # Agreed in May
+          warning: 140
+          # Nobody reads this far
+          error: 200
+          # ignores_urls: true
+        reporter: json
+        """
+
     # SwiftLint refuses a setting of the wrong type, so "15.0" can't lose its quotes.
     Scenario: The other settings keep their type
       Given the .swiftlint.yml:

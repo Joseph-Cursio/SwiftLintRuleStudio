@@ -16,15 +16,17 @@ enum LayoutPreservingEdit {
     /// sections only `regenerated` has are appended. Nil when either text isn't a plain
     /// block mapping, or when nothing at all would be left.
     ///
-    /// `aliases` says which sections that use another's anchor are regenerated whatever they hold.
+    /// `regenerated` has no comments. `comments` are those of the configuration by the key they are above, as
+    /// ``YAMLConfigurationEngine/comments(in:holding:)`` finds them. `aliases` says which sections that use
+    /// another's anchor are regenerated whatever they hold.
     static func text(
         editing existing: String,
         toMatch regenerated: String,
+        comments: [String: String] = [:],
         aliases: Aliases = .kept
     ) -> String? {
-        // An empty configuration is regenerated as `{}`, which has no sections.
-        let target = isEmptyConfiguration(regenerated) ? [] : LayoutDocument(regenerated)?.sections
-        guard var document = LayoutDocument(existing), let target else { return nil }
+        guard var document = LayoutDocument(existing),
+              let target = sections(of: regenerated, below: comments) else { return nil }
         let targetSections = Dictionary(uniqueKeysWithValues: target.map { ($0.key, $0) })
         let values = aliases == .writtenOut ? [:] : load(existing) as? [String: Any] ?? [:]
         let merged = aliases == .writtenOut
@@ -73,13 +75,6 @@ enum LayoutPreservingEdit {
         return document.text
     }
 
-    /// What's left of a file once it has no sections: its `lines` before the first one, without
-    /// the blank lines that set them apart from it if `trimmed`. Nil when they're all blank.
-    private static func textWithoutSections(_ lines: [String], trimmed: Bool) -> String? {
-        guard let last = lines.lastIndex(where: { !isBlank($0) }) else { return nil }
-        return (trimmed ? lines[...last] : lines[...]).joined(separator: "\n") + "\n"
-    }
-
     /// `section`, whose value is `current`, changed as little as possible to hold `target`'s value.
     private static func edit(
         _ section: LayoutSection,
@@ -103,6 +98,7 @@ enum LayoutPreservingEdit {
             leading: section.leading,
             keyLine: target.keyLine,
             core: target.core,
+            end: YAMLConfigurationEngine.comments(section.end, fittingBelow: [target.keyLine] + target.core),
             tail: section.tail
         )
     }
@@ -263,7 +259,7 @@ enum LayoutPreservingEdit {
     /// The value a section gives its key. The line break at its end is part of a text such as `regex: |`, and
     /// the blank lines there are part of one such as `regex: |+`.
     static func value(of section: LayoutSection) -> Any {
-        let text = ([section.keyLine] + section.core + section.tail).joined(separator: "\n") + "\n"
+        let text = ([section.keyLine] + section.core + section.end + section.tail).joined(separator: "\n") + "\n"
         guard let mapping = load(text) as? [String: Any], let value = mapping[section.key] else {
             return Unparseable()
         }

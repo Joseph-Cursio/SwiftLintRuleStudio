@@ -52,7 +52,7 @@ public extension YAMLConfigurationEngine {
     /// The indices of the lines that start with `#` and are part of a text, not comments.
     ///
     /// Reads the lines once more with a number after each `#`: those of comments aren't in the tree.
-    private static func hashLinesOfText(among lines: [String], holding node: Node) -> Set<Int> {
+    internal static func hashLinesOfText(among lines: [String], holding node: Node) -> Set<Int> {
         let texts = scalars(in: node)
         guard texts.contains(where: { $0.contains("#") }) else { return [] }
         // A character for private use, one that is in no text.
@@ -70,7 +70,7 @@ public extension YAMLConfigurationEngine {
         })
     }
 
-    private static func startsWithHash(_ line: String) -> Bool {
+    internal static func startsWithHash(_ line: String) -> Bool {
         line.trimmingCharacters(in: .whitespaces).hasPrefix("#")
     }
 
@@ -114,20 +114,24 @@ public extension YAMLConfigurationEngine {
         let lines = yaml.components(separatedBy: .newlines)
         let commented = lines.enumerated().flatMap { index, line -> [String] in
             guard let comment = topLevelKey(in: line).flatMap({ config.comments[$0] }) else { return [line] }
-            let deepest = blockScalarColumn(endingAbove: index, in: lines) ?? .max
-            let block = comment.components(separatedBy: "\n").map { comment in
-                let indent = comment.prefix(while: \.isWhitespace).count
-                // In spaces, as YAML allows no tab here.
-                return String(repeating: " ", count: min(indent, deepest)) + comment.dropFirst(indent)
-            }
-            return block + [line]
+            return comments(comment.components(separatedBy: "\n"), fittingBelow: lines[..<index]) + [line]
         }
         return commented.joined(separator: "\n")
     }
 
-    /// The column of the line that opens the block scalar right above the line at `index`, if there is one.
-    private static func blockScalarColumn(endingAbove index: Int, in lines: [String]) -> Int? {
-        lines[..<index].reduce(nil) { open, line in
+    /// `comments`, no deeper than the key of the block scalar that `lines` end with, if they do.
+    internal static func comments(_ comments: [String], fittingBelow lines: ArraySlice<String>) -> [String] {
+        let deepest = blockScalarColumn(endingAt: lines) ?? .max
+        return comments.map { comment in
+            let indent = comment.prefix(while: \.isWhitespace).count
+            // In spaces, as YAML allows no tab here.
+            return String(repeating: " ", count: min(indent, deepest)) + comment.dropFirst(indent)
+        }
+    }
+
+    /// The column of the line that opens the block scalar at the end of `lines`, if there is one.
+    private static func blockScalarColumn(endingAt lines: ArraySlice<String>) -> Int? {
+        lines.reduce(nil) { open, line in
             let trimmed = line.drop { $0 == " " }
             let column = line.count - trimmed.count
             if let open, trimmed.isEmpty || column > open { return open }

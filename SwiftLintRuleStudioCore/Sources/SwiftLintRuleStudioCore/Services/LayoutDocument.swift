@@ -6,19 +6,24 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 /// One top-level key and the lines that belong to it.
 struct LayoutSection {
     let key: String
-    /// Column-0 comment lines directly above the key line.
+    /// Column-0 comment lines directly above the key line. In a section to write, all the comments that the
+    /// configuration has above the key, those further in or set apart by a blank line too.
     var leading: [String]
     var keyLine: String
     /// The value's lines below the key line.
     var core: [String]
+    /// The comments after the value that are further in, so about it, such as an entry that is commented out, with
+    /// what is between them.
+    var end: [String] = []
     /// Blank lines and column-0 comments after the value, up to the next section.
     var tail: [String]
 
-    var lines: [String] { leading + [keyLine] + core + tail }
+    var lines: [String] { leading + [keyLine] + core + end + tail }
 
     /// The comments of `dropped` sections that `target` has above this section's key and this
     /// section doesn't, in `target`'s order: the configuration moved them there, as the repair of
@@ -93,6 +98,27 @@ struct LayoutDocument {
                 core: core,
                 tail: tail
             )
+        }
+        separateEnds(from: lines, keyLines: keyLines.map(\.index))
+    }
+
+    /// Takes the comments at the end of each section out of its core. A text of several lines can end with a line that
+    /// starts with `#` too, which only the tree tells.
+    private mutating func separateEnds(from lines: [String], keyLines: [Int]) {
+        guard sections.contains(where: { $0.core.last.map(YAMLConfigurationEngine.startsWithHash) ?? false }),
+              let node = try? ConfigurationYAML.compose(text) else { return }
+        let texts = YAMLConfigurationEngine.hashLinesOfText(among: lines, holding: node)
+        for (position, keyLine) in keyLines.enumerated() {
+            let core = sections[position].core
+            let first = core.indices.reversed()
+                .prefix { index in
+                    LayoutPreservingEdit.isBlank(core[index])
+                        || YAMLConfigurationEngine.startsWithHash(core[index]) && !texts.contains(keyLine + 1 + index)
+                }
+                .last { !LayoutPreservingEdit.isBlank(core[$0]) }
+            guard let first else { continue }
+            sections[position].end = Array(core[first...])
+            sections[position].core = Array(core[..<first])
         }
     }
 

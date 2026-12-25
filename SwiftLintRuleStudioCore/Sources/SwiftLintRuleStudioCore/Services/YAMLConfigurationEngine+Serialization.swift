@@ -6,6 +6,10 @@ extension YAMLConfigurationEngine {
     /// key order from the loaded file when possible so that round-tripping a
     /// user's `.swiftlint.yml` doesn't reorganize their layout.
     public static func serialize(_ config: YAMLConfig) throws -> String {
+        try reinsertComments(into: serializeWithoutComments(config), config: config)
+    }
+
+    private static func serializeWithoutComments(_ config: YAMLConfig) throws -> String {
         do {
             let pairs = try orderedTopLevelPairs(for: config)
             let mapping = Node.Mapping(pairs)
@@ -14,8 +18,7 @@ extension YAMLConfigurationEngine {
             // Yams ends a file that has a text such as `regex: |+` anywhere in it with this line. A config needs
             // none, and `LayoutDocument` takes no file that has one.
             if yamlString.hasSuffix("\n...\n") { yamlString.removeLast("...\n".count) }
-            let indented = Self.indentBlockSequences(in: yamlString)
-            return reinsertComments(into: indented, config: config)
+            return Self.indentBlockSequences(in: yamlString)
         } catch {
             throw YAMLConfigError.serializationError(error.localizedDescription)
         }
@@ -34,12 +37,13 @@ extension YAMLConfigurationEngine {
     /// another's anchor is copied too, unless the anchor is gone or stands for something else by now.
     /// A file left with comments but no settings is the same as the `{}` regenerated for it.
     static func serialize(_ config: YAMLConfig, preservingLayoutOf existing: String?) throws -> String {
-        let regenerated = try serialize(config)
-        guard let existing else { return regenerated }
+        let regenerated = try serializeWithoutComments(config)
+        guard let existing else { return reinsertComments(into: regenerated, config: config) }
         for aliases in LayoutPreservingEdit.Aliases.allCases {
             let edited = LayoutPreservingEdit.text(
                 editing: existing,
                 toMatch: regenerated,
+                comments: config.comments,
                 aliases: aliases
             )
             guard let edited,
@@ -51,7 +55,7 @@ extension YAMLConfigurationEngine {
                       ) else { continue }
             return edited
         }
-        return regenerated
+        return reinsertComments(into: regenerated, config: config)
     }
 
     /// Re-indent block-sequence items two spaces under their parent key.
