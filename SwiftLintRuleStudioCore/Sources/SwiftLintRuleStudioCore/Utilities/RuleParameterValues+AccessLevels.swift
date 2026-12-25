@@ -15,7 +15,7 @@ extension RuleParameterValues {
     /// is the default.
     mutating func readAccessLevels() {
         let warning = values[Self.warningLevel]?.value
-        let isEmptyList = (warning as? [Any])?.isEmpty == true
+        let isEmptyList = YAMLTaggedValue.entries(of: warning)?.isEmpty == true
         if hasErrorAccessLevels, warning == nil || isEmptyList || warning is YAMLNullOrDate {
             values[Self.warningLevel] = AnyCodable([String]())
         } else if isEmptyList {
@@ -55,9 +55,9 @@ extension RuleParameterValues {
             == Self.accessLevels(in: other.values[Self.warningLevel] ?? defaultLevels)
     }
 
-    /// The levels in `value`, a list or a single one. Nil if it has anything else.
+    /// The levels in `value`, a list, a set or a single one. Nil if it has anything else.
     private static func accessLevels(in value: AnyCodable?) -> [String]? {
-        let levels = value?.value as? [String] ?? (value?.value as? String).map { [$0] }
+        let levels = YAMLTaggedValue.entries(of: value?.value) as? [String] ?? (value?.value as? String).map { [$0] }
         return levels.flatMap { RuleOptionForm.accessLevels.isSuperset(of: $0) ? $0 : nil }
     }
 }

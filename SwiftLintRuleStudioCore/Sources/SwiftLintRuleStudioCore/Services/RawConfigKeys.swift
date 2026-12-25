@@ -14,7 +14,7 @@ import SwiftLintCLISeam
 ///
 /// `YAMLConfigurationEngine` reads `included` and `excluded` the same way, but it is bound to
 /// the main actor, and the mirror is planned off it; so the few keys the plan needs are read
-/// here, as SwiftLint reads them: a list of strings, or one string as a list of one.
+/// here, as SwiftLint reads them: a list or a set of strings, or one string as a list of one.
 nonisolated struct RawConfigKeys: Sendable {
     let excluded: [String]
     let included: [String]
@@ -30,7 +30,7 @@ nonisolated struct RawConfigKeys: Sendable {
     /// A rule with settings under more than one of its names, which SwiftLint rejects.
     let ruleConfiguredTwice: String?
     /// Whether SwiftLint surely reads the keys that decide the files the same. Not when one holds
-    /// anything but text: SwiftLint ignores a list with a number in it, but reads a `!!set`.
+    /// anything but text: SwiftLint ignores a list with a number in it.
     let isExact: Bool
 
     /// The keys of the config at `url`, or nil when it can't be read or isn't YAML. SwiftLint takes
@@ -65,17 +65,18 @@ nonisolated struct RawConfigKeys: Sendable {
             .filter { $0.value.count > 1 }.keys.min()
     }
 
-    /// Whether `value` is missing, text, or, when `orList`, a list of nothing else.
+    /// Whether `value` is missing, text, or, when `orList`, a list or a set of nothing else.
     private static func isText(_ value: Any?, orList: Bool) -> Bool {
         guard let value, !(value is NSNull), !(value is String) else { return true }
-        return orList && (value as? [Any])?.allSatisfy { $0 is String } == true
+        return orList && (value is Set<String> || (value as? [Any])?.allSatisfy { $0 is String } == true)
     }
 
-    /// A key's value as SwiftLint takes it: a list of strings, or one string as a list of one.
+    /// A key's value as SwiftLint takes it: a list or a set of strings, or one string as a list of one.
     /// A list with anything but strings in it — `2024`, unquoted — SwiftLint doesn't read at
     /// all, so neither is it read here: keeping its strings would apply a list SwiftLint ignores.
     private static func strings(_ value: Any?) -> [String] {
         if let string = value as? String { return [string] }
+        if let set = value as? Set<String> { return set.sorted() }
         guard let list = value as? [Any] else { return [] }
         let strings = list.compactMap { $0 as? String }
         return strings.count == list.count ? strings : []

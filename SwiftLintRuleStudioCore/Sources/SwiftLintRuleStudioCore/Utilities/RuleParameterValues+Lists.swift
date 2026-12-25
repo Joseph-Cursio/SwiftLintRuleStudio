@@ -17,7 +17,7 @@ extension RuleParameterValues {
         case number
         /// Lists of texts, such as the kinds of declaration that share a place in `type_contents_order`.
         case list
-        /// Blocks, such as a `min` and a `max`. The editor can't make one.
+        /// Blocks, such as a `min` and a `max`, or a ``YAMLTaggedValue``. The editor can't make one.
         case block
     }
 
@@ -36,7 +36,7 @@ extension RuleParameterValues {
         if !defaults.isEmpty, defaults.allSatisfy({ $0 is Int || $0 is Double }) {
             return .number
         }
-        if entries.contains(where: { $0 is [String: Any] }) {
+        if entries.contains(where: { $0 is [String: Any] || $0 is YAMLTaggedValue }) {
             return .block
         }
         return entries.contains { $0 is [Any] } ? .list : .text
@@ -68,12 +68,13 @@ extension RuleParameterValues {
         setValue(Self.repaired(remaining, kind: kind), for: param)
     }
 
-    /// The entries of `param`. A single value in the file is a list of one, as it is to SwiftLint.
+    /// The entries of `param`. A single value in the file is a list of one, as it is to SwiftLint. A `!!set` is a list
+    /// too, which SwiftLint takes for any option it takes the set for.
     private func entries(for param: RuleParameter) -> [Any] {
         guard let stored = values[param.name]?.value, !(stored is YAMLNullOrDate) else {
             return param.defaultValue.value as? [Any] ?? []
         }
-        return stored as? [Any] ?? [stored]
+        return YAMLTaggedValue.entries(of: stored) ?? [stored]
     }
 
     /// The entry `text` stands for, or nil if there is none of this kind.
@@ -106,7 +107,7 @@ extension RuleParameterValues {
     private static func repaired(_ entries: [Any], kind: EntryKind) -> [Any] {
         entries.map { entry in
             guard let text = entry as? String else {
-                let isScalar = !(entry is [Any] || entry is [String: Any])
+                let isScalar = !(entry is [Any] || entry is [String: Any] || entry is YAMLTaggedValue)
                 return kind == .text && isScalar ? AnyCodable(entry).displayText : entry
             }
             switch kind {
