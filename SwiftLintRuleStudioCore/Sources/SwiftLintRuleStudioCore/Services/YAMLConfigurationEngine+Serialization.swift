@@ -167,7 +167,7 @@ extension YAMLConfigurationEngine {
     }
 
     /// The lists the config has, by their keys: each a sequence, or one string where the file has it so
-    /// (see ``YAMLConfig/singleStringLists``).
+    /// (see ``YAMLConfig/singleStringLists``), or a `!!set` where it has that (see ``YAMLConfig/writtenSets``).
     private static func listNodes(of config: YAMLConfig) throws -> [String: Node] {
         let lists = [
             "included": config.included,
@@ -178,6 +178,10 @@ extension YAMLConfigurationEngine {
             "only_rules": config.onlyRules,
         ]
         return try lists.compactMapValues(\.self).reduce(into: [:]) { nodes, list in
+            if let set = config.writtenSets[list.key], set.setEntries == list.value {
+                nodes[list.key] = try set.represented()
+                return
+            }
             let node = try Node(list.value)
             let isSingle = list.value.count == 1 && config.singleStringLists.contains(list.key)
             nodes[list.key] = isSingle ? node.sequence?.first ?? node : node

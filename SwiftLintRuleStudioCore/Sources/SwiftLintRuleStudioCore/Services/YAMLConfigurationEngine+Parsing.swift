@@ -63,6 +63,8 @@ extension YAMLConfigurationEngine {
             config.writtenSeverities = YAMLConfig.writtenSeverities(in: dict)
             config.writtenSwitches = YAMLConfig.writtenSwitches(in: dict)
             config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
+            config.writtenSets = dict.compactMapValues { $0 as? YAMLTaggedValue }
+                .filter { Self.listKeys.contains($0.key) }
 
             // Layout, recovered from the raw text rather than the tree.
             config.comments = Self.comments(in: yaml, holding: node)
@@ -72,6 +74,7 @@ extension YAMLConfigurationEngine {
                 config.keyOrder = config.keyOrder.map { $0 == "enabled_rules" ? "opt_in_rules" : $0 }
                 config.comments["opt_in_rules"] = config.comments.removeValue(forKey: "enabled_rules")
                 if dict["enabled_rules"] is String { config.singleStringLists.insert("opt_in_rules") }
+                config.writtenSets["opt_in_rules"] = dict["enabled_rules"] as? YAMLTaggedValue
             }
 
             return config
@@ -175,7 +178,7 @@ extension YAMLConfigurationEngine {
         config.onlyRules = stringList(dict["only_rules"])
     }
 
-    /// A list of rules or paths as SwiftLint reads it: a sequence, or a single string as a
+    /// A list of rules or paths as SwiftLint reads it: a sequence, a `!!set`, or a single string as a
     /// one-entry list.
     ///
     /// Reading only sequences turned `only_rules: force_cast` into no list, and the key is
@@ -186,7 +189,7 @@ extension YAMLConfigurationEngine {
     /// SwiftLint reads no list in a key with no value (every entry commented out, or `~`), nor in
     /// one with anything but text in it: a number, `true`, a date or an empty item.
     private static func stringList(_ value: Any?) -> [String]? {
-        (value as? [String]) ?? (value as? String).map { [$0] }
+        (value as? [String]) ?? (value as? String).map { [$0] } ?? (value as? YAMLTaggedValue)?.setEntries
     }
 
     /// The nodes of the lists, and the reporter, that the file has a value for but `parsed` has

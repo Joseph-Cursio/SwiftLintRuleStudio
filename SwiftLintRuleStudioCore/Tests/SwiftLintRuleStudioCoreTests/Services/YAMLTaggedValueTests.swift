@@ -59,6 +59,28 @@ struct YAMLTaggedValueTests {
         #expect(try asSwiftLintReads(written) == asSwiftLintReads(yaml))
     }
 
+    @Test("a set is a list where SwiftLint wants one, and becomes one in the file when it changes", arguments: [
+        "included", "excluded", "disabled_rules", "opt_in_rules", "analyzer_rules", "only_rules",
+        "enabled_rules",
+    ])
+    func readsSetsAsLists(key: String) throws {
+        let config = try YAMLConfigurationEngine.parse("\(key): !!set {todo, nesting}\n")
+        let name = key == "enabled_rules" ? "opt_in_rules" : key
+        var changed = config
+        changed.disabledRules?.append("line_length")
+        changed.optInRules?.append("line_length")
+        changed.analyzerRules?.append("line_length")
+        changed.onlyRules?.append("line_length")
+        changed.included?.append("line_length")
+        changed.excluded?.append("line_length")
+
+        let written = try YAMLConfigurationEngine.serialize(config)
+        #expect(try asSwiftLintReads(written) == "{\(name): set [\"nesting\", \"todo\"]}")
+        #expect(
+            try YAMLConfigurationEngine.serialize(changed) == "\(name):\n  - todo\n  - nesting\n  - line_length\n"
+        )
+    }
+
     @Test("changing another option of the rule keeps the set")
     func keepsSetOnSave() throws {
         let yaml = "identifier_name:\n  excluded: !!set {ab, cd}\n  min_length: 4\n"
@@ -78,6 +100,18 @@ struct YAMLTaggedValueTests {
     func keepsLayout(value: String, section: String) throws {
         let yaml = section + value
         var config = try YAMLConfigurationEngine.parse(yaml)
+        config.disabledRules = ["todo"]
+
+        let saved = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
+        #expect(saved == yaml + "disabled_rules:\n  - todo\n")
+    }
+
+    @Test("a save leaves a set of paths, and what uses its anchor, as they were")
+    func keepsAnchoredSets() throws {
+        let yaml = "excluded: &paths !!set {Pods, Tests}\nincluded: *paths\n"
+            + "identifier_name:\n  # Why\n  excluded: *paths\n"
+        var config = try YAMLConfigurationEngine.parse(yaml)
+        #expect(config.excluded == ["Pods", "Tests"])
         config.disabledRules = ["todo"]
 
         let saved = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
@@ -198,6 +232,19 @@ struct YAMLTaggedValueTests {
         #expect(try rejected("!!binary YWI=") == ["file_name"])
     }
 
+    @Test("sets of rules can clash, as lists do")
+    func findsClashingSets() throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "Sets-\(UUID().uuidString).yml")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let yaml = "only_rules: !!set {todo}\ndisabled_rules: !!set {todo}\nexcluded: !!set {Pods}\n"
+        try yaml.write(to: file, atomically: true, encoding: .utf8)
+        let keys = try #require(RawConfigKeys.read(file))
+
+        #expect(keys.hasOnlyRulesConflict)
+        #expect(keys.isExact)
+        #expect(keys.excluded == ["Pods"])
+    }
+
     /// The configs of a workspace, and the files where SwiftLint finds violations of `identifier_name`. Each file
     /// has `let ab = 1`.
     nonisolated struct Setup: Sendable, CustomTestStringConvertible {
@@ -215,6 +262,11 @@ struct YAMLTaggedValueTests {
             folder: "identifier_name: {excluded: !!set {ab}}\n",
             violations: ["B.swift"]
         ),
+        Setup(root: "excluded: !!set {Sources}\n", violations: ["B.swift"]),
+        Setup(root: "included: !!set {Sources}\n", violations: ["A.swift"]),
+        // `C.swift` is outside the workspace.
+        Setup(root: "included: !!set {../out, Sources}\n", violations: ["A.swift", "C.swift"]),
+        Setup(root: "todo: error\n", folder: "disabled_rules: !!set {identifier_name}\n", violations: ["B.swift"]),
         // `!!binary YWI=` is no text, so SwiftLint reads no list in it.
         Setup(root: "identifier_name: {allowed_symbols: !!binary YWI=}\n", violations: ["A.swift", "B.swift"]),
         // SwiftLint takes no set for the block of settings, and goes by the root config's.
@@ -232,6 +284,7 @@ struct YAMLTaggedValueTests {
         try folders.write(["ws/.swiftlint.yml": setup.root])
         if let folder = setup.folder { try folders.write(["ws/Sources/.swiftlint.yml": folder]) }
         try folders.write(["ws/Sources/A.swift": "let ab = 1\n", "ws/B.swift": "let ab = 1\n"])
+        try folders.write(["out/C.swift": "let ab = 1\n"])
 
         #expect(try await folders.simulate("identifier_name").sorted() == setup.violations)
     }
