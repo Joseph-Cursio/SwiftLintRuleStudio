@@ -96,32 +96,27 @@ extension YAMLConfigurationEngine {
         return dict
     }
 
+    /// The value of `node`, typed as SwiftLint types it.
     static func nodeToAny(_ node: Node) throws -> Any {
         switch node {
         case .scalar(let scalar):
             return parseScalarValue(scalar)
 
         case .mapping:
-            return try nodeToDictionary(node)
+            let contents = try nodeToDictionary(node)
+            return try YAMLTaggedValue(node, contents: contents) ?? contents
 
         case .sequence(let sequence):
-            return try parseSequence(sequence)
+            let contents = try sequence.map(nodeToAny)
+            return try YAMLTaggedValue(node, contents: contents) ?? contents
 
         case .alias:
             return try nodeToDictionary(node)
         }
     }
 
-    private static func parseSequence(_ sequence: Node.Sequence) throws -> [Any] {
-        var array: [Any] = []
-        for item in sequence {
-            array.append(try nodeToAny(item))
-        }
-        return array
-    }
-
-    /// A scalar's value, typed as SwiftLint types it: text, a `Bool`, an `Int`, a `Double`, or a
-    /// ``YAMLNullOrDate``.
+    /// A scalar's value, typed as SwiftLint types it: text, a `Bool`, an `Int`, a `Double`, a
+    /// ``YAMLNullOrDate``, or a ``YAMLTaggedValue`` for a `!!binary`.
     ///
     /// Yams tells the type: an explicit tag decides (`!!str 5` is text, and so is anything with a tag
     /// of its own, like `!hint 5`), quotes make text, and what else a plain scalar is depends on how
@@ -145,6 +140,9 @@ extension YAMLConfigurationEngine {
 
         case .timestamp:
             return Date.construct(from: scalar) == nil ? value : YAMLNullOrDate.date(value)
+
+        case .binary:
+            return YAMLTaggedValue(binary: scalar) ?? value
 
         default:
             return value

@@ -28,6 +28,9 @@ extension LayoutPreservingEdit {
         case let (lhs as YAMLNullOrDate, rhs as YAMLNullOrDate):
             return lhs == rhs
 
+        case let (lhs as YAMLTaggedValue, rhs as YAMLTaggedValue):
+            return lhs == rhs
+
         case let (lhs as [Any], rhs as [Any]):
             return lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { sameValue($0, $1) }
 

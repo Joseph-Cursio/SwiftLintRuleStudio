@@ -10,7 +10,7 @@ extension YAMLConfigurationEngine {
             let pairs = try orderedTopLevelPairs(for: config)
             let mapping = Node.Mapping(pairs)
             let node = Node.mapping(mapping)
-            let yamlString = try Yams.serialize(node: node)
+            let yamlString = YAMLTaggedValue.writingScalarTags(in: try Yams.serialize(node: node))
             let indented = Self.indentBlockSequences(in: yamlString)
             return reinsertComments(into: indented, config: config)
         } catch {
@@ -220,9 +220,9 @@ extension YAMLConfigurationEngine {
         return result
     }
 
-    /// `node` written so that it reads back with the same types. Yams leaves tags out, so text that
+    /// `node` written so that it reads back with the same types. Yams leaves a scalar's tag out, so text that
     /// only a tag makes text (`!!str 2020-01-01`) needs quotes, and a number in them must lose them.
-    private static func keepingTypes(in node: Node) throws -> Node {
+    static func keepingTypes(in node: Node) throws -> Node {
         switch node {
         case .scalar(let scalar):
             let value = parseScalarValue(scalar)

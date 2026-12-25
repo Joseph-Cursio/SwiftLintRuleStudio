@@ -72,7 +72,8 @@ struct RuleOptionValues {
     /// texts is ignored, as is one of the wrong type for any other option.
     private var hasAccessLevels: Bool {
         let levels = [RuleParameterValues.warningLevel, RuleParameterValues.errorLevel].flatMap { severity in
-            values[severity] as? [String] ?? (values[severity] as? String).map { [$0] } ?? []
+            let value = values[severity]
+            return YAMLTaggedValue.entries(of: value) as? [String] ?? (value as? String).map { [$0] } ?? []
         }
         return RuleOptionForm.accessLevels.isSuperset(of: levels) && Set(levels).count == levels.count
     }

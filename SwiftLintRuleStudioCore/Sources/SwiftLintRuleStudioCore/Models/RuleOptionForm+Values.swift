@@ -80,7 +80,8 @@ extension RuleOptionForm {
     }
 
     private static func all(_ value: Any, satisfy isTaken: (Any) -> Bool) -> Bool {
-        (value as? [Any] ?? [value]).allSatisfy(isTaken)
+        // Not a set, which SwiftLint takes for a single value here.
+        (value as? YAMLTaggedValue)?.isEmptyList == true || (value as? [Any] ?? [value]).allSatisfy(isTaken)
     }
 
     private static func isName(_ value: Any, in names: Set<String>) -> Bool {
