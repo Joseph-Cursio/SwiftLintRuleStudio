@@ -64,7 +64,7 @@ extension YAMLConfigurationEngine {
             config.singleStringLists = Self.listKeys.filter { dict[$0] is String }
 
             // Layout, recovered from the raw text rather than the tree.
-            config.comments = Self.comments(in: yaml)
+            config.comments = Self.comments(in: yaml, holding: node)
             config.keyOrder = Self.keyOrder(in: yaml)
             if readsEnabledRules {
                 // `opt_in_rules` takes the place of the `enabled_rules` it was read from.
