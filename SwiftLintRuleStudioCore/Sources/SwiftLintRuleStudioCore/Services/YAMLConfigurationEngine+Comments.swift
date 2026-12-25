@@ -1,5 +1,6 @@
 import Foundation
 import LintStudioCore
+import Yams
 
 public extension YAMLConfigurationEngine {
     /// Comments preserved from YAML content, keyed by the top-level key each
@@ -10,10 +11,12 @@ public extension YAMLConfigurationEngine {
     /// accumulated in file order and returned as a single newline-joined block
     /// so the whole block survives a round-trip — not just its last line.
     ///
+    /// A line of a text that starts with `#`, such as one in a `regex: |-`, is no comment.
+    ///
     /// Pure: derives entirely from `content`, so ``parse(_:)`` can call it
     /// without touching engine state.
     static func comments(in content: String) -> [String: String] {
-        let preserver = YAMLCommentPreserver(yamlContent: content)
+        let preserver = YAMLCommentPreserver(yamlContent: blankingHashLinesOfTexts(in: content))
         var blocks: [String: [String]] = [:]
         for entry in preserver.comments {
             guard let key = entry.followingKey else { continue }
@@ -29,9 +32,14 @@ public extension YAMLConfigurationEngine {
 
     /// Reinsert preserved comments into serialized YAML output.
     ///
-    /// Each anchor key's comment block is inserted directly above the line
-    /// where that key reappears, as a single unit so a multi-line block keeps
+    /// Each anchor key's comment block is inserted directly above the top-level
+    /// line where that key reappears, as a single unit so a multi-line block keeps
     /// its original top-to-bottom line order.
+    ///
+    /// A comment keeps its indentation, except below a text on lines of its own
+    /// (`regex: |-`). Yams indents by two, so there a comment from a file indented by
+    /// four could be deep enough to be part of the text. It moves left to the column of
+    /// the line that opens the text, which is out of it.
     ///
     /// Only comments whose anchor key still appears in `yaml` are reinserted.
     /// A key dropped from the config — e.g. a `disabled_rules` list emptied to
@@ -51,11 +59,15 @@ public extension YAMLConfigurationEngine {
         var lines = yaml.components(separatedBy: .newlines)
         var insertions: [(index: Int, block: [String])] = []
         for (key, commentBlock) in liveComments {
+            // In column 0, as an indented line that reads like the key may be part of a text.
             guard let targetIdx = lines.firstIndex(where: { line in
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                return trimmed.hasPrefix(key + ":") || trimmed.hasPrefix("\"\(key)\":")
+                line.hasPrefix(key + ":") || line.hasPrefix("\"\(key)\":")
             }) else { continue }
-            insertions.append((targetIdx, commentBlock.components(separatedBy: "\n")))
+            let block = commentBlock.components(separatedBy: "\n")
+            let deepest = blockScalarColumn(atEndOf: lines[..<targetIdx])
+            insertions.append((targetIdx, deepest.map { column in
+                block.map { indented($0, atMost: column) }
+            } ?? block))
         }
 
         // Insert in reverse index order so earlier indices stay valid; each
@@ -64,6 +76,47 @@ public extension YAMLConfigurationEngine {
             lines.insert(contentsOf: insertion.block, at: insertion.index)
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// `line`, moved left to `column` if it starts further right.
+    private static func indented(_ line: String, atMost column: Int) -> String {
+        let content = line.drop { $0 == " " }
+        return String(repeating: " ", count: min(column, line.count - content.count)) + content
+    }
+
+    /// `content` with a blank line for each line that starts with `#` and is part of a text, whether that is a block
+    /// scalar (`|`, `>`) or a text in quotes that goes on over several lines.
+    ///
+    /// The parser says which those are: with a mark of its own after each `#`, the marks that turn up in the texts it
+    /// reads are those of lines in a text. What a comment says it leaves out.
+    private static func blankingHashLinesOfTexts(in content: String) -> String {
+        var lines = content.components(separatedBy: .newlines)
+        let hashLines = lines.indices.filter { lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+        guard !hashLines.isEmpty else { return content }
+        // A private-use character, which has no meaning to YAML and no place in a config.
+        func mark(_ index: Int) -> String { "#\u{E000}\(index)\u{E000}" }
+
+        var marked = lines
+        for index in hashLines {
+            guard let hash = marked[index].firstIndex(of: "#") else { continue }
+            marked[index].replaceSubrange(hash...hash, with: mark(index))
+        }
+        guard let node = try? Yams.compose(yaml: marked.joined(separator: "\n")) else { return content }
+        let texts = scalars(in: node).filter { $0.contains("\u{E000}") }
+        for index in hashLines where texts.contains(where: { $0.contains(mark(index)) }) {
+            lines[index] = ""
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Every scalar in `node`, keys included.
+    private static func scalars(in node: Node) -> [String] {
+        switch node {
+        case .scalar(let scalar): [scalar.string]
+        case .mapping(let mapping): mapping.flatMap { scalars(in: $0.key) + scalars(in: $0.value) }
+        case .sequence(let sequence): sequence.flatMap(scalars)
+        case .alias: []
+        }
     }
 
     /// The set of top-level mapping keys present in serialized YAML output.

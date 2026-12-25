@@ -63,6 +63,39 @@ Feature: What a save changes in the file, and what it leaves as it was
         # Nothing below this line
         """
 
+    # As part of the regex, the comment would keep the rule from finding anything.
+    Scenario Outline: A comment below a regex on lines of its own, written with <header>
+      Given the .swiftlint.yml:
+        """yaml
+        custom_rules:
+            no_forced_cast:
+                regex: <header>
+                    as!
+                    # this line is part of the text
+                # See the guide
+        trailing_whitespace: error
+        """
+      When the user turns on the opt-in rule empty_count
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+            no_forced_cast:
+                regex: <header>
+                    as!
+                    # this line is part of the text
+                # See the guide
+        trailing_whitespace: error
+        opt_in_rules:
+          - empty_count
+        """
+
+      Examples:
+        | header |
+        | \|-    |
+        | \|     |
+        | \|+    |
+        | >-     |
+
     Scenario: Sections that repeat another by its anchor, whole or with a merge key
       Given the .swiftlint.yml:
         """yaml

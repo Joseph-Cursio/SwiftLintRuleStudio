@@ -10,7 +10,10 @@ extension YAMLConfigurationEngine {
             let pairs = try orderedTopLevelPairs(for: config)
             let mapping = Node.Mapping(pairs)
             let node = Node.mapping(mapping)
-            let yamlString = try Yams.serialize(node: node)
+            var yamlString = try Yams.serialize(node: node)
+            // Yams ends a document that has a text with `|+` in it with this line. A config needs none, and
+            // `LayoutDocument` takes no text that has one.
+            if yamlString.hasSuffix("\n...\n") { yamlString.removeLast("...\n".count) }
             let indented = Self.indentBlockSequences(in: yamlString)
             return reinsertComments(into: indented, config: config)
         } catch {
@@ -104,6 +107,20 @@ extension YAMLConfigurationEngine {
                 return String(repeating: " ", count: shift) + line
             }
             .joined(separator: "\n")
+    }
+
+    /// The column of the line that opens the block scalar (`regex: |`) `lines` end in, or nil when they
+    /// end in something else. `lines` are as Yams writes them, with no comments.
+    static func blockScalarColumn(atEndOf lines: ArraySlice<String>) -> Int? {
+        var opener: Int?
+        for line in lines {
+            let trimmed = line.drop { $0 == " " }
+            guard !trimmed.isEmpty else { continue }
+            let column = line.count - trimmed.count
+            if let opener, column > opener { continue }
+            opener = opensBlockScalar(trimmed) ? column : nil
+        }
+        return opener
     }
 
     /// Whether `line` (already stripped of indentation) ends in a block scalar header,
