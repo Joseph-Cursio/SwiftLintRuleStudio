@@ -25,7 +25,8 @@ extension YAMLConfigurationEngine {
         try parse(yaml, passingThrough: capitalizedSwitchKeys)
     }
 
-    /// The same, but the top-level keys `untouched` finds aren't read: they are written back as they are.
+    /// The same, but the top-level keys `untouched` finds aren't read: they are written back as they are,
+    /// but for a `rules` block, which is left out.
     static func parse(_ yaml: String, passingThrough untouched: (Node) throws -> Set<String>) throws -> YAMLConfig {
         do {
             guard let node = try ConfigurationYAML.compose(yaml), node.null == nil else {

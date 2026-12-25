@@ -16,10 +16,13 @@ struct LoadedConfig {
     /// A config with no file to read: a remote one SwiftLint hasn't fetched yet.
     static let absent = Self(config: nil, parseError: nil, failsInSwiftLint: false)
 
-    static func read(_ file: URL) -> Self {
+    /// `isRoot` says whether `file` is the workspace's own config, the only one the app saves.
+    static func read(_ file: URL, isRoot: Bool = false) -> Self {
         do {
             return Self(
-                config: try YAMLConfigurationEngine.loadConfig(at: file),
+                config: isRoot
+                    ? try YAMLConfigurationEngine.loadConfig(at: file)
+                    : try YAMLConfigurationEngine.loadConfigWithoutOldRules(at: file),
                 parseError: nil,
                 failsInSwiftLint: false
             )
