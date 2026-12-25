@@ -63,38 +63,59 @@ Feature: What a save changes in the file, and what it leaves as it was
         # Nothing below this line
         """
 
-    # As part of the regex, the comment would keep the rule from finding anything.
-    Scenario Outline: A comment below a regex on lines of its own, written with <header>
+    Scenario: A comment below a regex of several lines, in a file indented by four
       Given the .swiftlint.yml:
         """yaml
         custom_rules:
-            no_forced_cast:
-                regex: <header>
-                    as!
+            no_print:
+                regex: |-
+                    print\(
                     # this line is part of the text
-                # See the guide
-        trailing_whitespace: error
+                # Use the log
+        todo: error
         """
-      When the user turns on the opt-in rule empty_count
+      When the user sets the severity of force_cast to error
       Then the .swiftlint.yml is now:
         """yaml
         custom_rules:
-            no_forced_cast:
-                regex: <header>
-                    as!
+            no_print:
+                regex: |-
+                    print\(
                     # this line is part of the text
-                # See the guide
-        trailing_whitespace: error
-        opt_in_rules:
-          - empty_count
+                # Use the log
+        todo: error
+        force_cast:
+          severity: error
         """
 
-      Examples:
-        | header |
-        | \|-    |
-        | \|     |
-        | \|+    |
-        | >-     |
+    # With |+ the blank lines below the text are part of it.
+    Scenario: A regex after |+, with comments between the rule's options
+      Given the .swiftlint.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            # Use the log
+            severity: error
+            regex: |+
+              print
+
+        todo: error # Before the release
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+          no_print:
+            # Use the log
+            severity: error
+            regex: |+
+              print
+
+        todo: error # Before the release
+
+        force_cast:
+          severity: error
+        """
 
     Scenario: Sections that repeat another by its anchor, whole or with a merge key
       Given the .swiftlint.yml:

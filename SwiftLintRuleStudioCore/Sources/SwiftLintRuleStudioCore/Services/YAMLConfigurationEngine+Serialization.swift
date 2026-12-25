@@ -10,9 +10,9 @@ extension YAMLConfigurationEngine {
             let pairs = try orderedTopLevelPairs(for: config)
             let mapping = Node.Mapping(pairs)
             let node = Node.mapping(mapping)
-            var yamlString = try Yams.serialize(node: node)
-            // Yams ends a document that has a text with `|+` in it with this line. A config needs none, and
-            // `LayoutDocument` takes no text that has one.
+            var yamlString = YAMLTaggedValue.writingScalarTags(in: try Yams.serialize(node: node))
+            // Yams ends a file that has a text such as `regex: |+` anywhere in it with this line. A config needs
+            // none, and `LayoutDocument` takes no file that has one.
             if yamlString.hasSuffix("\n...\n") { yamlString.removeLast("...\n".count) }
             let indented = Self.indentBlockSequences(in: yamlString)
             return reinsertComments(into: indented, config: config)
@@ -109,23 +109,9 @@ extension YAMLConfigurationEngine {
             .joined(separator: "\n")
     }
 
-    /// The column of the line that opens the block scalar (`regex: |`) `lines` end in, or nil when they
-    /// end in something else. `lines` are as Yams writes them, with no comments.
-    static func blockScalarColumn(atEndOf lines: ArraySlice<String>) -> Int? {
-        var opener: Int?
-        for line in lines {
-            let trimmed = line.drop { $0 == " " }
-            guard !trimmed.isEmpty else { continue }
-            let column = line.count - trimmed.count
-            if let opener, column > opener { continue }
-            opener = opensBlockScalar(trimmed) ? column : nil
-        }
-        return opener
-    }
-
     /// Whether `line` (already stripped of indentation) ends in a block scalar header,
     /// `key: |`, `- >-` and the like, so the lines under it are text.
-    private static func opensBlockScalar(_ line: Substring) -> Bool {
+    static func opensBlockScalar(_ line: Substring) -> Bool {
         guard let header = line.split(separator: " ").last,
               let indicator = header.first, indicator == "|" || indicator == ">" else { return false }
         let isHeader = header.dropFirst().allSatisfy { "+-0123456789".contains($0) }
@@ -184,7 +170,7 @@ extension YAMLConfigurationEngine {
     }
 
     /// The lists the config has, by their keys: each a sequence, or one string where the file has it so
-    /// (see ``YAMLConfig/singleStringLists``).
+    /// (see ``YAMLConfig/singleStringLists``), or a `!!set` where it has that (see ``YAMLConfig/writtenSets``).
     private static func listNodes(of config: YAMLConfig) throws -> [String: Node] {
         let lists = [
             "included": config.included,
@@ -195,6 +181,10 @@ extension YAMLConfigurationEngine {
             "only_rules": config.onlyRules,
         ]
         return try lists.compactMapValues(\.self).reduce(into: [:]) { nodes, list in
+            if let set = config.writtenSets[list.key], set.setEntries == list.value {
+                nodes[list.key] = try set.represented()
+                return
+            }
             let node = try Node(list.value)
             let isSingle = list.value.count == 1 && config.singleStringLists.contains(list.key)
             nodes[list.key] = isSingle ? node.sequence?.first ?? node : node
@@ -237,9 +227,9 @@ extension YAMLConfigurationEngine {
         return result
     }
 
-    /// `node` written so that it reads back with the same types. Yams leaves tags out, so text that
+    /// `node` written so that it reads back with the same types. Yams leaves a scalar's tag out, so text that
     /// only a tag makes text (`!!str 2020-01-01`) needs quotes, and a number in them must lose them.
-    private static func keepingTypes(in node: Node) throws -> Node {
+    static func keepingTypes(in node: Node) throws -> Node {
         switch node {
         case .scalar(let scalar):
             let value = parseScalarValue(scalar)

@@ -81,6 +81,10 @@ public class YAMLConfigurationEngine {
         /// save writes each that way again, as long as it has one entry.
         var singleStringLists: Set<String> = []
 
+        /// The lists written as a `!!set`, which SwiftLint reads as a list. A save writes each that way again, as long
+        /// as it has the same entries.
+        var writtenSets: [String: YAMLTaggedValue] = [:]
+
         /// The names of the custom rules that the configs this file pulls in define, which its lists can
         /// name as they can its own. Not in the file itself, so a parse leaves it empty, and nothing writes
         /// it: ``ConfigTreeDiscovery/loadConfigKnowingLinkedRules(at:)`` fills it in.

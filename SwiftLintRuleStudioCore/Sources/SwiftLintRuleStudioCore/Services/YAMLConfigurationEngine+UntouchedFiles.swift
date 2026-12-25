@@ -23,6 +23,14 @@ extension YAMLConfigurationEngine {
         return config
     }
 
+    /// The config at `url`, one the app never saves, for what the app says of its rules: ``loadConfig(at:)``, without
+    /// the `rules` block of older versions of the app. A save makes `disabled_rules` of it in the workspace's own
+    /// config. In any other file it stays, and SwiftLint doesn't know it.
+    static func loadConfigWithoutOldRules(at url: URL) throws -> YAMLConfig {
+        guard FileManager.default.fileExists(atPath: url.path) else { return YAMLConfig() }
+        return try parse(String(contentsOf: url, encoding: .utf8)) { capitalizedSwitchKeys(in: $0).union(["rules"]) }
+    }
+
     /// The top-level keys that hold a bare switch for a rule, or a block that sets nothing but `enabled`.
     private static func unmodeledRuleKeys(in node: Node) throws -> Set<String> {
         let values = try nodeToDictionary(node).filter { !reservedTopLevelKeys.contains($0.key) }
