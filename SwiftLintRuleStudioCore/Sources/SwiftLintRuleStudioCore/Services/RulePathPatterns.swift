@@ -80,6 +80,9 @@ extension SimulationWorkspace {
                 // The options to simulate stand in for the root config's own.
                 let isRoot = entry.relativePath == ConfigTreeDiscovery.configFileName
                 if ruleId == fileName, isRoot, let parameterOverrides { return parameterOverrides }
+                // Turning on another rule leaves an entry with `enabled: false` out of the copy.
+                guard ruleId == fileName || entry.original.rules[fileName]?.enabled != false else { return nil }
+                guard !entry.original.setsNothing(for: fileName) else { return [:] }
                 // SwiftLint goes by the config before one whose settings it rejects.
                 guard !entry.original.rulesWithInvalidSettings.contains(fileName) else { return nil }
                 return entry.original.rules[fileName].flatMap { rule in

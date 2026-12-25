@@ -106,6 +106,16 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         return LinkedSettings.countsWithoutSettings(ruleId, in: self)
     }
 
+    /// Whether a copy of the file, with `ruleId` on, has an entry for it that sets nothing, so that SwiftLint gives
+    /// the rule its defaults. It rejects `{severity: 3}` for most rules, and keeps what an earlier config sets.
+    internal func setsNothing(for ruleId: String) -> Bool {
+        if LinkedSettings.emptyRules(in: passthroughNodes).contains(RuleSwitches.canonical(ruleId)) { return true }
+        guard let own = settings(of: ruleId), own.severity == nil, own.parameters?.isEmpty != false else {
+            return false
+        }
+        return LinkedSettings.takes(own, for: ruleId, in: self) && hidesParentSettings(of: ruleId)
+    }
+
     /// Throws if a config the file pulls in with `child_config` has the settings of one of `rules`, and gives it
     /// another severity.
     func checkLinkedSettings(allow severity: Severity, of rules: [Rule]) throws {
