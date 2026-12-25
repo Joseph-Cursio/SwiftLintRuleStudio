@@ -116,6 +116,32 @@ Feature: What the app does about rules SwiftLint has renamed, deprecated or remo
       And the change summary shows no change in what SwiftLint checks
       And Version Check finds no issues
 
+    # Both have the same settings, but only one of them is the renamed rule.
+    Scenario: The comments among a rule's settings go with it, and those of a removed rule go
+      Given SwiftLint 0.65.1 is installed
+      And the .swiftlint.yml:
+        """yaml
+        inert_defer:
+          # The compiler does this now.
+          severity: error
+        # Short names are fine in closures.
+        variable_name:
+          # Agreed in May.
+          severity: error
+          # min_length: 2
+        reporter: json
+        """
+      When the user applies the migration from SwiftLint 0.50.3
+      Then the .swiftlint.yml is now:
+        """yaml
+        reporter: json
+        # Short names are fine in closures.
+        identifier_name:
+          # Agreed in May.
+          severity: error
+          # min_length: 2
+        """
+
     Scenario: Version Check fixes one rule at a time
       Given SwiftLint 0.65.1 is installed
       And the .swiftlint.yml:

@@ -16,15 +16,17 @@ enum LayoutPreservingEdit {
     /// sections only `regenerated` has are appended. Nil when either text isn't a plain
     /// block mapping, or when nothing at all would be left.
     ///
-    /// `aliases` says which sections that use another's anchor are regenerated whatever they hold.
+    /// `regenerated` has no comments. `comments` are those of the configuration by the key they are above, as
+    /// ``YAMLConfigurationEngine/comments(in:holding:)`` finds them. `aliases` says which sections that use
+    /// another's anchor are regenerated whatever they hold.
     static func text(
         editing existing: String,
         toMatch regenerated: String,
+        comments: [String: String] = [:],
         aliases: Aliases = .kept
     ) -> String? {
-        // An empty configuration is regenerated as `{}`, which has no sections.
-        let target = isEmptyConfiguration(regenerated) ? [] : LayoutDocument(regenerated)?.sections
-        guard var document = LayoutDocument(existing), let target else { return nil }
+        guard var document = LayoutDocument(existing),
+              let target = sections(of: regenerated, below: comments) else { return nil }
         let targetSections = Dictionary(uniqueKeysWithValues: target.map { ($0.key, $0) })
         let values = aliases == .writtenOut ? [:] : load(existing) as? [String: Any] ?? [:]
         let merged = aliases == .writtenOut
@@ -63,7 +65,8 @@ enum LayoutPreservingEdit {
         if document.sections.isEmpty, !document.prefixEndsWithBreak {
             document.prefix.append("")
         }
-        for section in target where !existingKeys.contains(section.key) {
+        let added = target.filter { !existingKeys.contains($0.key) }
+        for section in movingSections(dropped, holding: values, to: added, from: existing) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
                 sections[last].tail.append("")
             }
@@ -73,15 +76,8 @@ enum LayoutPreservingEdit {
         return document.text
     }
 
-    /// What's left of a file once it has no sections: its `lines` before the first one, without
-    /// the blank lines that set them apart from it if `trimmed`. Nil when they're all blank.
-    private static func textWithoutSections(_ lines: [String], trimmed: Bool) -> String? {
-        guard let last = lines.lastIndex(where: { !isBlank($0) }) else { return nil }
-        return (trimmed ? lines[...last] : lines[...]).joined(separator: "\n") + "\n"
-    }
-
     /// `section`, whose value is `current`, changed as little as possible to hold `target`'s value.
-    private static func edit(
+    static func edit(
         _ section: LayoutSection,
         holding current: Any,
         toMatch target: LayoutSection
@@ -103,6 +99,7 @@ enum LayoutPreservingEdit {
             leading: section.leading,
             keyLine: target.keyLine,
             core: target.core,
+            end: YAMLConfigurationEngine.comments(section.end, fittingBelow: [target.keyLine] + target.core),
             tail: section.tail
         )
     }
@@ -263,7 +260,7 @@ enum LayoutPreservingEdit {
     /// The value a section gives its key. The line break at its end is part of a text such as `regex: |`, and
     /// the blank lines there are part of one such as `regex: |+`.
     static func value(of section: LayoutSection) -> Any {
-        let text = ([section.keyLine] + section.core + section.tail).joined(separator: "\n") + "\n"
+        let text = ([section.keyLine] + section.core + section.end + section.tail).joined(separator: "\n") + "\n"
         guard let mapping = load(text) as? [String: Any], let value = mapping[section.key] else {
             return Unparseable()
         }
@@ -288,7 +285,7 @@ enum LayoutPreservingEdit {
     /// mapping or a complex key.
     static func topLevelKey(in line: String) -> String? {
         guard let first = line.first, !"{[?&*!|>%@`".contains(first),
-              let colon = line.range(of: #":(\s|$)"#, options: .regularExpression) else { return nil }
+              let colon = colon(in: line) else { return nil }
         var key = String(line[..<colon.lowerBound]).trimmingCharacters(in: .whitespaces)
         if key.count >= 2, let quote = key.first, quote == "\"" || quote == "'", key.last == quote {
             key = String(key.dropFirst().dropLast())
@@ -296,10 +293,15 @@ enum LayoutPreservingEdit {
         return key.isEmpty ? nil : key
     }
 
+    /// The colon after the key of a key line, with the space after it.
+    static func colon(in keyLine: String) -> Range<String.Index>? {
+        keyLine.range(of: #":(\s|$)"#, options: .regularExpression)
+    }
+
     /// Whether a key line leaves its value to the lines below: nothing after the colon but
     /// perhaps a comment.
     private static func opensBlock(_ keyLine: String) -> Bool {
-        guard let colon = keyLine.range(of: #":(\s|$)"#, options: .regularExpression) else { return false }
+        guard let colon = colon(in: keyLine) else { return false }
         let rest = keyLine[colon.upperBound...].trimmingCharacters(in: .whitespaces)
         return rest.isEmpty || rest.hasPrefix("#")
     }

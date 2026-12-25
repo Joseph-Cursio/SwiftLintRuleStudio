@@ -800,6 +800,28 @@ Feature: Turning a rule on or off
           - Pods
         """
 
+    Scenario: The other comments stay, also below the last rule
+      Given the .swiftlint.yml:
+        """yaml
+        disabled_rules:
+          - todo # why
+          # Noisy
+          - line_length
+          # - nesting
+        reporter: json
+        """
+      When the user turns off the standard rule force_cast
+      Then the .swiftlint.yml is now:
+        """yaml
+        disabled_rules:
+          - todo # why
+          # Noisy
+          - line_length
+          - force_cast
+          # - nesting
+        reporter: json
+        """
+
     Scenario: A list written on one line is written one rule to a line once it changes
       Given the .swiftlint.yml:
         """yaml
