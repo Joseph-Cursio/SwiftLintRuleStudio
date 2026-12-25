@@ -99,6 +99,26 @@ Feature: What Rule Audit says turning a rule on would cost
         | force_cast    | 1             | Sources/B.swift | no   |
         | unused_import | Can't measure |                 | no   |
 
+    # An older version of the app wrote such a block. SwiftLint doesn't know it.
+    Scenario: A folder whose own file has only a rules block keeps nothing off
+      Given the file .swiftlint.yml:
+        """yaml
+        disabled_rules: [force_cast]
+        opt_in_rules: [empty_count]
+        """
+      And the file Legacy/.swiftlint.yml:
+        """yaml
+        rules:
+          force_cast: false
+        """
+      And the project's Swift files break these rules:
+        | file           | breaks     |
+        | Legacy/A.swift | force_cast |
+      Then Rule Audit shows:
+        | rule          | violations    | files          | safe |
+        | force_cast    | 1             | Legacy/A.swift | no   |
+        | unused_import | Can't measure |                | no   |
+
     # See nested/nearest_config.feature: only the nearest file at or above a folder joins the root's.
     Scenario: The rule comes back below a folder that turns it off, where another file is nearer
       Given the file .swiftlint.yml:
