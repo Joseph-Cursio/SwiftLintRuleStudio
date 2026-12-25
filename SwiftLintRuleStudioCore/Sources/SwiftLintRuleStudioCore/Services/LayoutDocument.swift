@@ -25,6 +25,15 @@ struct LayoutSection {
 
     var lines: [String] { leading + [keyLine] + core + end + tail }
 
+    /// Gives this section's key the value of `other` as `other` has it, with the comments in and after it.
+    mutating func replaceValue(with other: Self) {
+        guard let own = LayoutPreservingEdit.colon(in: keyLine),
+              let theirs = LayoutPreservingEdit.colon(in: other.keyLine) else { return }
+        keyLine = String(keyLine[..<own.lowerBound] + other.keyLine[theirs.lowerBound...])
+        core = other.core
+        end = other.end
+    }
+
     /// The comments of `dropped` sections that `target` has above this section's key and this
     /// section doesn't, in `target`'s order: the configuration moved them there, as the repair of
     /// the rule lists and a rule's rename do. A dropped section's other comments go with it.

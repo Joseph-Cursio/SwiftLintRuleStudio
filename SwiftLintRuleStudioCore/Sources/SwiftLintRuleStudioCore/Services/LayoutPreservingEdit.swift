@@ -65,7 +65,8 @@ enum LayoutPreservingEdit {
         if document.sections.isEmpty, !document.prefixEndsWithBreak {
             document.prefix.append("")
         }
-        for section in target where !existingKeys.contains(section.key) {
+        let added = target.filter { !existingKeys.contains($0.key) }
+        for section in movingSections(dropped, holding: values, to: added, from: existing) {
             if separatesSections, let last = sections.indices.last, !sections[last].tail.contains(where: isBlank) {
                 sections[last].tail.append("")
             }
@@ -76,7 +77,7 @@ enum LayoutPreservingEdit {
     }
 
     /// `section`, whose value is `current`, changed as little as possible to hold `target`'s value.
-    private static func edit(
+    static func edit(
         _ section: LayoutSection,
         holding current: Any,
         toMatch target: LayoutSection
@@ -284,7 +285,7 @@ enum LayoutPreservingEdit {
     /// mapping or a complex key.
     static func topLevelKey(in line: String) -> String? {
         guard let first = line.first, !"{[?&*!|>%@`".contains(first),
-              let colon = line.range(of: #":(\s|$)"#, options: .regularExpression) else { return nil }
+              let colon = colon(in: line) else { return nil }
         var key = String(line[..<colon.lowerBound]).trimmingCharacters(in: .whitespaces)
         if key.count >= 2, let quote = key.first, quote == "\"" || quote == "'", key.last == quote {
             key = String(key.dropFirst().dropLast())
@@ -292,10 +293,15 @@ enum LayoutPreservingEdit {
         return key.isEmpty ? nil : key
     }
 
+    /// The colon after the key of a key line, with the space after it.
+    static func colon(in keyLine: String) -> Range<String.Index>? {
+        keyLine.range(of: #":(\s|$)"#, options: .regularExpression)
+    }
+
     /// Whether a key line leaves its value to the lines below: nothing after the colon but
     /// perhaps a comment.
     private static func opensBlock(_ keyLine: String) -> Bool {
-        guard let colon = keyLine.range(of: #":(\s|$)"#, options: .regularExpression) else { return false }
+        guard let colon = colon(in: keyLine) else { return false }
         let rest = keyLine[colon.upperBound...].trimmingCharacters(in: .whitespaces)
         return rest.isEmpty || rest.hasPrefix("#")
     }

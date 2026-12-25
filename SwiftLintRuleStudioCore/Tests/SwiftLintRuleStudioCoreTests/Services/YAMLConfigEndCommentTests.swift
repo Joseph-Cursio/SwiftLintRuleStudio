@@ -129,4 +129,113 @@ struct YAMLConfigEndCommentTests {
 
             """)
     }
+
+    @Test("a rule's new name takes the comments directly above it along, and leaves the others", arguments: [
+        ("", "# About it\n"), ("# Apart\n\n", "# About it\n# and why\n"),
+        ("# Apart\n\n", ""), ("# About it\n\n", "# About it\n"),
+        ("notes: |-\n  text\n # Below\n", ""),
+        ("notes: |-\n  text\n  # text\n # Below\n", "# About it\n"),
+        ("disabled_rules:\n  - todo\n  # - nesting\n# Apart\n  # - file_name\n", "# About it\n"),
+    ])
+    func movesCommentsWithRenamedRule(before: String, above: String) throws {
+        // The comments among the settings and below them go along, too.
+        let rule = "    # Short\n    min_length: 2 # or 3\n    excluded: [x]\n    # max_length: 40\n"
+
+        #expect(
+            try edited(before + above + "variable_name: # ours\n" + rule + "reporter: json\n") {
+                $0.renameRule("variable_name", to: "identifier_name")
+            } == before + "reporter: json\n" + above + "identifier_name: # ours\n" + rule
+        )
+    }
+
+    private func migrated(_ yaml: String) throws -> String {
+        let assistant = MigrationAssistant()
+        return try edited(yaml) { config in
+            let plan = assistant.detectMigrations(config: config, fromVersion: "0.40.0", toVersion: "0.65.1")
+            assistant.applyMigration(plan, to: &config)
+        }
+    }
+
+    @Test("a renamed rule keeps its own comments beside a removed one with equal settings", arguments: [
+        " error # until June\n", "\n  # until June\n  severity: error\n  # severity: warning\n",
+    ])
+    func keepsCommentsApartInMigration(removed: String) throws {
+        let own = "\n  # agreed\n  severity: error\n  # never\n"
+
+        #expect(
+            try migrated("# Hides a bug\ninert_defer:\(removed)# Ours\nvariable_name:\(own)reporter: json\n")
+                == "reporter: json\n# Ours\nidentifier_name:\(own)"
+        )
+        // The same comment above both, one of them set apart.
+        #expect(
+            try migrated("# Agreed\n\ninert_defer:\(removed)# Agreed\nvariable_name:\(own)reporter: json\n")
+                == "# Agreed\n\nreporter: json\n# Agreed\nidentifier_name:\(own)"
+        )
+    }
+
+    @Test("two renamed rules with equal settings each keep their own comments, one of them an alias")
+    func keepsCommentsOfEachRenamedRule() throws {
+        let yaml = """
+            todo: &sev warning
+            variable_name: *sev # names
+            if_let_shadowing: warning # shadows
+            reporter: json
+
+            """
+
+        #expect(try migrated(yaml) == """
+            todo: &sev warning
+            reporter: json
+            identifier_name: *sev # names
+            shorthand_optional_binding: warning # shadows
+
+            """)
+    }
+
+    @Test("a rule that is renamed and changed in one save keeps its comments")
+    func keepsCommentsOfRenamedAndChangedRule() throws {
+        let yaml = "variable_name:\n  # short\n  min_length: 2\n  # end\ntodo: error\n"
+
+        #expect(
+            try edited(yaml) {
+                $0.renameRule("variable_name", to: "identifier_name")
+                $0.rules["identifier_name"]?.parameters?["max_length"] = AnyCodable(50)
+            } == "todo: error\nidentifier_name:\n  # short\n  min_length: 2\n  max_length: 50\n  # end\n"
+        )
+    }
+
+    @Test("an option that takes the place of another doesn't get its comment")
+    func leavesCommentsOfOtherOption() throws {
+        let yaml = "lenient: true # until the clean-up is done\nreporter: json\n"
+        let imported = try YAMLConfigurationEngine.parse("strict: true\nreporter: json\n")
+
+        #expect(
+            try YAMLConfigurationEngine.serialize(imported, preservingLayoutOf: yaml)
+                == "reporter: json\nstrict: true\n"
+        )
+    }
+
+    @Test("enabled_rules keeps its comments under its new name", arguments: ["", "reporter: json\n"])
+    func keepsCommentsOfEnabledRules(next: String) throws {
+        let items = "\n  - empty_count # why\n  # noisy\n  - file_name\n"
+        let end = "  # - explicit_init\n"
+
+        #expect(try edited("enabled_rules:" + items + end + next) { _ in } == next + "opt_in_rules:" + items + end)
+        #expect(
+            try edited("enabled_rules:" + items + end + next) { $0.optInRules?.append("nesting") }
+                == next + "opt_in_rules:" + items + "  - nesting\n" + end
+        )
+    }
+
+    @Test("a comment that is apart from enabled_rules, or about the section above it, isn't written twice", arguments: [
+        "# Top\n\n", "disabled_rules:\n  - todo\n  # - nesting\n",
+    ])
+    func leavesCommentsAboveEnabledRules(before: String) throws {
+        let items = "\n  - empty_count\n"
+
+        #expect(
+            try edited(before + "# Ours\nenabled_rules:" + items + "reporter: json\n") { _ in }
+                == before + "reporter: json\n# Ours\nopt_in_rules:" + items
+        )
+    }
 }
