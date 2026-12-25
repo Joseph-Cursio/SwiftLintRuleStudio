@@ -22,13 +22,18 @@ extension YAMLConfigurationEngine {
     /// - Throws: ``YAMLConfigError/parseError(_:)`` if the text is not YAML,
     ///   holds something other than a mapping, or has a list or a mapping for a key.
     public static func parse(_ yaml: String) throws -> YAMLConfig {
+        try parse(yaml, passingThrough: capitalizedSwitchKeys)
+    }
+
+    /// The same, but the top-level keys `untouched` finds aren't read: they are written back as they are.
+    static func parse(_ yaml: String, passingThrough untouched: (Node) throws -> Set<String>) throws -> YAMLConfig {
         do {
             guard let node = try ConfigurationYAML.compose(yaml), node.null == nil else {
                 return YAMLConfig()
             }
 
-            let switches = capitalizedSwitchKeys(in: node)
-            let dict = try nodeToDictionary(node).filter { !switches.contains($0.key) }
+            let untouchedKeys = try untouched(node)
+            let dict = try nodeToDictionary(node).filter { !untouchedKeys.contains($0.key) }
             let parsed = try parseDictionaryToConfig(dict)
 
             var config = YAMLConfig()
@@ -202,16 +207,6 @@ extension YAMLConfigurationEngine {
             isRead["enabled_rules"] = parsed.optInRules != nil
         }
         return nodes.filter { isRead[$0.key] == false }
-    }
-
-    /// The top-level keys that hold a bare `True` or `FALSE`. SwiftLint takes no bare switch for a
-    /// rule, so these ride through untouched. In lower case the app has always read one.
-    private static func capitalizedSwitchKeys(in node: Node) -> Set<String> {
-        let switches = passthroughNodes(from: node, modeledKeys: []).filter { _, value in
-            guard let scalar = value.scalar, parseScalarValue(scalar) is Bool else { return false }
-            return scalar.string != scalar.string.lowercased()
-        }
-        return Set(switches.keys)
     }
 
     // Tolerant read of the legacy `rules:` block (older versions of this app
