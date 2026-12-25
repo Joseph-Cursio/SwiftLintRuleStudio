@@ -173,14 +173,16 @@ final class SimulationWorkspace {
             ) {
                 config.passthroughNodes["baseline"] = Node(copy)
             }
-            if entry.isRootConfiguration, !(entry.isPulledIn && leavesPulledInConfigs(ruleId)) {
+            if entry.isPulledIn, !leavesPulledInConfigs(ruleId) {
+                // A save writes the workspace's own file. The files it pulls in keep the settings they have.
+                config.enableRule(ruleId, kind: RuleListKind(isOptIn: isOptIn, isAnalyzer: isAnalyzer))
+            } else if entry.isRootConfiguration, !entry.isPulledIn {
                 ConfigRuleEnabler.enableRule(
                     ruleId,
                     in: &config,
                     isOptIn: isOptIn,
                     isAnalyzer: isAnalyzer,
-                    // A save writes the workspace's own file. The files it pulls in keep the options they have.
-                    parameterOverrides: entry.isPulledIn ? nil : parameterOverrides
+                    parameterOverrides: parameterOverrides
                 )
             } else if isLintedAlone, keepsOff(ruleId, entry) {
                 config.onlyRules = nil

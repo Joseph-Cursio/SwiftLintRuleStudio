@@ -112,15 +112,18 @@ extension SimulationWorkspaceBuilder {
     /// simulation stops.
     ///
     /// The root config knows the rule lists and custom rules of those it pulls in, since Enable goes by them. So
-    /// does the root config again at another path, which is the same file.
+    /// does the root config again at another path, which is the same file. Enable changes none of the others, so they
+    /// say in the mirror all they say in the workspace.
     private static func read(
         _ file: WorkspaceMirrorPlan.File,
         isRoot: Bool,
         plan: WorkspaceMirrorPlan
     ) throws -> YAMLConfigurationEngine.YAMLConfig? {
         do {
+            guard isRoot || plan.repeatedConfigPaths.contains(file.path) else {
+                return try YAMLConfigurationEngine.loadUntouchedConfig(at: file.source)
+            }
             let config = try YAMLConfigurationEngine.loadConfig(at: file.source)
-            guard isRoot || plan.repeatedConfigPaths.contains(file.path) else { return config }
             let root = plan.configs.first { pathFromLintRoot(of: $0, plan: plan) == ConfigTreeDiscovery.configFileName }
             return ConfigTreeDiscovery.knowingLinkedRules(config, at: (root ?? file).source)
         } catch {
