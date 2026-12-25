@@ -53,7 +53,7 @@ public struct ConfigMapPresenter {
                 indentLevel: level,
                 replacing: replaced,
                 pullsIn: pullsIn,
-                isNotInEffect: config.isRoot && !tree.appliesRootConfiguration
+                isNotInEffect: config.isRoot && !tree.appliesRootConfiguration && !tree.appliesRootConfigAlone
             ))
             let children = (childrenByParent[config.id] ?? [])
                 .sorted { $0.relativePath < $1.relativePath }
@@ -292,24 +292,6 @@ public struct ConfigMapPresenter {
                 : "\(config.displayName) couldn't be read, so its settings aren't shown."
         }
         return sentences.joined(separator: " ")
-    }
-
-    /// Says that SwiftLint uses its defaults in place of the root config and those it
-    /// pulls in, and why. It names the ones SwiftLint fails on: a pulled-in one may have no
-    /// row in the Config Tree to flag it on.
-    private static func ignoredRootNotice(in tree: ConfigTree) -> String? {
-        let names = tree.unreadableRootConfigs.map { $0.isRoot ? "the root config" : $0.displayName }
-        let everyConfig = "the root config and every config it pulls in"
-        guard let last = names.last else {
-            guard let problem = tree.rootProblem else { return nil }
-            let ignored = tree.rootGraph.count == 1 ? "the root config" : everyConfig
-            // The notice shows as plain text, not as Markdown.
-            return "SwiftLint ignores \(ignored)\(problem.dropsOnEveryRun ? "" : " on some runs") and starts from its "
-                + "defaults. " + problem.explanation.replacingOccurrences(of: "`", with: "")
-        }
-        let failing = names.count == 1 ? last : "\(names.dropLast().joined(separator: ", ")) and \(last)"
-        let ignored = tree.rootGraph.count == 1 ? "it" : everyConfig
-        return "SwiftLint can't read \(failing), so it ignores \(ignored) and starts from its defaults."
     }
 
     private static func relativeLabel(of directory: URL, root: URL) -> String {

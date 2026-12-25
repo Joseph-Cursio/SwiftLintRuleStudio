@@ -5,7 +5,7 @@
 //  The Config Map's engine against the real swiftlint binary, for the root configurations the
 //  built-in SwiftLint refuses to lint with, so the backend's agreement tests can't cover them:
 //  one that uses `${PWD}`, one with a file SwiftLint can't read, and one SwiftLint refuses for how its
-//  files name each other or for what is in them.
+//  files name each other or for what is in them. Under `/private` it still applies the root config of such a one.
 //
 
 import Foundation
@@ -27,7 +27,7 @@ struct CLIAgreementCase: Sendable, CustomTestStringConvertible {
 @MainActor
 struct ResolvedConfigCLIAgreementTests {
     /// Rules each folder's Swift file breaks: two SwiftLint runs by default, and an opt-in one.
-    nonisolated private static let rules: Set<String> = ["todo", "force_cast", "empty_count"]
+    nonisolated static let rules: Set<String> = ["todo", "force_cast", "empty_count"]
     nonisolated private static let defaults: Set<String> = ["todo", "force_cast"]
     nonisolated private static let source = """
         let list = [1]
@@ -35,7 +35,7 @@ struct ResolvedConfigCLIAgreementTests {
         let casted = (1 as Any) as! Int // TODO: check
 
         """
-    nonisolated private static let broken = "disabled_rules: [todo\n"
+    nonisolated static let broken = "disabled_rules: [todo\n"
 
     nonisolated static let cases: [CLIAgreementCase] = [
         CLIAgreementCase(
@@ -193,12 +193,21 @@ struct ResolvedConfigCLIAgreementTests {
         )
     }
     nonisolated private static let everyCase = cases + refused + accepted
-    nonisolated private static let folders = ["Sources", "Generated", "Sub"]
+    nonisolated static let folders = ["Sources", "Generated", "Sub"]
 
     @Test("the resolved configuration reports in each folder what SwiftLint reports", arguments: everyCase)
     func agreesWithSwiftLint(_ testCase: CLIAgreementCase) async throws {
+        try await expectAgreement(on: testCase, in: .cachesDirectory)
+    }
+
+    @Test("so it does under /private, where a refused root config applies by itself", arguments: refusedUnderPrivate)
+    func agreesWithSwiftLintUnderPrivate(_ testCase: CLIAgreementCase) async throws {
+        try await expectAgreement(on: testCase, in: FileManager.default.temporaryDirectory)
+    }
+
+    private func expectAgreement(on testCase: CLIAgreementCase, in place: URL) async throws {
         guard isSwiftLintAvailable() else { return }
-        let (repository, workspace) = try makeWorkspace(testCase)
+        let (repository, workspace) = try makeWorkspace(testCase, in: place)
         defer { try? FileManager.default.removeItem(at: repository) }
 
         #expect(try await swiftLintReports(in: workspace) == testCase.reports)
@@ -263,12 +272,14 @@ struct ResolvedConfigCLIAgreementTests {
         return reports
     }
 
-    /// The case's files in a fresh repository in the user's caches, not the temporary folder:
-    /// that is under `/private`, where SwiftLint takes the workspace's own config for a nested
-    /// one once its root configuration falls back to the defaults.
-    private func makeWorkspace(_ testCase: CLIAgreementCase) throws -> (repository: URL, workspace: URL) {
-        let caches = try #require(FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first)
-        let repository = caches.appendingPathComponent("ResolvedConfigCLIAgreement-\(UUID().uuidString)")
+    /// The case's files in a fresh repository in `place`: the user's caches, or the temporary folder. That is under
+    /// `/private`, where SwiftLint takes the workspace's own config for a nested one once its root configuration falls
+    /// back to the defaults.
+    private func makeWorkspace(
+        _ testCase: CLIAgreementCase,
+        in place: URL = .cachesDirectory
+    ) throws -> (repository: URL, workspace: URL) {
+        let repository = place.appendingPathComponent("ResolvedConfigCLIAgreement-\(UUID().uuidString)")
         let workspace = repository.appendingPathComponent("App", isDirectory: true)
         var files = testCase.files
         for folder in Self.folders { files["\(folder)/File.swift"] = Self.source }

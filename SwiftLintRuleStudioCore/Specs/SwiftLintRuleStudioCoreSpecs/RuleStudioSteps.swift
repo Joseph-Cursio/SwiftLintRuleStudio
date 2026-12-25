@@ -20,6 +20,9 @@ enum RuleStudioSteps {
             // A doc string has no line break after its last line, and a file does.
             try world.write(context.docString().content + "\n")
         }
+        try registry.define("the project is in a temporary folder") { @MainActor world, _ in
+            try world.moveToTemporaryFolder()
+        }
         try registry.define("the app repairs the file") { @MainActor world, _ in
             try world.repair()
         }
@@ -90,12 +93,17 @@ enum RuleStudioSteps {
 
     /// The warning for a file SwiftLint ignores that the app can't repair.
     private static func defineIgnoredFile(in registry: inout StepRegistry<RuleStudioWorld>) throws {
-        for (phrase, onEveryRun) in [("the file", true), ("the file on some runs", false)] {
+        for (phrase, onEveryRun, appliesAlone) in [
+            ("the file", true, false),
+            ("the file on some runs", false, false),
+            ("only what the file pulls in", true, true),
+        ] {
             let warning = "the app warns that SwiftLint ignores \(phrase), since {string}"
             try registry.define(warning) { @MainActor world, context in
                 let expected = RootConfigurationProblem(
                     dropsOnEveryRun: onEveryRun,
-                    explanation: context.arguments[0].text
+                    explanation: context.arguments[0].text,
+                    appliesRootConfigAlone: appliesAlone
                 )
                 let problem = try world.reasonToIgnoreFile()
                 try expect(problem == expected, "The app \(describe(problem)).")
@@ -111,7 +119,8 @@ enum RuleStudioSteps {
 
     private static func describe(_ problem: RootConfigurationProblem?) -> String {
         guard let problem else { return "gives no such reason for SwiftLint to ignore the file" }
-        return "warns that SwiftLint ignores the file\(problem.dropsOnEveryRun ? "" : " on some runs"), "
+        let ignored = problem.appliesRootConfigAlone ? "only what the file pulls in" : "the file"
+        return "warns that SwiftLint ignores \(ignored)\(problem.dropsOnEveryRun ? "" : " on some runs"), "
             + "since \"\(problem.explanation)\""
     }
 

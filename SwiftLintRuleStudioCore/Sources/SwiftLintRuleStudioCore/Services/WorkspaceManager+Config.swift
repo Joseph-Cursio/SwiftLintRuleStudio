@@ -26,7 +26,7 @@ public extension WorkspaceManager {
     /// `configRuleListsProblem`, what else keeps SwiftLint from using it in `ignoredConfigProblem`, and the custom
     /// rules for `customRuleConflicts(with:)`. A missing or unreadable file records none: the missing-file banner and
     /// the parse error cover those. Nor has a file SwiftLint rejects any custom rules, as SwiftLint ignores them with
-    /// the rest of it.
+    /// the rest of it. Where it still applies the file by itself, the file's own count.
     func checkConfigRuleLists() {
         configCustomRuleIds = []
         ignoredConfigProblem = nil
@@ -45,10 +45,15 @@ public extension WorkspaceManager {
             at: configPath,
             failedFetch: remoteConfigFetches.failure(in: workspace.path)
         )
-        guard configRuleListsProblem != .onlyRulesConflict,
-              ignoredConfigProblem?.dropsOnEveryRun != true else { return }
-        configCustomRuleIds = CustomRuleConflictDetector()
-            .customRuleIdentifiers(in: ConfigTreeDiscovery.knowingLinkedRules(config, at: configPath))
+        guard configRuleListsProblem != .onlyRulesConflict else { return }
+        let detector = CustomRuleConflictDetector()
+        if let problem = ignoredConfigProblem, problem.dropsOnEveryRun {
+            guard problem.appliesRootConfigAlone else { return }
+            configCustomRuleIds = detector.customRuleIdentifiers(in: config)
+        } else {
+            configCustomRuleIds = detector
+                .customRuleIdentifiers(in: ConfigTreeDiscovery.knowingLinkedRules(config, at: configPath))
+        }
     }
 
     /// Create a default SwiftLint configuration file for the current workspace

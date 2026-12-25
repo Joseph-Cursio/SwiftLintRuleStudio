@@ -67,6 +67,24 @@ extension RuleStudioStepsTests {
             message: "The app warns that SwiftLint ignores the file, since \".swiftlint.yml pulls in itself with"
         ),
         FailingCase(
+            testDescription: "a file SwiftLint ignores, said to count but for what it pulls in",
+            steps: circle + """
+                    Then the app warns that SwiftLint ignores only what the file pulls in, since "it is odd"
+
+                """,
+            failingStep: "the app warns that SwiftLint ignores only what the file pulls in, since \"it is odd\"",
+            message: "The app warns that SwiftLint ignores the file, since \".swiftlint.yml pulls in itself with"
+        ),
+        FailingCase(
+            testDescription: "a project moved to a temporary folder after its file is written",
+            steps: circle + """
+                    Given the project is in a temporary folder
+
+                """,
+            failingStep: "the project is in a temporary folder",
+            message: "The project has files already: this step comes before those that write them."
+        ),
+        FailingCase(
             testDescription: "a file with clashing lists, said not to be ignored",
             steps: clash + """
                     Then the app doesn't warn that SwiftLint ignores the file

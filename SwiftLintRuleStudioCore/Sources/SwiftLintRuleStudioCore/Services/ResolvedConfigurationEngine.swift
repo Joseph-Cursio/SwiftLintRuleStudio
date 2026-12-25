@@ -33,7 +33,8 @@ public struct ResolvedConfigurationEngine {
     ///
     /// Where SwiftLint fails on the root config or one it pulls in, or refuses them, it drops them all
     /// and starts from its defaults, so none of them is a layer; they are reported as
-    /// ``ResolvedConfiguration/ignoredRootLayers``. Nested configs still apply.
+    /// ``ResolvedConfiguration/ignoredRootLayers``. Nested configs still apply, and in some workspaces the root
+    /// config as one of them (``ConfigTree/appliesRootConfigAlone``).
     ///
     /// `excluded`, `included` and `reporter` are read from the root configuration
     /// alone — the root config and the configs it pulls in — as SwiftLint reads
@@ -114,7 +115,8 @@ public struct ResolvedConfigurationEngine {
     ///
     /// When SwiftLint fails on one of those configs, or refuses them, it applies none of them, and the
     /// search passes over none either: `Sub/.swiftlint.yml` is then a nested config
-    /// like any other, for the files in `Sub`.
+    /// like any other, for the files in `Sub`. In a workspace under `/private` the root config is one too: see
+    /// ``ConfigTree/appliesRootConfigAlone``.
     nonisolated static func layerChain(for targetDirectory: URL, in tree: ConfigTree) -> [DiscoveredConfig] {
         layerChain(among: ancestorConfigs(of: targetDirectory, in: tree), in: tree)
     }
@@ -138,7 +140,7 @@ public struct ResolvedConfigurationEngine {
         in tree: ConfigTree
     ) -> [DiscoveredConfig] {
         guard tree.appliesRootConfiguration else {
-            return ancestors.last { !$0.isRoot }.map { [$0] } ?? []
+            return ancestors.last { !$0.isRoot || tree.appliesRootConfigAlone }.map { [$0] } ?? []
         }
         let nearest = ancestors.last { !$0.isRoot && $0.rootGraphPosition == nil }
         return tree.rootGraph + (nearest.map { [$0] } ?? [])

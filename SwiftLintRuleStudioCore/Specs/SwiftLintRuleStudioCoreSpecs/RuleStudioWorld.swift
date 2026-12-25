@@ -6,7 +6,7 @@ import SwiftLintRuleStudioCore
 /// parallel.
 final class RuleStudioWorld {
     /// The scenario's files on disk, the .swiftlint.yml among them.
-    let files = ScenarioFiles()
+    private(set) var files = ScenarioFiles()
     /// The .swiftlint.yml as the app reads it: what `Given the .swiftlint.yml:` wrote, until the app saves over it.
     private(set) var config: YAMLConfigurationEngine.YAMLConfig?
     /// The file as it was before the last change to it, for the change summary.
@@ -43,6 +43,15 @@ final class RuleStudioWorld {
     /// `nonisolated` because the scenario runner makes each world off the main actor.
     nonisolated init() {
         // Every scenario starts with nothing set up.
+    }
+
+    /// `Given the project is in a temporary folder`. A project that has files already fails the step.
+    func moveToTemporaryFolder() throws {
+        let contents = try FileManager.default.contentsOfDirectory(atPath: files.project.path)
+        guard contents.isEmpty, runningApp == nil else {
+            throw StepFailure("The project has files already: this step comes before those that write them.")
+        }
+        files = ScenarioFiles(inTemporaryFolder: true)
     }
 
     /// `Given the .swiftlint.yml:`. A file the app can't read fails the step, saying why.

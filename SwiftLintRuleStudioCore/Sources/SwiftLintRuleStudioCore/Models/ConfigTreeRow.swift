@@ -35,8 +35,9 @@ public struct ConfigTreeRow: Identifiable, Sendable {
     /// display names, in the order SwiftLint merges them. Empty on every row but
     /// the root's.
     nonisolated public let pullsIn: [String]
-    /// Whether SwiftLint ignores the root config, and every config it pulls in (see
-    /// ``ConfigTree/appliesRootConfiguration``). Set on the root's row alone.
+    /// Whether SwiftLint ignores the root config, and every config it pulls in: neither
+    /// ``ConfigTree/appliesRootConfiguration`` nor ``ConfigTree/appliesRootConfigAlone``.
+    /// Set on the root's row alone.
     nonisolated public let isNotInEffect: Bool
 
     nonisolated public init(
