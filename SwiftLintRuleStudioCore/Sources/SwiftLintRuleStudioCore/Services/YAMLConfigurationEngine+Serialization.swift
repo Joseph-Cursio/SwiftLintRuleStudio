@@ -10,7 +10,10 @@ extension YAMLConfigurationEngine {
             let pairs = try orderedTopLevelPairs(for: config)
             let mapping = Node.Mapping(pairs)
             let node = Node.mapping(mapping)
-            let yamlString = YAMLTaggedValue.writingScalarTags(in: try Yams.serialize(node: node))
+            var yamlString = YAMLTaggedValue.writingScalarTags(in: try Yams.serialize(node: node))
+            // Yams ends a file that has a text such as `regex: |+` anywhere in it with this line. A config needs
+            // none, and `LayoutDocument` takes no file that has one.
+            if yamlString.hasSuffix("\n...\n") { yamlString.removeLast("...\n".count) }
             let indented = Self.indentBlockSequences(in: yamlString)
             return reinsertComments(into: indented, config: config)
         } catch {

@@ -125,11 +125,32 @@ struct YAMLConfigTextWithHashTests {
         #expect(try saved(yaml, by: .save) == yaml + "opt_in_rules:\n  - empty_count\n")
     }
 
-    @Test("a section that ends with a text of several lines stays as it was", arguments: ["|", "|-", ">"])
+    @Test("a section that ends with a text of several lines stays as it was", arguments: [
+        "|", "|-", ">", "|+", ">+", "|2+",
+    ])
     func keepsSectionsThatEndWithText(header: String) throws {
         let rule = "    no_foo:\n        # Why\n        regex: \(header)\n            foo\n            bar\n\n"
         let yaml = "custom_rules:\n\(rule)# Later\ntodo: error\n"
 
         #expect(try saved(yaml, by: .save) == yaml + "\nopt_in_rules:\n  - empty_count\n")
+    }
+
+    @Test("a file that ends with a text after `|+` stays as it was, and gets no `...`", arguments: [
+        "|+\n            foo\n", "|+\n            foo\n\n\n", ">+\n            foo\n\n",
+        "|+\n            foo\n\n        # see the guide\n",
+    ])
+    func keepsFilesThatEndWithText(regex: String) throws {
+        let yaml = "todo: error # Later\ncustom_rules:\n    no_foo:\n        # Why\n        regex: \(regex)"
+        var config = try YAMLConfigurationEngine.parse(yaml)
+
+        #expect(try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml) == yaml)
+        let written = try YAMLConfigurationEngine.serialize(config)
+        #expect(!written.contains("..."))
+        let rules = value(of: "custom_rules", in: written)
+        #expect(LayoutPreservingEdit.sameValue(rules, value(of: "custom_rules", in: yaml)))
+
+        config.enableRule("empty_count", kind: .optIn)
+        let edited = try YAMLConfigurationEngine.serialize(config, preservingLayoutOf: yaml)
+        #expect(edited == yaml + "opt_in_rules:\n  - empty_count\n")
     }
 }

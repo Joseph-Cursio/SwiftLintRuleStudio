@@ -88,6 +88,35 @@ Feature: What a save changes in the file, and what it leaves as it was
           severity: error
         """
 
+    # With |+ the blank lines below the text are part of it.
+    Scenario: A regex after |+, with comments between the rule's options
+      Given the .swiftlint.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            # Use the log
+            severity: error
+            regex: |+
+              print
+
+        todo: error # Before the release
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+          no_print:
+            # Use the log
+            severity: error
+            regex: |+
+              print
+
+        todo: error # Before the release
+
+        force_cast:
+          severity: error
+        """
+
     Scenario: Sections that repeat another by its anchor, whole or with a merge key
       Given the .swiftlint.yml:
         """yaml
