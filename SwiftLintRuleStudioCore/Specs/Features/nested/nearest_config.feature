@@ -95,6 +95,23 @@ Feature: Which .swiftlint.yml files apply in a folder
         | nesting              | configured |                | root   |
         | todo                 | error      |                | root   |
 
+    # An older version of the app wrote such a block. SwiftLint doesn't know it.
+    Scenario: A rules block in the folder's file doesn't count
+      Given the file .swiftlint.yml:
+        """yaml
+        force_cast: warning
+        """
+      And the file Tests/.swiftlint.yml:
+        """yaml
+        rules:
+          force_cast: false
+        todo: error
+        """
+      Then the Config Map shows these settings for Tests:
+        | rule       | state   | detail | set by |
+        | force_cast | warning |        | root   |
+        | todo       | error   |        | Tests  |
+
     Scenario: Files between the root and the nearest are skipped
       Given the file .swiftlint.yml:
         """yaml

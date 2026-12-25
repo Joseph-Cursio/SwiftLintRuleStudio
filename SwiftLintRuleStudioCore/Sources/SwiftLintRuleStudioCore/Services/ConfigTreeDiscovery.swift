@@ -150,7 +150,8 @@ public struct ConfigTreeDiscovery {
             ? configFileName
             : relativeComponents.joined(separator: "/")
         let depth = max(0, directoryComponents.count - rootComponents.count)
-        let loaded = LoadedConfig.read(url)
+        let isRoot = depth == 0
+        let loaded = LoadedConfig.read(url, isRoot: isRoot)
 
         return PendingConfig(
             configPath: url,
@@ -158,7 +159,7 @@ public struct ConfigTreeDiscovery {
             directoryComponents: directoryComponents,
             relativePath: relativePath,
             depth: depth,
-            isRoot: depth == 0,
+            isRoot: isRoot,
             config: loaded.config,
             parseError: loaded.parseError,
             failsInSwiftLint: loaded.failsInSwiftLint

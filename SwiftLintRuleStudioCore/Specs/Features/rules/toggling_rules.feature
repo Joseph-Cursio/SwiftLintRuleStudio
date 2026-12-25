@@ -165,6 +165,29 @@ Feature: Turning a rule on or off
           - todo
         """
 
+    # An older version of the app wrote such a block. SwiftLint doesn't know it.
+    Scenario: A rules block in the parent doesn't count
+      Given the file team.yml:
+        """yaml
+        rules:
+          todo: false
+        only_rules: [force_cast]
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: team.yml
+        """
+      When the user turns on the standard rule todo
+      Then the .swiftlint.yml is now:
+        """yaml
+        parent_config: team.yml
+        opt_in_rules:
+          - todo
+        """
+      And these rules run or not:
+        | rule | kind     | runs |
+        | todo | standard | yes  |
+
     Scenario Outline: An <kind> rule the parent turns on goes into disabled_rules
       Given the file team.yml:
         """yaml
