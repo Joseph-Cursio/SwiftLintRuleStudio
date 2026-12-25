@@ -63,6 +63,31 @@ Feature: What a save changes in the file, and what it leaves as it was
         # Nothing below this line
         """
 
+    Scenario: A comment below a regex of several lines, in a file indented by four
+      Given the .swiftlint.yml:
+        """yaml
+        custom_rules:
+            no_print:
+                regex: |-
+                    print\(
+                    # this line is part of the text
+                # Use the log
+        todo: error
+        """
+      When the user sets the severity of force_cast to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        custom_rules:
+            no_print:
+                regex: |-
+                    print\(
+                    # this line is part of the text
+                # Use the log
+        todo: error
+        force_cast:
+          severity: error
+        """
+
     Scenario: Sections that repeat another by its anchor, whole or with a merge key
       Given the .swiftlint.yml:
         """yaml

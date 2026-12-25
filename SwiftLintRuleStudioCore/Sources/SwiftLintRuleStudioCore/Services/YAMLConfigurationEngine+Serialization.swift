@@ -108,7 +108,7 @@ extension YAMLConfigurationEngine {
 
     /// Whether `line` (already stripped of indentation) ends in a block scalar header,
     /// `key: |`, `- >-` and the like, so the lines under it are text.
-    private static func opensBlockScalar(_ line: Substring) -> Bool {
+    static func opensBlockScalar(_ line: Substring) -> Bool {
         guard let header = line.split(separator: " ").last,
               let indicator = header.first, indicator == "|" || indicator == ">" else { return false }
         let isHeader = header.dropFirst().allSatisfy { "+-0123456789".contains($0) }
