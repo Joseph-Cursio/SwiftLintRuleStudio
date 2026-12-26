@@ -23,16 +23,17 @@ let package = Package(
         // Xcode 26.6 / Swift 6.3. This is the "hard-wired version" the App Store
         // edition ships; bump it (and re-verify) on a deliberate SwiftLint update.
         //
-        // A fork carrying two commits on realm/SwiftLint e4d82f13, which the in-process
+        // A fork carrying three commits on realm/SwiftLint e4d82f13, which the in-process
         // lint needs. One makes `Configuration.resetCache()` public and has it clear both
-        // of SwiftLint's configuration caches (see SwiftLintInProcessActor.lint). The
-        // other adds `ConfigurationFileContents`, so that SwiftLint loads the text of the
-        // configs that was checked (see InProcessConfiguration.root). Tag
-        // `rulestudio-config-contents-1`. On a bump, cherry-pick both onto the new
-        // revision and tag it; go back to realm/SwiftLint once it has equivalents.
+        // of SwiftLint's configuration caches (see SwiftLintInProcessActor.lint). One adds
+        // `ConfigurationFileContents`, so that SwiftLint loads the text of the configs that
+        // was checked (see InProcessConfiguration.root). The last stops a crash on two
+        // configs that name each other. Tag `rulestudio-config-hash-1`. On a bump,
+        // cherry-pick them onto the new revision and tag it; go back to realm/SwiftLint
+        // once it has equivalents.
         .package(
             url: "https://github.com/Joseph-Cursio/SwiftLint.git",
-            revision: "dfa11da0217be584729471499af62eb96aa0929d"
+            revision: "977a5fc26f819b054007153feadfac050059bf0d"
         ),
     ],
     targets: [

@@ -81,7 +81,8 @@ nonisolated struct ConfigReferenceGraph: Sendable {
     /// keeps the references in a set whose hash takes in the folder a config was named from, and equality
     /// doesn't. When the first of the two was named from another folder than the working directory, the second
     /// reference is taken for the first on some runs, for another on others, and now and then Swift
-    /// stops SwiftLint for the mismatch. Under `/private` that is any but the root config.
+    /// stops SwiftLint for the mismatch. Under `/private` that is any but the root config. The Explorer's own
+    /// SwiftLint always takes it for the first (#352), but the `swiftlint` command the project also meets doesn't.
     ///
     /// `remote` says which of the two is the named one, where that is a remote config. Of two such, SwiftLint counts
     /// it twice on some runs anyway: what their hash takes in changes once the file is there. And there the folder
