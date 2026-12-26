@@ -114,7 +114,7 @@ public struct ConfigTreeDiscovery {
             configs: configs,
             referencedConfigs: rootGraph?.referenced ?? [],
             rootProblem: rootGraph?.problem,
-            canApplyRootAlone: rootGraph?.canApplyRootAlone ?? false
+            rootAloneCause: rootGraph?.rootAloneCause
         )
     }
 

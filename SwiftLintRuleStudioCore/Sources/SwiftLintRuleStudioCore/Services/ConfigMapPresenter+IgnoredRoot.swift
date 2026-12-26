@@ -12,7 +12,7 @@ extension ConfigMapPresenter {
     /// pulls in, and why. It names the ones SwiftLint fails on: a pulled-in one may have no
     /// row in the Config Tree to flag it on.
     static func ignoredRootNotice(in tree: ConfigTree) -> String? {
-        if tree.canApplyRootAlone { return rootAloneNotice(in: tree) }
+        if let cause = tree.rootAloneCause { return rootAloneNotice(in: tree, since: cause) }
         let names = tree.unreadableRootConfigs.map { $0.isRoot ? "the root config" : $0.displayName }
         let everyConfig = "the root config and every config it pulls in"
         guard !names.isEmpty else {
@@ -26,7 +26,7 @@ extension ConfigMapPresenter {
     }
 
     /// The same, where SwiftLint then applies the root config by itself.
-    private static func rootAloneNotice(in tree: ConfigTree) -> String? {
+    private static func rootAloneNotice(in tree: ConfigTree, since cause: RootConfigAloneCause) -> String? {
         let names = tree.unreadableRootConfigs.map(\.displayName)
         // Not the files they name: a folder's own config that the root config pulls in still counts in its folder.
         let ignored = "parent_config and child_config in the root config"
@@ -34,10 +34,10 @@ extension ConfigMapPresenter {
             guard let problem = tree.rootProblem else { return nil }
             return "SwiftLint ignores \(ignored)\(problem.dropsOnEveryRun ? "" : " on some runs"). "
                 + problem.plainExplanation + " "
-                + RootConfigurationProblem.rootAloneExplanation(onEveryRun: problem.dropsOnEveryRun)
+                + cause.explanation(onEveryRun: problem.dropsOnEveryRun)
         }
         return "SwiftLint can't read \(list(names)), so it ignores \(ignored). "
-            + RootConfigurationProblem.rootAloneExplanation(onEveryRun: true)
+            + cause.explanation(onEveryRun: true)
     }
 
     private static func list(_ names: [String]) -> String {

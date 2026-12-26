@@ -13,7 +13,8 @@ extension RuleStudioWorld {
     /// What the Config Map shows for `folder`, a path from the project's folder, or `root` for that folder itself.
     func configMap(for folder: String) throws -> ResolvedConfigDisplay {
         let tree = try configTree()
-        let directory = folder == "root" ? files.project : files.project.appendingPathComponent(folder)
+        // The project's real folder, as the tree has them.
+        let directory = folder == "root" ? tree.workspaceRoot : tree.workspaceRoot.appendingPathComponent(folder)
         let resolved = ResolvedConfigurationEngine().resolve(at: directory, in: tree, ruleKinds: RuleKinds(knownRules))
         return ConfigMapPresenter().display(for: resolved, in: tree)
     }

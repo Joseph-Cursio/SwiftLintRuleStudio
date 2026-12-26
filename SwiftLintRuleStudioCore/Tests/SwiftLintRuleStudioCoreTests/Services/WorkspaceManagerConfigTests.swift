@@ -148,8 +148,14 @@ struct WorkspaceManagerConfigTests {
             "base.yml": "a: [\n",
             "last.yml": "custom_rules: {force_try: {regex: try}}\n",
         ]
-        // Only the temporary folder is under /private, where SwiftLint does.
-        for (place, expected) in [(FileManager.default.temporaryDirectory, ["force_cast"]), (.cachesDirectory, [])] {
+        // It does under /private, as the temporary folder is, and through a symlink.
+        let link = URL.cachesDirectory.appendingPathComponent("AppliedAloneLink-\(UUID().uuidString)")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: .cachesDirectory)
+        defer { try? FileManager.default.removeItem(at: link) }
+        let places = [
+            (FileManager.default.temporaryDirectory, ["force_cast"]), (link, ["force_cast"]), (.cachesDirectory, []),
+        ]
+        for (place, expected) in places {
             let workspace = place.appendingPathComponent("AppliedAlone-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: workspace) }

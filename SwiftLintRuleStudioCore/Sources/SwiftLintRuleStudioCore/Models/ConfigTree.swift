@@ -243,8 +243,8 @@ public struct ConfigTree: Sendable {
     /// What keeps SwiftLint from using ``rootGraph`` though it can read every config in it: how they name each
     /// other, or what one of them holds.
     nonisolated let rootProblem: RootConfigurationProblem?
-    /// See ``RootConfigGraph/canApplyRootAlone``.
-    nonisolated let canApplyRootAlone: Bool
+    /// See ``RootConfigGraph/rootAloneCause``.
+    nonisolated let rootAloneCause: RootConfigAloneCause?
 
     nonisolated public init(
         workspaceRoot: URL,
@@ -264,13 +264,13 @@ public struct ConfigTree: Sendable {
         configs: [DiscoveredConfig],
         referencedConfigs: [DiscoveredConfig],
         rootProblem: RootConfigurationProblem?,
-        canApplyRootAlone: Bool = false
+        rootAloneCause: RootConfigAloneCause? = nil
     ) {
         self.workspaceRoot = workspaceRoot
         self.configs = configs
         self.referencedConfigs = referencedConfigs
         self.rootProblem = rootProblem
-        self.canApplyRootAlone = canApplyRootAlone
+        self.rootAloneCause = rootAloneCause
     }
 
     /// The config at the workspace root, if one exists.
@@ -311,9 +311,9 @@ public struct ConfigTree: Sendable {
     /// Whether SwiftLint applies the root config all the same where it drops the root configuration, as it does a
     /// folder's: onto its defaults, and only the rules and their settings, not what it pulls in or its `excluded`,
     /// and not where a folder has a config of its own. It does in a workspace under `/private`, such as one in `/tmp`,
-    /// unless something in the root config itself is wrong.
+    /// and in one opened through a symlink, unless something in the root config itself is wrong.
     nonisolated public var appliesRootConfigAlone: Bool {
-        canApplyRootAlone && !appliesRootConfiguration
+        rootAloneCause != nil && !appliesRootConfiguration
     }
 
     /// Whether the workspace has no `.swiftlint.yml` at all.

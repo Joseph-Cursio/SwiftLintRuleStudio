@@ -45,13 +45,14 @@ final class RuleStudioWorld {
         // Every scenario starts with nothing set up.
     }
 
-    /// `Given the project is in a temporary folder`. A project that has files already fails the step.
-    func moveToTemporaryFolder() throws {
+    /// `Given the project is in a temporary folder`, or `… is opened through a symlink`. A project that has files
+    /// already fails the step.
+    func move(to place: ScenarioFiles.Place) throws {
         let contents = try FileManager.default.contentsOfDirectory(atPath: files.project.path)
         guard contents.isEmpty, runningApp == nil else {
             throw StepFailure("The project has files already: this step comes before those that write them.")
         }
-        files = ScenarioFiles(inTemporaryFolder: true)
+        files = ScenarioFiles(in: place)
     }
 
     /// `Given the .swiftlint.yml:`. A file the app can't read fails the step, saying why.

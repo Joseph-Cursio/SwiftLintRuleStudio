@@ -48,7 +48,7 @@ public extension WorkspaceManager {
         guard configRuleListsProblem != .onlyRulesConflict else { return }
         let detector = CustomRuleConflictDetector()
         if let problem = ignoredConfigProblem, problem.dropsOnEveryRun {
-            guard problem.appliesRootConfigAlone else { return }
+            guard problem.rootAloneCause != nil else { return }
             configCustomRuleIds = detector.customRuleIdentifiers(in: config)
         } else {
             configCustomRuleIds = detector
