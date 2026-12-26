@@ -79,7 +79,7 @@ nonisolated enum LintReportDecoder {
     }
 
     /// `path` as itself, resolved, and with or without the `/private` prefix macOS hides.
-    private static func spellings(of path: String) -> [String] {
+    static func spellings(of path: String) -> [String] {
         let resolved = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         var spellings = [path, resolved]
         for spelling in [path, resolved] {
