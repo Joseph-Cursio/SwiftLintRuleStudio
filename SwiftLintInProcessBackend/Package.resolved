@@ -69,7 +69,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Joseph-Cursio/SwiftLint.git",
       "state" : {
-        "revision" : "0c3cbb4f7e650b76ac089a53e22cf9b36bdc26f4"
+        "revision" : "dfa11da0217be584729471499af62eb96aa0929d"
       }
     },
     {

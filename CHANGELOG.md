@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- The Explorer no longer quits when `.swiftlint.yml`, or a file it pulls in, is saved with something SwiftLint stops on just after the app has checked it (#279). The analysis now uses the text that was checked
 - A config with hundreds of lists or mappings inside each other no longer makes the Explorer quit, or Studio during a Rule Audit (#279). Both now say that a config nested more than 100 levels deep can't be read
 - In a project in a temporary folder or anywhere else under `/private`, or opened through a symlink, the Config Map no longer shows the project's own `.swiftlint.yml` as "not in effect" when SwiftLint ignores a file it pulls in (#306, #349). SwiftLint still applies the rules and their settings in that `.swiftlint.yml` there, but nothing else in it, such as `excluded` and `included`, and not in folders with a config of their own. The Config Map shows its settings and explains this, as does the warning above the other sections, and the warning about a custom rule with a SwiftLint rule's name covers it too
 - In the Explorer, a project opened through a symlink is linted as `swiftlint lint` lints it (#349). `excluded` didn't keep any files out there
