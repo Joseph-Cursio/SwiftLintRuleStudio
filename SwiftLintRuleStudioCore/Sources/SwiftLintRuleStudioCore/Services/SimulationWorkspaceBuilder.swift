@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 import Yams
 
 /// A non-destructive mirror of a workspace. Hand ``root`` to
@@ -275,10 +276,17 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
     let fileManager: FileManager
     /// See ``MirrorLinkDiscovery/outsideEntryLimit``; lowered in tests.
     private let outsideEntryLimit: Int
+    /// What the backend has.
+    private let mutualReferences: MutualReferences
 
-    init(fileManager: FileManager = .default, outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit) {
+    init(
+        fileManager: FileManager = .default,
+        outsideEntryLimit: Int = MirrorLinkDiscovery.outsideEntryLimit,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
+    ) {
         self.fileManager = fileManager
         self.outsideEntryLimit = outsideEntryLimit
+        self.mutualReferences = mutualReferences
     }
 
     /// Mirrors `workspace` into a fresh temp directory and returns a
@@ -296,6 +304,7 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
         let mirrored = try await Self.mirrorOffMainActor(
             workspace.path,
             rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
             limit: outsideEntryLimit
         )
         let shadow = try finish(mirrored, for: workspace, baseConfigPath: baseConfigPath)
@@ -322,6 +331,7 @@ struct SimulationWorkspaceBuilder: SimulationWorkspaceBuilding {
         let mirrored = try Self.mirror(
             workspace.path,
             rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
             limit: outsideEntryLimit,
             fileManager: fileManager
         )

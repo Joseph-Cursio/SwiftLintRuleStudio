@@ -17,6 +17,7 @@ extension MirrorScope {
             anchor: anchor,
             lintRoot: lintRoot,
             rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
             reach: reach,
             walkRoots: walkRoots,
             includedFiles: includedFiles,

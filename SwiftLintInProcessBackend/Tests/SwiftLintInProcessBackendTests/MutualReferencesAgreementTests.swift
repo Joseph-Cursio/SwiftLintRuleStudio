@@ -2,8 +2,8 @@
 //  MutualReferencesAgreementTests.swift
 //  SwiftLintInProcessBackendTests
 //
-//  With the linked SwiftLint, the app warns about configs that name each other just where that one leaves them out
-//  (#356).
+//  With the linked SwiftLint, the app warns about configs that name each other, and refuses to count with them, just
+//  where that one leaves them out (#356).
 //
 
 import Foundation
@@ -115,6 +115,21 @@ struct MutualReferencesAgreementTests {
             let isNamedElsewhere = chain == .remoteNamedElsewhere
                 || (chain == .remote && [.underPrivateThroughSymlink, .writtenWithPrivate].contains(place))
             #expect(isLeftOut == isNamedElsewhere)
+        }
+    }
+
+    @Test("Rule Audit counts with local ones", arguments: [Place.caches, .underPrivate])
+    func auditCounts(place: Place) async throws {
+        try await withWorkspace(.local, in: place) { workspace in
+            let batch = try await ImpactSimulator(swiftLintCLI: SwiftLintInProcessActor()).simulateRules(
+                ruleIds: ["explicit_top_level_acl"],
+                workspace: Workspace(path: workspace),
+                baseConfigPath: nil,
+                classification: RuleClassification(optInRuleIds: ["explicit_top_level_acl"])
+            )
+            let result = try #require(batch.results.first)
+            if case .failed(let reason) = result.measurement { Issue.record("\(reason ?? "")") }
+            #expect(result.violationCount == 1)
         }
     }
 }
