@@ -137,7 +137,7 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         prepare()
         // SwiftLint looks for `.swiftlint.yml`, and stops its nested-config search, at the
         // working directory. The app's isn't the workspace, so override it for this lint.
-        return try CurrentWorkingDirectory.$url.withValue(workspacePath) {
+        return try CurrentWorkingDirectory.$url.withValue(workingDirectory(for: workspacePath)) {
             try lintInWorkspace(
                 configPath: configPath,
                 workspacePath: workspacePath,
@@ -145,6 +145,25 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
                 progress: progress
             )
         }
+    }
+
+    /// The folder `swiftlint` finds itself in when it runs in `workspacePath`: the real one, where the workspace was
+    /// opened through a symlink. Its configs' paths, such as `excluded`, start there, and the files keep the path it is
+    /// given. A path that only lacks the `/private` in front stays as it is.
+    ///
+    /// So does one of a workspace without a config of its own: from the real folder, SwiftLint would go on to the
+    /// configs above the workspace, which the sandboxed app can see but not read.
+    private static func workingDirectory(for workspacePath: URL) -> URL {
+        let opened = workspacePath.standardizedFileURL.path
+        let config = workspacePath.appendingPathComponent(Configuration.defaultFileName).path
+        guard FileManager.default.fileExists(atPath: config), let resolved = realpath(opened, nil) else {
+            return workspacePath
+        }
+        defer { free(resolved) }
+        let real = String(cString: resolved)
+        return real == opened || real == "/private" + opened
+            ? workspacePath
+            : URL(fileURLWithPath: real, isDirectory: true)
     }
 
     /// The body of `lint`, run with the working directory set to the workspace.
@@ -157,7 +176,7 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         let (root, fileGraph) = try withConfigurationCaches {
             try InProcessConfiguration.root(
                 configPath: configPath,
-                workspacePath: workspacePath,
+                workspacePath: URL.cwd,
                 onlyRule: onlyRule
             )
         }
@@ -203,7 +222,7 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         let violationsByFile = FileParallelLint.styleViolations(
             of: linters,
             using: storage,
-            workspacePath: workspacePath,
+            workspacePath: URL.cwd,
             progress: progress
         )
         var violations = try violationsByFile.flatMap { try report($0) }
