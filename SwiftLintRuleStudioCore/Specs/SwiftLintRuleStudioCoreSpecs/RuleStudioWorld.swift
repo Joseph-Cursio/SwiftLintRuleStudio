@@ -208,7 +208,7 @@ final class RuleStudioWorld {
 
     /// `When the app repairs the file`. What Review Fix… does once the preview is accepted.
     func repair() throws {
-        let current = try requireConfig()
+        let current = try requireConfigKnowingLinkedRules()
         guard ConfigRuleListsProblem(current) != nil else {
             throw StepFailure("The app finds nothing to repair in the .swiftlint.yml, so it offers no repair.")
         }

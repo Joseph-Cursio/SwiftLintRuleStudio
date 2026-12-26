@@ -214,6 +214,11 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     ///    mode. If every listed rule is also disabled, the fold would empty `only_rules` and
     ///    turn on every default rule, so `only_rules` is kept as it was instead. Either way, a
     ///    disabled rule leaves `analyzer_rules`.
+    ///
+    ///    `custom_rules` in a list stands for the custom rules of this file and of the configs read after it. If
+    ///    `disabled_rules` names one of those, the names of the others take its place (issue #191), apart from any
+    ///    SwiftLint would reject. If `disabled_rules` has `custom_rules` itself, every custom rule leaves the lists,
+    ///    even one listed by name, as SwiftLint has it in a file without `only_rules`.
     /// 2. An id listed under both `only_rules` and `analyzer_rules` keeps only its
     ///    `analyzer_rules` entry — unless that would empty `only_rules`, in which case it keeps
     ///    the `only_rules` one. SwiftLint runs the union, so neither changes what runs.
@@ -235,17 +240,29 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     private mutating func foldConflictIntoOnlyRules() {
-        let disabled = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
-        let isDisabled = { disabled.contains(SwiftLintDeprecations.currentName(of: $0)) }
-        let folded = Self.deduplicatedByRule((onlyRules ?? []) + (optInRules ?? []).filter { $0 != "all" })
-            .filter { !isDisabled($0) }
+        var disabled = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+        if disabled.contains(Self.customRulesKey) {
+            let inReach = ruleListSequence
+            disabled.formUnion(inReach.customRules.union(inReach.rejectedCustomRules))
+        }
+        let others = customRulesBeside(disabled)
+        func remaining(_ list: [String]) -> [String] {
+            list.flatMap { entry in
+                guard entry == Self.customRulesKey, let others else { return [entry] }
+                return others.filter { !list.contains($0) }
+            }
+            .filter { !disabled.contains(SwiftLintDeprecations.currentName(of: $0)) }
+        }
+        let folded = Self.deduplicatedByRule(
+            remaining((onlyRules ?? []) + (optInRules ?? []).filter { $0 != RuleLists.all })
+        )
         if !folded.isEmpty {
             onlyRules = folded
         }
         // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running. That list
         // can be emptied, unlike `only_rules`: without it no analyzer rule runs.
-        if let remaining = analyzerRules?.filter({ !isDisabled($0) }) {
-            analyzerRules = remaining.isEmpty ? nil : remaining
+        if let analyzers = analyzerRules.map(remaining) {
+            analyzerRules = analyzers.isEmpty ? nil : analyzers
         }
 
         // A list SwiftLint can't read isn't part of the conflict, so it stays, and its comment with it.
@@ -260,6 +277,19 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
         optInRules = nil
         disabledRules = nil
+    }
+
+    /// The names to list in place of `custom_rules`, so that it doesn't start one of the `disabled` rules, or nil if
+    /// it stands for none of them.
+    ///
+    /// While SwiftLint can't use one of the linked configs, it uses none, nor this file. Which rules theirs would run
+    /// is unknown then, so none of those is named, but one that is disabled still counts: `custom_rules` would start
+    /// it once that config is put right. A config the app can't read counts for nothing.
+    private func customRulesBeside(_ disabled: Set<String>) -> [String]? {
+        let (all, nameable) = linkedRules.customRulesStoodFor(in: RuleLists(self))
+        let ofUnusedConfigs = linkedRules.isEmpty ? linkedCustomRuleIds : []
+        guard !all.union(ofUnusedConfigs).isDisjoint(with: disabled) else { return nil }
+        return nameable.subtracting(disabled).sorted()
     }
 
     private mutating func removeAnalyzerRulesFromOnlyRules() {

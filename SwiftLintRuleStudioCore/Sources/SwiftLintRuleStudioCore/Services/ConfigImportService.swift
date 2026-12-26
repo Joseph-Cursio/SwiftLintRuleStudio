@@ -122,10 +122,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         let replacement = ConfigTreeDiscovery.knowingLinkedRules(imported, at: path)
         var diffs = [ImportMode.replace: YAMLConfigurationEngine.diff(from: current, to: replacement)]
         if !current.hasOnlyRulesConflict {
-            let merged = ConfigTreeDiscovery.knowingLinkedRules(
-                merge(existing: current, imported: imported),
-                at: path
-            )
+            let merged = merge(existing: current, imported: imported, at: path)
             diffs[.merge] = YAMLConfigurationEngine.diff(from: current, to: merged)
         }
         return diffs
@@ -177,7 +174,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
                 if existing.hasOnlyRulesConflict {
                     throw YAMLConfigError.onlyRulesConflict
                 }
-                let merged = Self.merge(existing: existing, imported: preview.parsedConfig)
+                let merged = Self.merge(existing: existing, imported: preview.parsedConfig, at: configPath)
                 try YAMLConfigurationEngine.save(merged, to: configPath)
             } else {
                 try YAMLConfigurationEngine.save(
@@ -206,9 +203,13 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     /// - Two files without `only_rules` union every list, as before.
     ///
     /// `applyImport` refuses to merge into an existing file SwiftLint already rejects.
+    ///
+    /// The result knows the configs it pulls in from `path`, where it goes, whose custom rules `custom_rules` in
+    /// `only_rules` can stand for.
     static func merge(
         existing: YAMLConfigurationEngine.YAMLConfig,
-        imported: YAMLConfigurationEngine.YAMLConfig
+        imported: YAMLConfigurationEngine.YAMLConfig,
+        at path: URL
     ) -> YAMLConfigurationEngine.YAMLConfig {
         var merged = existing
         merged.takeSettings(from: imported)
@@ -230,7 +231,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         }
         merged.takeCustomRules(from: imported)
         merged.takeOptions(from: imported)
-        return merged.normalizedRuleLists()
+        return ConfigTreeDiscovery.knowingLinkedRules(merged, at: path).normalizedRuleLists()
     }
 
     /// The sorted union of two optional string lists, or `existing` unchanged when

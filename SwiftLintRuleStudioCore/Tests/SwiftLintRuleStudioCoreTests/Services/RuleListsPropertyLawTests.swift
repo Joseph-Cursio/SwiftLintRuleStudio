@@ -13,12 +13,14 @@
 //    C. Afterwards the resolver reports the rule exactly as it was set: the writers and
 //       the toggles can't disagree.
 //
-//  The lists may name a rule by a deprecated alias, which SwiftLint reads as the rule.
+//  The lists may name a rule by a deprecated alias, which SwiftLint reads as the rule, and custom rules, which
+//  `custom_rules` stands for.
 //
 
 import PropertyBased
 @testable import SwiftLintRuleStudioCore
 import Testing
+import Yams
 
 /// One generated configuration and one action on it, as indices into the vocabulary so
 /// the spec stays `Sendable` — `YAMLConfig` is main-actor-isolated.
@@ -48,8 +50,12 @@ struct RuleListsPropertyLawTests {
         ("shorthand_optional_binding", .optIn),
     ]
 
+    /// The custom rules each configuration defines.
+    private static let customRuleIds = ["no_print", "no_dump"]
+
     /// What a list entry may say: a rule's id, or the alias SwiftLint reads as one of them.
-    private static let listNames = vocabulary.map(\.id) + ["variable_name", "if_let_shadowing"]
+    private static let listNames = vocabulary.map(\.id) + ["variable_name", "if_let_shadowing", "custom_rules"]
+        + customRuleIds
 
     private static func specGenerator() -> Generator<RuleListSpec, some SendableSequenceType> {
         let target = Gen<Int>.int(in: 0 ... (vocabulary.count - 1))
@@ -69,6 +75,9 @@ struct RuleListsPropertyLawTests {
         config.optInRules = ids(spec.optIn)
         config.disabledRules = ids(spec.disabled)
         config.analyzerRules = ids(spec.analyzer)
+        config.passthroughNodes["custom_rules"] = Node(
+            customRuleIds.map { (Node($0), Node([(Node("regex"), Node($0))])) }
+        )
         return config
     }
 
@@ -105,6 +114,21 @@ struct RuleListsPropertyLawTests {
         await propertyCheck(input: Self.specGenerator()) { spec in
             let repaired = Self.config(for: spec).normalizedRuleLists()
             #expect(repaired.normalizedRuleLists() == repaired)
+        }
+    }
+
+    @Test("the repair starts no custom rule that is disabled, unless every rule in only_rules is")
+    func repairStartsNoDisabledCustomRule() async {
+        await propertyCheck(input: Self.specGenerator()) { spec in
+            let config = Self.config(for: spec)
+            guard config.hasOnlyRulesConflict else { return }
+            let disabled = Set((config.disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+            let off = disabled.contains("custom_rules") ? disabled.union(Self.customRuleIds) : disabled
+            let listed = ((config.onlyRules ?? []) + (config.optInRules ?? [])).flatMap { entry in
+                entry == "custom_rules" ? Self.customRuleIds : [SwiftLintDeprecations.currentName(of: entry)]
+            }
+            guard !listed.allSatisfy(off.contains) else { return }
+            #expect(config.normalizedRuleLists().ruleListSequence.customRulesThatRun.isDisjoint(with: off))
         }
     }
 

@@ -194,6 +194,20 @@ nonisolated struct LinkedRuleLists: Equatable, Sendable {
         RuleListSequence(parents + [own])
     }
 
+    /// What `custom_rules` stands for in the `only_rules` of a file with the lists `own`: its custom rules, and those
+    /// of the configs read after it. `nameable` are the ones the list can name instead. SwiftLint checks the names
+    /// as it merges the next config, and drops, with a warning, that of a rule only a later one defines.
+    func customRulesStoodFor(in own: RuleLists) -> (all: Set<String>, nameable: Set<String>) {
+        let after = [own] + children.map(\.lists)
+        let usable = after.reduce(into: Set()) { $0.formUnion($1.customRules) }
+        let known = (parents + after.prefix(2)).reduce(into: Set()) { $0.formUnion($1.customRules) }
+        let all = after.reduce(into: usable) { $0.formUnion($1.rejectedCustomRules) }
+        return (all, usable.intersection(known))
+    }
+
+    /// Whether SwiftLint uses no other config with the file.
+    var isEmpty: Bool { parents.isEmpty && children.isEmpty }
+
     /// The name of the config read after the file, with the lists `own`, that leaves no custom rule running, or
     /// one, against `enabled`.
     func childDecidingCustomRules(after own: RuleLists, from enabled: Bool) -> String? {

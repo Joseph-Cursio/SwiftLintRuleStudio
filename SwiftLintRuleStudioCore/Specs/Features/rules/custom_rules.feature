@@ -446,9 +446,8 @@ Feature: The rules a project defines itself, under custom_rules
 
   Rule: Repairing a file whose lists clash starts no custom rule that the file disables
 
-    # The app keeps custom_rules in only_rules, which turns no_print on:
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/191
-    @wip
+    More of the repair is in only_rules_repair.feature.
+
     Scenario: The others take the place of custom_rules
       Given the .swiftlint.yml:
         """yaml
