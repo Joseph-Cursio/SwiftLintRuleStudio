@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 extension SimulationWorkspaceBuilder {
     /// A mirror written to disk, before its configs are read.
@@ -27,18 +28,30 @@ extension SimulationWorkspaceBuilder {
     nonisolated static func mirrorOffMainActor(
         _ workspaceRoot: URL,
         rootConfig: URL?,
+        mutualReferences: MutualReferences,
         limit: Int
     ) async throws -> Mirrored {
-        try mirror(workspaceRoot, rootConfig: rootConfig, limit: limit, fileManager: .default)
+        try mirror(
+            workspaceRoot,
+            rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
+            limit: limit,
+            fileManager: .default
+        )
     }
 
     nonisolated static func mirror(
         _ workspaceRoot: URL,
         rootConfig: URL?,
+        mutualReferences: MutualReferences,
         limit: Int,
         fileManager: FileManager
     ) throws -> Mirrored {
-        let scope = try MirrorScope.make(workspaceRoot: workspaceRoot, rootConfig: rootConfig)
+        let scope = try MirrorScope.make(
+            workspaceRoot: workspaceRoot,
+            rootConfig: rootConfig,
+            mutualReferences: mutualReferences
+        )
         let parent = try mirrorsFolder(for: scope, fileManager: fileManager)
         MirrorWriter.sweepAbandonedContainers(in: parent, fileManager: fileManager)
         let made = parent.appendingPathComponent(MirrorScope.newContainerName(), isDirectory: true)

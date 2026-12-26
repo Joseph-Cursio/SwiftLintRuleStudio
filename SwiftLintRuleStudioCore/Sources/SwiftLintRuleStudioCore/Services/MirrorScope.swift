@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 /// What the mirror must hold beyond the workspace, worked out from the root config and the
 /// configs it pulls in.
@@ -51,8 +52,9 @@ nonisolated struct MirrorScope: Sendable {
     /// workspace, by their own names as stored (see ``StoredSpelling``), so an entry that climbs out
     /// and back in by name (`../App/Sources`) still resolves.
     let lintRoot: String
-    /// The config this was made from; see ``make(workspaceRoot:rootConfig:below:)``.
+    /// The config this was made from; see ``make(workspaceRoot:rootConfig:mutualReferences:below:)``.
     let rootConfig: URL?
+    let mutualReferences: MutualReferences
     let reach: MirrorLinkReach
     /// Where SwiftLint starts its walks when it follows every link: each `included` entry, as
     /// ``MirrorLinkReach/towardIncluded(_:)`` holds them, that names folders and isn't itself a
@@ -101,25 +103,22 @@ nonisolated struct MirrorScope: Sendable {
     /// read relative to the workspace, as it will be in the mirror.
     ///
     /// With `holder`, a folder holding the workspace, the container stands for one above it, so
-    /// that `holder` has a place there.
-    static func make(workspaceRoot: URL, rootConfig: URL?, below holder: String? = nil) throws -> Self {
-        if isSymlink(workspaceRoot) {
-            throw MirrorUnsupportedSetupError(
-                reason: "The workspace is open at \(workspaceRoot.path), a symlink. SwiftLint linting a symlink "
-                    + "finds files and configurations differently — with `excluded` set, none at all. Open "
-                    + "\(workspaceRoot.resolvingSymlinksInPath().path) instead to simulate."
-            )
-        }
+    /// that `holder` has a place there. `mutualReferences` is what the backend has.
+    static func make(
+        workspaceRoot: URL,
+        rootConfig: URL?,
+        mutualReferences: MutualReferences = .usedOnSomeRuns,
+        below holder: String? = nil
+    ) throws -> Self {
         let root = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL
         let underPrivate = isUnderPrivate(workspaceRoot)
-        if underPrivate, workspaceRoot.standardizedFileURL.path != root.path {
-            throw MirrorUnsupportedSetupError(
-                reason: "The workspace is open at \(workspaceRoot.path), through a symlink, under /private as /tmp "
-                    + "and /var are. SwiftLint reads paths there two ways, and through the link which configurations "
-                    + "it uses changes again. Open \(root.path) instead to simulate."
-            )
-        }
-        let (builder, fileWalk) = try read(rootConfig, root: root, workspaceRoot: workspaceRoot)
+        try checkOpenedPath(of: workspaceRoot, root: root, isUnderPrivate: underPrivate)
+        let (builder, fileWalk) = try read(
+            rootConfig,
+            root: root,
+            workspaceRoot: workspaceRoot,
+            mutualReferences: mutualReferences
+        )
         // Refused also where SwiftLint finds the root config again as a nested one, under /private or through a
         // link to it in a subfolder. Its own lists do apply there, but not the configs it pulls in.
         if let rejection = builder.references?.rejection {
@@ -139,6 +138,7 @@ nonisolated struct MirrorScope: Sendable {
             anchor: placed.anchor,
             lintRoot: storedNames.joined(separator: "/"),
             rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
             reach: builder.excludesAnything
                 ? .everyLink
                 : .towardIncluded(MirrorEntryIndex(placed.included.entries + placed.included.rewritten)),
@@ -158,6 +158,24 @@ nonisolated struct MirrorScope: Sendable {
         )
     }
 
+    /// Refuses a workspace that was opened through a symlink SwiftLint reads another way. `root` is its real path.
+    private static func checkOpenedPath(of workspaceRoot: URL, root: URL, isUnderPrivate: Bool) throws {
+        if isSymlink(workspaceRoot) {
+            throw MirrorUnsupportedSetupError(
+                reason: "The workspace is open at \(workspaceRoot.path), a symlink. SwiftLint linting a symlink "
+                    + "finds files and configurations differently — with `excluded` set, none at all. Open "
+                    + "\(workspaceRoot.resolvingSymlinksInPath().path) instead to simulate."
+            )
+        }
+        if isUnderPrivate, workspaceRoot.standardizedFileURL.path != root.path {
+            throw MirrorUnsupportedSetupError(
+                reason: "The workspace is open at \(workspaceRoot.path), through a symlink, under /private as /tmp "
+                    + "and /var are. SwiftLint reads paths there two ways, and through the link which configurations "
+                    + "it uses changes again. Open \(root.path) instead to simulate."
+            )
+        }
+    }
+
     /// The walk SwiftLint makes in the mirror at `root`, whose root config is `rootConfig`. Nothing is placed for
     /// another copy: the mirror's own exclusions may start above it (see ``containerPattern``).
     static func walk(ofMirrorAt root: URL, rootConfig: URL) throws -> SwiftLintFileWalk {
@@ -170,7 +188,8 @@ nonisolated struct MirrorScope: Sendable {
     private static func read(
         _ rootConfig: URL?,
         root: URL,
-        workspaceRoot: URL
+        workspaceRoot: URL,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
     ) throws -> (builder: MirrorScopeBuilder, walk: SwiftLintFileWalk) {
         var builder = MirrorScopeBuilder(root: root, workingDirectory: workspaceRoot)
         // Its folder resolved like the root's, so what it pulls in compares with the root; the
@@ -182,7 +201,8 @@ nonisolated struct MirrorScope: Sendable {
             builder.references = ConfigReferenceGraph(
                 root: resolvedConfig.path,
                 workspace: root.path,
-                isUnderPrivate: isUnderPrivate(workspaceRoot)
+                hasPrivatePrefix: isUnderPrivate(workspaceRoot) && mutualReferences == .usedOnSomeRuns,
+                mutualReferences: mutualReferences
             )
             try builder.visit(resolvedConfig, base: root)
         }
@@ -206,7 +226,12 @@ nonisolated struct MirrorScope: Sendable {
         let holders = linkedFolders.filter { $0 != workspaceRoot && MirrorRegions.isInside(workspaceRoot, $0) }
         guard let outermost = holders.min(by: { $0.count < $1.count }),
               MirrorRegions.placeInContainer(of: outermost, in: self) == nil else { return self }
-        return try .make(workspaceRoot: walk.workspace, rootConfig: rootConfig, below: outermost)
+        return try .make(
+            workspaceRoot: walk.workspace,
+            rootConfig: rootConfig,
+            mutualReferences: mutualReferences,
+            below: outermost
+        )
     }
 
     /// Whether the workspace folder itself is a symlink. (A link further up its path SwiftLint

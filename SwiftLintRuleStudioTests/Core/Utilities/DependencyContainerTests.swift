@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 @testable import SwiftLintRuleStudioCore
 import SwiftLintRuleStudioCoreTestSupport
 import Testing
@@ -67,6 +68,20 @@ struct DependencyContainerTests {
     }
 
     // MARK: - Service Injection
+
+    @Test("the workspace manager goes by what the backend's SwiftLint does, also one that was made before")
+    func testMutualReferencesReachWorkspaceManager() throws {
+        let defaults = try #require(UserDefaults(suiteName: "DependencyContainerTests-\(UUID().uuidString)"))
+        let made = WorkspaceManager(userDefaults: defaults)
+        let container = DependencyContainer(
+            swiftLintCLI: MockSwiftLintCLIActor(mutualReferences: .usedOnEveryRun),
+            violationStorage: MockViolationStorageForViewModel(),
+            workspaceManager: made
+        )
+        #expect(container.workspaceManager === made)
+        #expect(made.mutualReferences == .usedOnEveryRun)
+        #expect(makeSafeContainer().workspaceManager.mutualReferences == .usedOnSomeRuns)
+    }
 
     @Test("DependencyContainer accepts injected violation storage")
     func testInjectedViolationStorage() {

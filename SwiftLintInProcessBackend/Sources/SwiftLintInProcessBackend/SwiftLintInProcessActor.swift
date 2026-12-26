@@ -4,6 +4,7 @@ import Foundation
 import class SwiftLintCLISeam.HeldSecurityScopes
 import struct SwiftLintCLISeam.LintProgress
 import typealias SwiftLintCLISeam.LintProgressHandler
+import enum SwiftLintCLISeam.MutualReferences
 import protocol SwiftLintCLISeam.SwiftLintCLIProtocol
 import enum SwiftLintCLISeam.SwiftLintError
 import SwiftLintFramework
@@ -59,6 +60,9 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
     }
 
     // MARK: - SwiftLintCLIProtocol
+
+    /// The SwiftLint fork has the fix for them; see `Package.swift`.
+    public var mutualReferences: MutualReferences { .usedOnEveryRun }
 
     public func detectSwiftLintPath() throws -> URL {
         // No external binary — SwiftLint is linked in-process.

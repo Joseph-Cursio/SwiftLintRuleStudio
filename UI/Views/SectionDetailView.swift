@@ -5,6 +5,7 @@
 //  Section detail routing for the main content area
 //
 
+import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 import SwiftUI
 
@@ -102,7 +103,8 @@ struct SectionDetailView: View {
             ConfigMapView(
                 workspacePath: dependencies.workspaceManager.currentWorkspace?.path,
                 ruleKinds: RuleKinds(ruleRegistry.rules),
-                remoteConfigFetches: dependencies.workspaceManager.remoteConfigFetches
+                remoteConfigFetches: dependencies.workspaceManager.remoteConfigFetches,
+                mutualReferences: dependencies.swiftLintCLI.mutualReferences
             )
             .id(workspaceFolder)
 

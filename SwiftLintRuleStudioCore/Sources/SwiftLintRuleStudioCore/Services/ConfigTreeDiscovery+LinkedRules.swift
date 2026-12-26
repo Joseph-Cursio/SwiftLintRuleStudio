@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 public extension ConfigTreeDiscovery {
     /// Loads the workspace's own config at `configPath`, knowing the custom rules and the rule lists of the
@@ -44,15 +45,20 @@ public extension ConfigTreeDiscovery {
     /// Why SwiftLint uses neither the workspace's own config at `configPath` nor those it pulls in, or nil when it
     /// uses them. Two reasons don't count: the config can't be read itself, which the app says when it loads it, or
     /// it has clashing lists of its own, which the app offers to repair (``ConfigRuleListsProblem``). `failedFetch` is
-    /// what ``RemoteConfigFetches/failure(in:)`` has for the workspace.
-    static func problemBeyondRepair(at configPath: URL, failedFetch: String? = nil) -> RootConfigurationProblem? {
+    /// what ``RemoteConfigFetches/failure(in:)`` has for the workspace, and `mutualReferences` what the backend has.
+    static func problemBeyondRepair(
+        at configPath: URL,
+        failedFetch: String? = nil,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
+    ) -> RootConfigurationProblem? {
         guard let links = RootConfigGraph.links(in: configPath) else { return nil }
         let workspaceRoot = configPath.deletingLastPathComponent()
         return RootConfigGraph(
             of: links,
             at: configPath,
             workspaceRoot: workspaceRoot,
-            failedFetch: failedFetch
+            failedFetch: failedFetch,
+            mutualReferences: mutualReferences
         ).problemBeyondRepair
     }
 }

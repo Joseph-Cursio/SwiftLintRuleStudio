@@ -86,6 +86,8 @@ public class WorkspaceManager {
 
     /// The remote configs SwiftLint couldn't fetch, which the analyzer finds out.
     public let remoteConfigFetches = RemoteConfigFetches()
+    /// What the backend's SwiftLint makes of configs that name each other. ``DependencyContainer`` sets it.
+    var mutualReferences = MutualReferences.usedOnSomeRuns
 
     /// The changes ``openWorkspace(at:)`` and ``canQuit()`` ask about before they leave the open workspace.
     public let unsavedChanges = UnsavedChanges()

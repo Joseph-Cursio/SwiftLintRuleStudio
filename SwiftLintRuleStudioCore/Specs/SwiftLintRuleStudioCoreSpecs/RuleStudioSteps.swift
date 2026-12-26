@@ -1,4 +1,5 @@
 import Gherkin
+import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 
 /// The steps the features in Specs/Features use, exactly those Specs/STEPS.md lists. A new phrase goes in both.
@@ -25,6 +26,9 @@ enum RuleStudioSteps {
         }
         try registry.define("the project is opened through a symlink") { @MainActor world, _ in
             try world.move(to: .throughSymlink)
+        }
+        try registry.define("the app is the Explorer edition") { @MainActor world, _ in
+            world.mutualReferences = .usedOnEveryRun
         }
         try registry.define("the app repairs the file") { @MainActor world, _ in
             try world.repair()

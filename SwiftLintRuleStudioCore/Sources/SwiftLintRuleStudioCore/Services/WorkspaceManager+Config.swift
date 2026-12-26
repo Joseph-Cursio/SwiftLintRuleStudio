@@ -43,7 +43,8 @@ public extension WorkspaceManager {
         configRuleListsProblem = ConfigRuleListsProblem(config)
         ignoredConfigProblem = ConfigTreeDiscovery.problemBeyondRepair(
             at: configPath,
-            failedFetch: remoteConfigFetches.failure(in: workspace.path)
+            failedFetch: remoteConfigFetches.failure(in: workspace.path),
+            mutualReferences: mutualReferences
         )
         guard configRuleListsProblem != .onlyRulesConflict else { return }
         let detector = CustomRuleConflictDetector()

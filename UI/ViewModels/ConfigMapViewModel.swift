@@ -10,6 +10,7 @@
 
 import Foundation
 import Observation
+import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 
 @MainActor
@@ -32,6 +33,7 @@ class ConfigMapViewModel {
     /// SwiftLint's rules, which are still loading when the map opens early.
     private(set) var ruleKinds: RuleKinds
     private let remoteConfigFetches: RemoteConfigFetches
+    private let mutualReferences: MutualReferences
     private let discovery = ConfigTreeDiscovery()
     // No stored properties at all — `nonisolated public init() {}` and a `resolve` that is a
     // function of its arguments. There is nothing to inject and nothing a test could
@@ -48,10 +50,12 @@ class ConfigMapViewModel {
     init(
         workspacePath: URL?,
         ruleKinds: RuleKinds = .unknown,
-        remoteConfigFetches: RemoteConfigFetches = RemoteConfigFetches()
+        remoteConfigFetches: RemoteConfigFetches = RemoteConfigFetches(),
+        mutualReferences: MutualReferences = .usedOnSomeRuns
     ) {
         self.workspacePath = workspacePath
         self.remoteConfigFetches = remoteConfigFetches
+        self.mutualReferences = mutualReferences
         self.ruleKinds = ruleKinds
     }
 
@@ -103,7 +107,8 @@ class ConfigMapViewModel {
         isLoading = true
         let discovered = discovery.discover(
             in: workspacePath,
-            failedFetch: remoteConfigFetches.failure(in: workspacePath)
+            failedFetch: remoteConfigFetches.failure(in: workspacePath),
+            mutualReferences: mutualReferences
         )
         tree = discovered
         treeRows = presenter.treeRows(for: discovered)

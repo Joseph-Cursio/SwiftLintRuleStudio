@@ -99,6 +99,9 @@ public enum SwiftLintError: LocalizedError, Sendable {
 
 /// Protocol for SwiftLint CLI operations
 public protocol SwiftLintCLIProtocol: Sendable {
+    /// What the backend's SwiftLint makes of configs that name each other.
+    var mutualReferences: MutualReferences { get }
+
     func detectSwiftLintPath() async throws -> URL
     func executeRulesCommand() async throws -> Data
     func executeRuleDetailCommand(ruleId: String) async throws -> Data
@@ -131,6 +134,9 @@ public protocol SwiftLintCLIProtocol: Sendable {
 }
 
 public extension SwiftLintCLIProtocol {
+    /// As the `swiftlint` command does.
+    var mutualReferences: MutualReferences { .usedOnSomeRuns }
+
     /// Reports nothing. A backend that only sees SwiftLint's output once the lint has
     /// finished — the subprocess one — has no progress to give.
     func executeLintCommand(

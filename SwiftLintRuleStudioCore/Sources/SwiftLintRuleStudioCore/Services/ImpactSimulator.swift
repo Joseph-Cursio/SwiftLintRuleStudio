@@ -35,7 +35,10 @@ public class ImpactSimulator: ImpactSimulatorProtocol {
     ) {
         self.init(
             swiftLintCLI: swiftLintCLI,
-            workspaceBuilder: SimulationWorkspaceBuilder(fileManager: fileManager),
+            workspaceBuilder: SimulationWorkspaceBuilder(
+                fileManager: fileManager,
+                mutualReferences: swiftLintCLI.mutualReferences
+            ),
             now: now,
             makeID: makeID
         )

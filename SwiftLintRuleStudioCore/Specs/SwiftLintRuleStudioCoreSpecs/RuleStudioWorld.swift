@@ -1,5 +1,6 @@
 import Foundation
 import Gherkin
+import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 
 /// What one scenario has set up. Each scenario gets its own, and nothing in it is shared, so scenarios can run in
@@ -29,6 +30,9 @@ final class RuleStudioWorld {
     var printedOptions: [String: String] = [:]
     /// The time by the app's clock, which stands still until a step moves it.
     var now = AppClock.start
+    /// What the edition's SwiftLint makes of configs that name each other, from `Given the app is the Explorer
+    /// edition`.
+    var mutualReferences = MutualReferences.usedOnSomeRuns
     /// Whether macOS lets the app move files to the Trash.
     var trashWorks = true
     /// The app's settings, which outlast it.
@@ -185,7 +189,11 @@ final class RuleStudioWorld {
     /// Why SwiftLint ignores the file, as the app's warning has it.
     func reasonToIgnoreFile() throws -> RootConfigurationProblem? {
         _ = try requireConfig()
-        return ConfigTreeDiscovery.problemBeyondRepair(at: files.config, failedFetch: failedFetch)
+        return ConfigTreeDiscovery.problemBeyondRepair(
+            at: files.config,
+            failedFetch: failedFetch,
+            mutualReferences: mutualReferences
+        )
     }
 
     /// The remote config that SwiftLint couldn't fetch when the app last analyzed the project.
