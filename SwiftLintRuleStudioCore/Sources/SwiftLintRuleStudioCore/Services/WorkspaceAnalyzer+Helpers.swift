@@ -264,6 +264,8 @@ public extension WorkspaceAnalyzer {
 
         var violations: [Violation] = []
         var warningThresholdError: String?
+        // SwiftLint gives some files their real path in a workspace opened through a symlink.
+        let workspaceFolders = LintReportDecoder.spellings(of: workspacePath.path).map { $0 + "/" }
 
         for jsonDict in jsonArray {
             if jsonDict["rule_id"] as? String == "warning_threshold", !(jsonDict["file"] is String) {
@@ -281,12 +283,10 @@ public extension WorkspaceAnalyzer {
             let severity = Severity(rawValue: severityString.lowercased()) ?? .warning
             let column = jsonDict["character"] as? Int
 
-            let fullPath = URL(fileURLWithPath: filePath)
-            let workspaceFolder = workspacePath.path + "/"
+            let fullPath = URL(fileURLWithPath: filePath).path
             // A file outside the workspace, which `included` can name, keeps its whole path.
-            let relativePath = fullPath.path.hasPrefix(workspaceFolder)
-                ? String(fullPath.path.dropFirst(workspaceFolder.count))
-                : filePath
+            let relativePath = workspaceFolders.first(where: fullPath.hasPrefix)
+                .map { String(fullPath.dropFirst($0.count)) } ?? filePath
 
             let violation = Violation(
                 ruleID: ruleID,

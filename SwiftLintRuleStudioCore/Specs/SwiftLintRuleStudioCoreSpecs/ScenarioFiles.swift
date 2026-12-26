@@ -1,9 +1,20 @@
 import Foundation
 
 /// The files of one scenario, in a folder of their own that goes when the scenario does: the project the app has open,
-/// and whatever the app keeps outside it. The folder is in the user's caches, unless the scenario asks for a temporary
-/// one: those are under `/private`, where SwiftLint treats some projects differently.
+/// and whatever the app keeps outside it.
 nonisolated final class ScenarioFiles: Sendable {
+    /// Where the folder is, for the two places in which SwiftLint treats some projects differently.
+    enum Place {
+        /// In the user's caches.
+        case ordinary
+        /// Under `/private`, as temporary folders are.
+        case temporary
+        /// In the user's caches, by a path with a symlink in it.
+        case throughSymlink
+    }
+
+    /// The folder to delete, which holds ``folder`` or is it.
+    private let base: URL
     private let folder: URL
 
     /// The folder of the project the app has open.
@@ -24,14 +35,22 @@ nonisolated final class ScenarioFiles: Sendable {
     var violations: URL { folder.appendingPathComponent("violations.db") }
 
     /// The project starts as an empty folder. If it can't be made, the first file written to it fails.
-    init(inTemporaryFolder isTemporary: Bool = false) {
-        let place = isTemporary ? FileManager.default.temporaryDirectory : URL.cachesDirectory
-        folder = place.appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
+    init(in place: Place = .ordinary) {
+        let parent = place == .temporary ? FileManager.default.temporaryDirectory : URL.cachesDirectory
+        base = parent.appendingPathComponent("RuleStudioSpecs-\(UUID().uuidString)", isDirectory: true)
+        if place == .throughSymlink {
+            let real = base.appendingPathComponent("Real", isDirectory: true)
+            folder = base.appendingPathComponent("Link", isDirectory: true)
+            try? FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+            try? FileManager.default.createSymbolicLink(at: folder, withDestinationURL: real)
+        } else {
+            folder = base
+        }
         try? FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
     }
 
     deinit {
-        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.removeItem(at: base)
     }
 
     /// Writes `text` to the file at `path`, read from the project's folder, and gives its place on disk.

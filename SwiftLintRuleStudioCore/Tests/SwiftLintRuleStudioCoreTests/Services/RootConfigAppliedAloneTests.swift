@@ -2,8 +2,8 @@
 //  RootConfigAppliedAloneTests.swift
 //  SwiftLintRuleStudioCoreTests
 //
-//  A workspace under `/private`, as the temporary folder is: when SwiftLint drops the root configuration there for a
-//  config the root pulls in, it still applies the root config by itself (issue 306).
+//  A workspace under `/private`, as the temporary folder is, or opened through a symlink: when SwiftLint drops the root
+//  configuration there for a config the root pulls in, it still applies the root config by itself (issues 306 and 349).
 //
 
 import Foundation
@@ -87,7 +87,7 @@ struct RootConfigAppliedAloneTests {
             let config = workspace.appendingPathComponent(".swiftlint.yml")
             let problem = ConfigTreeDiscovery.problemBeyondRepair(at: config)
             #expect(problem?.dropsOnEveryRun == true)
-            #expect(problem?.appliesRootConfigAlone == true)
+            #expect(problem?.rootAloneCause == .underPrivate)
         }
     }
 
@@ -124,13 +124,73 @@ struct RootConfigAppliedAloneTests {
         }
     }
 
+    /// `opened` is where the user opens the workspace at `Real/App`: through a symlink, or in lower case.
+    @Test("so it does in one opened by another path than its real one", arguments: ["Link/App", "App", "real/app"])
+    func throughSymlink(opened: String) throws {
+        try withWorkspace([
+            "Real/App/.swiftlint.yml": "parent_config: base.yml\ndisabled_rules: [todo]\nexcluded: [Pods]\n",
+            "Real/App/base.yml": "a: [\n",
+        ], in: .cachesDirectory) { folder in
+            let links = [("Link", "Real"), ("App", "Real/App")]
+            for (link, target) in links {
+                try FileManager.default.createSymbolicLink(
+                    at: folder.appendingPathComponent(link),
+                    withDestinationURL: folder.appendingPathComponent(target)
+                )
+            }
+            let workspace = folder.appendingPathComponent(opened)
+            // On a disk that tells upper and lower case apart, there is nothing at the last one.
+            guard FileManager.default.fileExists(atPath: workspace.path) else { return }
+            let tree = ConfigTreeDiscovery().discover(in: workspace)
+            #expect(tree.appliesRootConfigAlone)
+            let display = display(at: "", in: tree)
+            #expect(display.layerChainLabels == ["base.yml (not in effect)", "root"])
+            #expect(display.ruleRows.map(\.id) == ["todo"])
+            #expect(display.ignoredRootNotice == "SwiftLint can't read base.yml, so it ignores parent_config and "
+                + "child_config in the root config. The project was opened by a path that isn't its real one, such as "
+                + "through a symlink. That way, " + Self.goesBy)
+            let config = workspace.appendingPathComponent(".swiftlint.yml")
+            #expect(ConfigTreeDiscovery.problemBeyondRepair(at: config)?.rootAloneCause == .openedByAnotherPath)
+            try "parent_config: .swiftlint.yml\n"
+                .write(to: workspace.appendingPathComponent("base.yml"), atomically: true, encoding: .utf8)
+            #expect(ConfigTreeDiscovery.problemBeyondRepair(at: config)?.rootAloneCause == .openedByAnotherPath)
+
+            let real = ConfigTreeDiscovery().discover(in: folder.appendingPathComponent("Real/App"))
+            #expect(!real.appliesRootConfigAlone)
+        }
+    }
+
+    @Test("the text is about some runs where SwiftLint drops the configuration on those only")
+    func throughSymlinkOnSomeRuns() {
+        #expect(RootConfigAloneCause.openedByAnotherPath.explanation(onEveryRun: false) == "The project was opened by "
+            + "a path that isn't its real one, such as through a symlink. On those runs, " + Self.goesBy)
+    }
+
+    @Test("a path with an accent in it is the real one, however the letter is stored")
+    func accentedPath() throws {
+        for name in ["Caf\u{E9}", "Cafe\u{301}"] {
+            try withWorkspace([:], in: .cachesDirectory) { folder in
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                #expect(mkdir(folder.path + "/" + name, 0o777) == 0)
+                let workspace = folder.appendingPathComponent(name, isDirectory: true)
+                for (file, text) in [(".swiftlint.yml", "parent_config: base.yml\n"), ("base.yml", "a: [\n")] {
+                    try text.write(to: workspace.appendingPathComponent(file), atomically: true, encoding: .utf8)
+                }
+                let tree = ConfigTreeDiscovery().discover(in: workspace)
+                #expect(!tree.appliesRootConfiguration)
+                #expect(!tree.appliesRootConfigAlone)
+            }
+        }
+    }
+
     @Test("it doesn't elsewhere, nor where the configuration is used")
     func elsewhere() throws {
         let files = [".swiftlint.yml": "parent_config: base.yml\n", "base.yml": "a: [\n"]
         try withWorkspace(files, in: .cachesDirectory) { workspace in
             #expect(!ConfigTreeDiscovery().discover(in: workspace).appliesRootConfigAlone)
             let config = workspace.appendingPathComponent(".swiftlint.yml")
-            #expect(ConfigTreeDiscovery.problemBeyondRepair(at: config)?.appliesRootConfigAlone == false)
+            let problem = try #require(ConfigTreeDiscovery.problemBeyondRepair(at: config))
+            #expect(problem.rootAloneCause == nil)
         }
         try withWorkspace(files.merging(["base.yml": ""]) { $1 }) { workspace in
             let tree = ConfigTreeDiscovery().discover(in: workspace)

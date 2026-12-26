@@ -11,11 +11,11 @@ import ViewInspector
 
 @MainActor
 struct IgnoredConfigurationBannerTests {
-    private func texts(onEveryRun: Bool, appliesRootConfigAlone: Bool = false) throws -> [String] {
+    private func texts(onEveryRun: Bool, rootAloneCause: RootConfigAloneCause? = nil) throws -> [String] {
         let banner = IgnoredConfigurationBanner(problem: RootConfigurationProblem(
             dropsOnEveryRun: onEveryRun,
             explanation: "base.yml has settings for `todo` under more than one of its names.",
-            appliesRootConfigAlone: appliesRootConfigAlone
+            rootAloneCause: rootAloneCause
         ))
         return try banner.inspect().findAll(ViewType.Text.self).map { try $0.string() }
     }
@@ -41,10 +41,11 @@ struct IgnoredConfigurationBannerTests {
     @Test("where SwiftLint still applies the file by itself, the banner says that only what it pulls in is ignored")
     func testAppliedAlone() throws {
         for (onEveryRun, end) in [(true, ""), (false, " on some runs")] {
-            let texts = try texts(onEveryRun: onEveryRun, appliesRootConfigAlone: true)
+            let cause: RootConfigAloneCause = onEveryRun ? .underPrivate : .openedByAnotherPath
+            let texts = try texts(onEveryRun: onEveryRun, rootAloneCause: cause)
             #expect(texts.first == "SwiftLint ignores parent_config and child_config in this .swiftlint.yml" + end)
             #expect(texts.last == "base.yml has settings for todo under more than one of its names. "
-                + RootConfigurationProblem.rootAloneExplanation(onEveryRun: onEveryRun))
+                + cause.explanation(onEveryRun: onEveryRun))
         }
     }
 }

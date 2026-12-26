@@ -115,8 +115,8 @@ public struct ResolvedConfigurationEngine {
     ///
     /// When SwiftLint fails on one of those configs, or refuses them, it applies none of them, and the
     /// search passes over none either: `Sub/.swiftlint.yml` is then a nested config
-    /// like any other, for the files in `Sub`. In a workspace under `/private` the root config is one too: see
-    /// ``ConfigTree/appliesRootConfigAlone``.
+    /// like any other, for the files in `Sub`. In a workspace under `/private`, or opened through a symlink, the root
+    /// config is one too: see ``ConfigTree/appliesRootConfigAlone``.
     nonisolated static func layerChain(for targetDirectory: URL, in tree: ConfigTree) -> [DiscoveredConfig] {
         layerChain(among: ancestorConfigs(of: targetDirectory, in: tree), in: tree)
     }

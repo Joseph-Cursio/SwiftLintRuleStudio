@@ -81,8 +81,8 @@ enum SymlinkLoopCheck {
     ) -> SymlinkLoopError.Exclusion? {
         func works(_ entry: String, for link: FollowedLink) -> Bool {
             // The two steps SwiftLint takes from an entry to its pattern. The first can drop a
-            // leading `/private`; the second puts back the workspace's.
-            let pattern = entry.url(relativeTo: workspacePath).relative(to: workspacePath).path
+            // leading `/private`; the second puts back the workspace's. Both start in the folder it runs in.
+            let pattern = entry.url(relativeTo: URL.cwd).relative(to: URL.cwd).path
             // Excluding what `included` names, or a folder holding it, leaves out what was asked for.
             guard !starts.contains(where: { holds(pattern, $0.folder.path) }) else { return false }
             return !follows(link, from: starts, excluding: patterns + [pattern])

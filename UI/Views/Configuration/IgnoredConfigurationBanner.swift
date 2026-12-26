@@ -10,7 +10,7 @@ import SwiftLintRuleStudioCore
 import SwiftUI
 
 /// Shown above every section but the Config Map, which has its own notice, while SwiftLint ignores the workspace's
-/// `.swiftlint.yml` for a reason the app can't repair, or in a temporary folder only what it pulls in.
+/// `.swiftlint.yml` for a reason the app can't repair, or only what it pulls in; see `RootConfigAloneCause`.
 /// ``RuleListsProblemBanner`` is for the one it can.
 struct IgnoredConfigurationBanner: View {
     let problem: RootConfigurationProblem
@@ -47,7 +47,7 @@ struct IgnoredConfigurationBanner: View {
     }
 
     private var title: String {
-        (problem.appliesRootConfigAlone
+        (problem.rootAloneCause != nil
             ? "SwiftLint ignores parent_config and child_config in this .swiftlint.yml"
             : "SwiftLint ignores this .swiftlint.yml") + (problem.dropsOnEveryRun ? "" : " on some runs")
     }
@@ -57,9 +57,8 @@ struct IgnoredConfigurationBanner: View {
         // sandboxed edition, or when it stops at a folder's own config, which is one that this file pulls in. Such a
         // config can also still count for its folder, so this says nothing of the pulled-in ones.
         let reason = problem.plainExplanation
-        if problem.appliesRootConfigAlone {
-            return reason + " "
-                + RootConfigurationProblem.rootAloneExplanation(onEveryRun: problem.dropsOnEveryRun)
+        if let cause = problem.rootAloneCause {
+            return reason + " " + cause.explanation(onEveryRun: problem.dropsOnEveryRun)
         }
         return reason
             + (problem.dropsOnEveryRun ? " " : " On those runs ")

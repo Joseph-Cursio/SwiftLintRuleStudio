@@ -549,6 +549,26 @@ Feature: Which .swiftlint.yml files apply in a folder
         | SwiftLint can't read ../Shared/base.yml, so it ignores parent_config and child_config in the root config. The project is under /private, where temporary folders are. There, where SwiftLint can still lint, it goes by the rules and their settings in the project's own .swiftlint.yml, but by nothing else in it, such as excluded and included, and not in a folder that has a .swiftlint.yml of its own. |
       And the layer chain for Tests is "../Shared/base.yml (not in effect) ▸ root (not in effect) ▸ Tests"
 
+    # As in a temporary folder (issue 349).
+    Scenario: In a project opened through a symlink, SwiftLint still applies the root by itself
+      Given the project is opened through a symlink
+      And the file .swiftlint.yml:
+        """yaml
+        parent_config: ../Shared/base.yml
+        disabled_rules: [todo]
+        """
+      And the file ../Shared/base.yml:
+        """yaml
+        opt_in_rules: [empty_count
+        """
+      Then the layer chain for root is "../Shared/base.yml (not in effect) ▸ root"
+      And the Config Map shows these settings for root:
+        | rule | state          | detail | set by |
+        | todo | off (disabled) |        | root   |
+      And the Config Map says about root:
+        | notice |
+        | SwiftLint can't read ../Shared/base.yml, so it ignores parent_config and child_config in the root config. The project was opened by a path that isn't its real one, such as through a symlink. That way, where SwiftLint can still lint, it goes by the rules and their settings in the project's own .swiftlint.yml, but by nothing else in it, such as excluded and included, and not in a folder that has a .swiftlint.yml of its own. |
+
     Scenario Outline: SwiftLint refuses them all when <reason>, and the root with them
       Given the file .swiftlint.yml:
         """yaml

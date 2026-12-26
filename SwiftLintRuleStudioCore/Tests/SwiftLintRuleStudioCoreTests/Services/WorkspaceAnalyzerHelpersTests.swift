@@ -76,4 +76,22 @@ struct WorkspaceAnalyzerHelpersTests {
 
         #expect(Set(found.map(\.lastPathComponent)) == ["A.swift", "Upper.SWIFT"])
     }
+
+    @Test("a file is reported by its path in the workspace, also by its real path in one opened through a symlink")
+    func pathsThroughSymlink() throws {
+        let folder = TestTempDirectory.make("analyzer-symlink")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let real = folder.appendingPathComponent("Real", isDirectory: true)
+        let link = folder.appendingPathComponent("Link", isDirectory: true)
+        try FileManager.default.createDirectory(at: real, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: real)
+        let files = [link.path + "/Sources/A.swift", real.path + "/Sources/B.swift", folder.path + "/Realm/C.swift"]
+        let report = try JSONSerialization.data(withJSONObject: files.map {
+            ["file": $0, "line": 1, "rule_id": "todo", "severity": "Warning", "reason": "r"] as [String: Any]
+        })
+
+        let violations = try makeAnalyzer().parseReport(from: report, workspacePath: link, detectedAt: .now).violations
+
+        #expect(violations.map(\.filePath) == ["Sources/A.swift", "Sources/B.swift", files[2]])
+    }
 }

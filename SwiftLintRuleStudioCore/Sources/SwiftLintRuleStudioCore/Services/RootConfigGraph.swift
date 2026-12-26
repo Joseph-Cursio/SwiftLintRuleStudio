@@ -78,6 +78,12 @@ struct RootConfigGraph {
             workspace = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
         }
 
+        /// Whether SwiftLint gets another path for the files than for the folder it runs in: one with a symlink in it,
+        /// or with letters in the other case.
+        var isOpenedByAnotherPath: Bool {
+            StoredSpelling.realPath(of: URL(fileURLWithPath: opened)).map { $0 != opened } ?? false
+        }
+
         /// Where `..` in the root config leads from.
         var folder: URL { URL(fileURLWithPath: workspace, isDirectory: true) }
 
@@ -123,11 +129,11 @@ struct RootConfigGraph {
     private var references: ConfigReferenceGraph
     /// Whether the root config has `only_rules` beside `opt_in_rules` or `disabled_rules`.
     private let ownListsClash: Bool
-    /// Whether SwiftLint finds the root config once more, as the config of the workspace's folder, when it has dropped
-    /// these configs. In a workspace under `/private` it does: it then compares the folder it runs in with those of
-    /// the files, and only the first has that prefix. With something wrong in the root config itself, it stops there
-    /// with an error instead.
-    let canApplyRootAlone: Bool
+    /// Why SwiftLint finds the root config once more, as the config of the workspace's folder, when it has dropped
+    /// these configs, or nil if it doesn't. It compares the folder it runs in with those of the files. In a workspace
+    /// under `/private` only the first has that prefix, and in one opened through a symlink only the others have the
+    /// symlink. With something wrong in the root config itself, it stops there with an error instead.
+    let rootAloneCause: RootConfigAloneCause?
     /// How the remote configs are written, by name. A variable may well hold a token.
     private var writtenAddresses: [String: String] = [:]
     /// See ``RemoteConfigFetches/failure(in:)``.
@@ -167,9 +173,13 @@ struct RootConfigGraph {
             isUnderPrivate: isUnderPrivate
         )
         ownListsClash = links?.hasOnlyRulesConflict == true
-        canApplyRootAlone = isUnderPrivate && links.map {
-            !$0.hasOnlyRulesConflict && $0.ruleConfiguredTwice == nil
-        } == true
+        rootAloneCause = if links == nil || ownListsClash || links?.ruleConfiguredTwice != nil {
+            nil
+        } else if isUnderPrivate {
+            .underPrivate
+        } else {
+            names.isOpenedByAnotherPath ? .openedByAnotherPath : nil
+        }
         check(root)
         var visited: Set<String> = [root.name]
         // SwiftLint follows the child first, which counts for a remote config that is named twice.
@@ -225,7 +235,7 @@ struct RootConfigGraph {
                 dropsOnEveryRun: true,
                 explanation: unreadable.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
                     + " can't be opened, or \(unreadable.count == 1 ? "isn't" : "aren't") valid YAML.",
-                appliesRootConfigAlone: canApplyRootAlone
+                rootAloneCause: rootAloneCause
             )
         }
         guard let reason = rejectionSoFar, reason.dropsOnEveryRun || !ownListsClash else { return nil }
@@ -236,7 +246,7 @@ struct RootConfigGraph {
         RootConfigurationProblem(
             dropsOnEveryRun: rejection.dropsOnEveryRun,
             explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses),
-            appliesRootConfigAlone: canApplyRootAlone
+            rootAloneCause: rootAloneCause
         )
     }
 
