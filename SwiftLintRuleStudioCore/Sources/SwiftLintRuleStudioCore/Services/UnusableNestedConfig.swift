@@ -21,6 +21,8 @@ nonisolated struct UnusableNestedConfig: Sendable {
         case notYAML
         /// It has a list or a mapping for a key.
         case unusableKey
+        /// Its lists and mappings are too deep in each other.
+        case nestedTooDeep
         case notUTF8
 
         /// What the error SwiftLint stops with says, or nil when it says it in the user's language.
@@ -29,7 +31,7 @@ nonisolated struct UnusableNestedConfig: Sendable {
             case .onlyRulesConflict: "cannot be used in combination with 'only_rules'"
             case .ruleConfiguredTwice(let rule): "Multiple configurations found for '\(rule)'"
             case .notYAML: "Cannot parse YAML"
-            case .unusableKey: "swiftlint crashed"
+            case .unusableKey, .nestedTooDeep: "swiftlint crashed"
             case .notUTF8: nil
             }
         }
@@ -64,6 +66,8 @@ nonisolated struct UnusableNestedConfig: Sendable {
             _ = try ConfigurationYAML.compose(text)
         } catch is UnusableKeyError {
             return .unusableKey
+        } catch is NestingTooDeepError {
+            return .nestedTooDeep
         } catch {
             return .notYAML
         }

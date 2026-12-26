@@ -33,7 +33,8 @@ struct LoadedConfig {
 
     /// Whether SwiftLint gets past `file`: it fails on text it can't open, that isn't YAML or
     /// that has a list for a key, but reads YAML that holds no mapping — a list, say — as an
-    /// empty config.
+    /// empty config. Text nested deeper than ``ConfigurationYAML`` reads counts as failing too,
+    /// though SwiftLint crashes only from some hundreds of levels on.
     private static func swiftLintLoads(_ file: URL) -> Bool {
         do {
             _ = try ConfigurationYAML.load(String(contentsOf: file, encoding: .utf8))

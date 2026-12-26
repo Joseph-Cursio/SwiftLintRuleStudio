@@ -20,16 +20,38 @@ public struct UnusableKeyError: LocalizedError, CustomStringConvertible {
     public var errorDescription: String? { description }
 }
 
-/// Reads a config's YAML as SwiftLint does, except that a key which isn't text is an error.
+/// Lists and mappings in each other to more levels than ``ConfigurationYAML`` reads.
+public struct NestingTooDeepError: LocalizedError, CustomStringConvertible {
+    let mark: Mark?
+
+    public var description: String {
+        let place = mark.map { " at line \($0.line), column \($0.column)" } ?? ""
+        return "the value\(place) is inside more than \(ConfigurationYAML.maximumDepth) other lists and mappings, "
+            + "and SwiftLint can crash on a config like that"
+    }
+
+    public var errorDescription: String? { description }
+}
+
+/// Reads a config's YAML as SwiftLint does, except that a key which isn't text is an error, and so is nesting deeper
+/// than any config needs.
 ///
 /// YAML lets a list or a mapping be a key, as in `[a, b]: c`. Yams reads that into a tree, but takes every
 /// key for text when it makes values of the tree, and ends the process on one that isn't. SwiftLint reads
 /// its configs with Yams, so `swiftlint` crashes on such a config, and in the app the app would quit.
+///
+/// Yams also calls itself once for each level of a list or mapping, to read it, to make values of it and to let go of
+/// it. From some 400 levels on, or half as many in a debug build, that overflows the stack of a background thread.
 public enum ConfigurationYAML {
+    /// The most lists and mappings a value may be inside of. Real configs have a handful.
+    static let maximumDepth = 100
+
     /// The tree `yaml` holds, or nil when it holds nothing. What a merge key (`<<: *base`) brings into a mapping is
     /// in its place.
     public static func compose(_ yaml: String, constructor: Constructor = .default) throws -> Node? {
-        let root = try Yams.compose(yaml: yaml, .default, constructor)
+        let root = canNestTooDeep(yaml)
+            ? try LargeStack.run { try composeMeasured(yaml, constructor) }
+            : try Yams.compose(yaml: yaml, .default, constructor)
         if let key = root.flatMap(unusableKey) { throw UnusableKeyError(mark: key.mark) }
         return root.map(withMerged)
     }
@@ -86,6 +108,36 @@ public enum ConfigurationYAML {
 
     private static func isMergeKey(_ key: Node) -> Bool {
         Resolver.default.resolveTag(of: key) == .merge
+    }
+
+    /// Whether `yaml` has enough of the characters that start a list or a mapping, or an entry of one, to go too deep.
+    /// Most texts the app reads are a few lines, and don't need a thread to find out.
+    private static func canNestTooDeep(_ yaml: String) -> Bool {
+        yaml.utf8.lazy.filter { "[{-?:".utf8.contains($0) }.count > maximumDepth
+    }
+
+    /// The tree is measured, and let go of if it is too deep, on the large stack that read it.
+    private static func composeMeasured(_ yaml: String, _ constructor: Constructor) throws -> Node? {
+        let root = try Yams.compose(yaml: yaml, .default, constructor)
+        if let deep = root.flatMap({ firstNode(in: $0, below: maximumDepth) }) {
+            throw NestingTooDeepError(mark: deep.mark)
+        }
+        return root
+    }
+
+    /// The first node inside more than `depth` lists and mappings, `node` included. An alias counts as what it stands
+    /// for, so a short text can go deep.
+    private static func firstNode(in node: Node, below depth: Int) -> Node? {
+        guard depth >= 0 else { return node }
+        let children: [Node] = switch node {
+        case .mapping(let mapping): mapping.flatMap { [$0.key, $0.value] }
+        case .sequence(let sequence): Array(sequence)
+        case .scalar, .alias: []
+        }
+        for child in children {
+            if let deep = firstNode(in: child, below: depth - 1) { return deep }
+        }
+        return nil
     }
 
     /// The first key in `node` that is a list or a mapping.
