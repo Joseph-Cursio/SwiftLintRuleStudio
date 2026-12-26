@@ -213,7 +213,9 @@ struct LinkedRuleListsPreviewTests {
                 label2: "Two",
                 knownRules: Self.rules
             )
-            #expect(result.otherDifferences.contains("custom_rules \(isRepaired ? "added" : "removed")"))
+            #expect(result.onlyInSecond.contains("no_dump") == isRepaired)
+            #expect(result.onlyInFirst.contains("no_dump") == !isRepaired)
+            #expect(!result.otherDifferences.contains { $0.hasPrefix("custom_rules") })
         }
     }
 }

@@ -188,6 +188,129 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
           - empty_count
         """
 
+  Rule: custom_rules in only_rules stands for the project's custom rules, less those that are disabled
+
+    With custom_rules in only_rules, SwiftLint runs every custom rule the file defines. To leave one out, the list has
+    to name the others instead.
+
+    Scenario: The names of the others go where custom_rules was, and the comment on the disabled one stays
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - custom_rules
+          - force_cast
+        # Until the logger is in
+        disabled_rules:
+          - no_print
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        # Until the logger is in
+        only_rules:
+          - no_dump
+          - force_cast
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      And the app finds nothing to repair
+
+    Scenario: custom_rules stays when no custom rule is disabled, and the summary lists those that start
+      Given SwiftLint has these rules:
+        | rule         | kind     |
+        | force_cast   | standard |
+        | line_length  | standard |
+        | custom_rules | standard |
+      And the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+          - custom_rules
+        disabled_rules:
+          - line_length
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+          - custom_rules
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      And the change summary shows:
+        | section          | rule        | line |
+        | Rules turned on  | no_dump     |      |
+        | Rules turned on  | no_print    |      |
+        | Rules turned off | line_length |      |
+        | Other changes    |             | SwiftLint ignored the file before, since only_rules clashed with another list, and ran its default rules. Now it runs only the 3 rules that only_rules lists |
+        | Other changes    |             | custom_rules added |
+
+    Scenario: Disabling custom_rules turns off a custom rule that only_rules names, too
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+          - no_print
+        disabled_rules:
+          - custom_rules
+        custom_rules:
+          no_print:
+            regex: "print"
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        custom_rules:
+          no_print:
+            regex: "print"
+        """
+
+    Scenario: The custom rules of a child_config count as well
+      Given the file strict.yml:
+        """yaml
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: strict.yml
+        only_rules:
+          - force_cast
+          - custom_rules
+        disabled_rules:
+          - no_print
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        child_config: strict.yml
+        only_rules:
+          - force_cast
+          - no_dump
+        """
+
   Rule: The repair never empties only_rules
 
     An empty only_rules is no list at all, so emptying it would turn on every rule SwiftLint runs by default.
@@ -208,6 +331,27 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
         """yaml
         only_rules:
           - force_cast
+        """
+
+    Scenario: With every custom rule disabled and nothing else listed, custom_rules stays, so they all run
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - custom_rules
+        disabled_rules:
+          - no_print
+        custom_rules:
+          no_print:
+            regex: "print"
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - custom_rules
+        custom_rules:
+          no_print:
+            regex: "print"
         """
 
     Scenario: With every only_rules rule disabled, a disabled analyzer rule still leaves analyzer_rules

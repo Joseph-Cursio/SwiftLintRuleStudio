@@ -63,7 +63,7 @@ extension ConfigChangeSummary {
         let key = YAMLConfig.customRulesKey
         if same(old.options[key], new.options[key]) {
             let unlisted = changed.subtracting(switched)
-            // SwiftLint has none from a file it ignores, and then none is listed by name.
+            // SwiftLint has none from a file it ignores. One that starts or stops with the file is listed by name.
             let isOneWithoutAny = old.customRules.isEmpty || new.customRules.isEmpty
             guard unlisted.contains(where: {
                 isOneWithoutAny || (old.customRules[$0] != nil && new.customRules[$0] != nil)

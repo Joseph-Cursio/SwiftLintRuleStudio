@@ -97,7 +97,7 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         var named = before.namedRuleIds.union(after.namedRuleIds).union(known)
         if before.hasOnlyRulesConflict != after.hasOnlyRulesConflict {
             // The catalog has it as a default rule, but it runs nothing for a file that is ignored.
-            // The rules it stands for are listed by name, or as a change to `custom_rules`.
+            // The rules it stands for are listed by name.
             named.remove(YAMLConfigurationEngine.YAMLConfig.customRulesKey)
         }
         // The rules SwiftLint doesn't have: those the project defines, here or in a linked config, and
@@ -118,8 +118,8 @@ public struct ConfigChangeSummary: Equatable, Sendable {
         }
 
         let customRulesId = YAMLConfigurationEngine.YAMLConfig.customRulesKey
-        if before.hasOnlyRulesConflict == after.hasOnlyRulesConflict, wasOn(customRulesId) == isOn(customRulesId) {
-            // No change to `custom_rules` tells of the custom rules that start or stop beside others.
+        if before.hasOnlyRulesConflict != after.hasOnlyRulesConflict || wasOn(customRulesId) == isOn(customRulesId) {
+            // No change to `custom_rules` tells of the custom rules that start or stop beside others, or with the file.
             named.formUnion(Self.unmentionedCustomRules(before, after))
         }
 

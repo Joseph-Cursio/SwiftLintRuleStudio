@@ -95,6 +95,23 @@ struct ConfigChangeSummaryIgnoredFileTests {
         #expect(changes.otherChanges.contains("custom_rules added"))
     }
 
+    /// The first is the example of issue #191.
+    @Test("the custom rules that only_rules starts through custom_rules are listed", arguments: [
+        ("no_print", ["no_dump"]), ("todo", ["no_dump", "no_print"]),
+    ])
+    func customRulesInOnlyRules(disabled: String, started: [String]) throws {
+        for knownRules in [Self.catalog, []] {
+            let changes = try repairSummary(
+                "only_rules: [force_cast, custom_rules]\ndisabled_rules: [\(disabled)]\n"
+                    + "custom_rules:\n  no_print:\n    regex: print\n  no_dump:\n    regex: dump\n",
+                knownRules: knownRules
+            )
+
+            #expect(changes.turnedOn == started)
+            #expect(changes.customRules == Set(started))
+        }
+    }
+
     /// `team_rule` and `old_team_rule` are a linked config's, which the summary doesn't read, and SwiftLint
     /// removed `anyobject_protocol`.
     @Test("a rule the installed SwiftLint doesn't have wasn't running while the file was ignored")
