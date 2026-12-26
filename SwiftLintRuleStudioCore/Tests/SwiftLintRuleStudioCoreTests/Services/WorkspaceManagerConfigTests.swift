@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 @testable import SwiftLintRuleStudioCore
 import SwiftLintRuleStudioCoreTestSupport
 import Testing
@@ -131,6 +132,12 @@ struct WorkspaceManagerConfigTests {
             try manager.openWorkspace(at: workspace)
             manager.checkConfigRuleLists()
             #expect(manager.ignoredConfigProblem?.dropsOnEveryRun == false)
+
+            // The SwiftLint built into the app uses them every time (#356).
+            manager.mutualReferences = .usedOnEveryRun
+            manager.checkConfigRuleLists()
+            #expect(manager.ignoredConfigProblem == nil)
+            manager.mutualReferences = .usedOnSomeRuns
 
             try write(config + "only_rules: [todo]\ndisabled_rules: [todo]\n", to: ".swiftlint.yml")
             manager.checkConfigRuleLists()

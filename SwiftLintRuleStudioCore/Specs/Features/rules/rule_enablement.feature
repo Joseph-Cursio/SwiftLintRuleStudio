@@ -435,6 +435,27 @@ Feature: Whether a rule runs under a .swiftlint.yml
         """
       Then the app warns that SwiftLint ignores the file on some runs, since "shared/two.yml and shared/three.yml name each other, as parent and child, which SwiftLint takes for two references on some runs."
 
+    # The SwiftLint built into the Explorer always counts them as one (issue 352).
+    Scenario: The Explorer edition uses such a file on every run
+      Given the app is the Explorer edition
+      And the file shared/one.yml:
+        """yaml
+        child_config: two.yml
+        """
+      And the file shared/two.yml:
+        """yaml
+        child_config: three.yml
+        """
+      And the file shared/three.yml:
+        """yaml
+        parent_config: two.yml
+        """
+      And the .swiftlint.yml:
+        """yaml
+        child_config: shared/one.yml
+        """
+      Then the app doesn't warn that SwiftLint ignores the file
+
     # SwiftLint keeps a copy of each file it fetches, and goes by that when it can't fetch it again.
     Scenario: SwiftLint couldn't fetch a file from the web, and has no copy
       Given the .swiftlint.yml:

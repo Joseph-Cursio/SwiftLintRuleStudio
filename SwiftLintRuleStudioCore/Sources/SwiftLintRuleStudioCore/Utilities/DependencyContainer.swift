@@ -104,6 +104,7 @@ public class DependencyContainer {
 
         // Initialize workspace manager
         self.workspaceManager = workspaceManager ?? WorkspaceManager(userDefaults: defaults)
+        self.workspaceManager.mutualReferences = cli.mutualReferences
 
         // Initialize onboarding manager
         self.onboardingManager = onboardingManager ?? OnboardingManager(userDefaults: defaults)
@@ -131,8 +132,7 @@ public class DependencyContainer {
         )
 
         // Initialize Xcode integration service
-        self.xcodeIntegrationService = xcodeIntegrationService
-            ?? XcodeIntegrationService()
+        self.xcodeIntegrationService = xcodeIntegrationService ?? XcodeIntegrationService()
 
         // Initialize Phase 1 YAML Configuration Services
         self.configurationValidator = configurationValidator

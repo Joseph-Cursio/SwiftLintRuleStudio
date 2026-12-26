@@ -7,6 +7,7 @@ import Foundation
 import SwiftLintCLISeam
 
 public actor MockSwiftLintCLIActor: SwiftLintCLIProtocol {
+    nonisolated public let mutualReferences: MutualReferences
     private let shouldFail: Bool
     private let mockRulesData: Data?
     private var mockLintOutput = Data()
@@ -16,7 +17,12 @@ public actor MockSwiftLintCLIActor: SwiftLintCLIProtocol {
     public var ruleDetailCommandHandler: (@Sendable (String) async throws -> Data)?
     public var generateDocsHandler: (@Sendable (String) async throws -> String)?
 
-    public init(shouldFail: Bool = false, mockRulesData: Data? = nil) {
+    public init(
+        shouldFail: Bool = false,
+        mockRulesData: Data? = nil,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
+    ) {
+        self.mutualReferences = mutualReferences
         self.shouldFail = shouldFail
         self.mockRulesData = mockRulesData
     }

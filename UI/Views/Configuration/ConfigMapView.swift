@@ -7,6 +7,7 @@
 //  attribution) for the selected folder on the right.
 //
 
+import SwiftLintCLISeam
 import SwiftLintRuleStudioCore
 import SwiftUI
 
@@ -14,12 +15,18 @@ struct ConfigMapView: View {
     @State private var viewModel: ConfigMapViewModel
     private let ruleKinds: RuleKinds
 
-    init(workspacePath: URL?, ruleKinds: RuleKinds, remoteConfigFetches: RemoteConfigFetches) {
+    init(
+        workspacePath: URL?,
+        ruleKinds: RuleKinds,
+        remoteConfigFetches: RemoteConfigFetches,
+        mutualReferences: MutualReferences
+    ) {
         self.ruleKinds = ruleKinds
         _viewModel = State(initialValue: ConfigMapViewModel(
             workspacePath: workspacePath,
             ruleKinds: ruleKinds,
-            remoteConfigFetches: remoteConfigFetches
+            remoteConfigFetches: remoteConfigFetches,
+            mutualReferences: mutualReferences
         ))
     }
 

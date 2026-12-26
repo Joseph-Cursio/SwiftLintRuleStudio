@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 @testable import SwiftLintRuleStudio
 @testable import SwiftLintRuleStudioCore
 import Testing
@@ -188,6 +189,27 @@ struct ConfigMapViewModelTests {
         viewModel.load()
 
         #expect(viewModel.conflicts.isEmpty)
+    }
+
+    @Test("configs that name each other are said to be ignored only where the backend's SwiftLint may do that")
+    func testConfigsNamingEachOther() throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig("child_config: one.yml\n", at: "", in: root)
+        for (name, content) in [
+            "one.yml": "child_config: two.yml\n",
+            "two.yml": "child_config: three.yml\n",
+            "three.yml": "parent_config: two.yml\n",
+        ] {
+            try content.write(to: root.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+
+        for (mutualReferences, isNoticed) in [(MutualReferences.usedOnSomeRuns, true), (.usedOnEveryRun, false)] {
+            let viewModel = ConfigMapViewModel(workspacePath: root, mutualReferences: mutualReferences)
+            viewModel.load()
+            let display = try #require(viewModel.resolvedDisplay)
+            #expect((display.ignoredRootNotice != nil) == isNoticed)
+        }
     }
 
     @Test("no workspace yields an empty, inert map")

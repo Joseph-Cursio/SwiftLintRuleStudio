@@ -182,7 +182,7 @@ nonisolated struct MirrorScope: Sendable {
             builder.references = ConfigReferenceGraph(
                 root: resolvedConfig.path,
                 workspace: root.path,
-                isUnderPrivate: isUnderPrivate(workspaceRoot)
+                hasPrivatePrefix: isUnderPrivate(workspaceRoot)
             )
             try builder.visit(resolvedConfig, base: root)
         }

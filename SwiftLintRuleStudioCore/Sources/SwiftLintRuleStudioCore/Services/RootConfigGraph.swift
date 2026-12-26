@@ -72,16 +72,20 @@ struct RootConfigGraph {
         private let opened: String
         /// The workspace's folder.
         let workspace: String
+        /// Whether the path the workspace is open at has the `/private` that `URL` takes off.
+        let isWrittenWithPrivate: Bool
 
         init(workspaceRoot: URL) {
             opened = workspaceRoot.standardizedFileURL.path
             workspace = workspaceRoot.resolvingSymlinksInPath().standardizedFileURL.path
+            isWrittenWithPrivate = workspaceRoot.path == "/private" + opened
         }
 
         /// Whether SwiftLint gets another path for the files than for the folder it runs in: one with a symlink in it,
-        /// or with letters in the other case.
+        /// or with letters in the other case. One that only lacks the `/private` in front doesn't count.
         var isOpenedByAnotherPath: Bool {
-            StoredSpelling.realPath(of: URL(fileURLWithPath: opened)).map { $0 != opened } ?? false
+            StoredSpelling.realPath(of: URL(fileURLWithPath: opened))
+                .map { $0 != opened && $0 != "/private" + opened } ?? false
         }
 
         /// Where `..` in the root config leads from.
@@ -145,14 +149,16 @@ struct RootConfigGraph {
 
     /// The graph of the root config at `configPath`, which has `links`. `known` has the workspace's own configs, and
     /// `copies` the files of another version of the project. `failedFetch` is the remote config that SwiftLint is known
-    /// to have failed to fetch.
+    /// to have failed to fetch, and `mutualReferences` what the backend's SwiftLint does with configs that name each
+    /// other.
     init(
         of links: Links?,
         at configPath: URL,
         workspaceRoot: URL,
         known: [URL] = [],
         copies: ConfigFileCopies = ConfigFileCopies(),
-        failedFetch: String? = nil
+        failedFetch: String? = nil,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
     ) {
         names = Names(workspaceRoot: workspaceRoot)
         let knownByName = Dictionary(known.map { [names] in (names.name(of: $0), $0) }) { first, _ in first }
@@ -170,7 +176,9 @@ struct RootConfigGraph {
         references = ConfigReferenceGraph(
             root: root.name,
             workspace: names.workspace,
-            isUnderPrivate: isUnderPrivate
+            hasPrivatePrefix: isUnderPrivate
+                && (mutualReferences == .usedOnSomeRuns || names.isOpenedByAnotherPath || names.isWrittenWithPrivate),
+            mutualReferences: mutualReferences
         )
         ownListsClash = links?.hasOnlyRulesConflict == true
         rootAloneCause = if links == nil || ownListsClash || links?.ruleConfiguredTwice != nil {

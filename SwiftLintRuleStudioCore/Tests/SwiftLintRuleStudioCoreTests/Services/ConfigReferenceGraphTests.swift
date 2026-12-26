@@ -5,6 +5,7 @@
 //  Which ways of naming each other SwiftLint takes from the root config and those it pulls in.
 //
 
+import SwiftLintCLISeam
 @testable import SwiftLintRuleStudioCore
 import Testing
 
@@ -19,8 +20,17 @@ struct ConfigReferenceGraphTests {
     /// The workspace's own config.
     private let own = "/w/ws/.swiftlint.yml"
 
-    private func rejection(_ references: [Reference], isUnderPrivate: Bool = false) -> RootConfigurationRejection? {
-        var graph = ConfigReferenceGraph(root: own, workspace: "/w/ws", isUnderPrivate: isUnderPrivate)
+    private func rejection(
+        _ references: [Reference],
+        hasPrivatePrefix: Bool = false,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
+    ) -> RootConfigurationRejection? {
+        var graph = ConfigReferenceGraph(
+            root: own,
+            workspace: "/w/ws",
+            hasPrivatePrefix: hasPrivatePrefix,
+            mutualReferences: mutualReferences
+        )
         for reference in references {
             switch reference {
             case let .parent(config, parent): graph.add(parent: parent, child: config, namedBy: config)
@@ -80,11 +90,41 @@ struct ConfigReferenceGraphTests {
         #expect(rejection(ownAndBase) == nil)
         #expect(rejection(besideOwn) == nil)
         #expect(rejection(further) == .namedBothWays(["/w/first.yml", "/w/two/top.yml"], onEveryRun: false))
-        #expect(rejection(ownAndBase, isUnderPrivate: true) == nil)
+        #expect(rejection(ownAndBase, hasPrivatePrefix: true) == nil)
         #expect(
-            rejection(besideOwn, isUnderPrivate: true)
+            rejection(besideOwn, hasPrivatePrefix: true)
                 == .namedBothWays(["/w/two/top.yml", "/w/one/base.yml"], onEveryRun: false)
         )
+        // The SwiftLint built into the app takes them all (#352).
+        for references in [ownAndBase, besideOwn, further] {
+            for hasPrivatePrefix in [false, true] {
+                #expect(
+                    rejection(references, hasPrivatePrefix: hasPrivatePrefix, mutualReferences: .usedOnEveryRun) == nil
+                )
+            }
+        }
+    }
+
+    @Test("the SwiftLint built into the app refuses two remote configs only where another folder names the first")
+    func remoteConfigsInTheApp() {
+        let (one, two) = ("https://example.com/one.yml", "https://example.com/two.yml")
+        func rejection(from folder: String, hasPrivatePrefix: Bool = false) -> RootConfigurationRejection? {
+            var graph = ConfigReferenceGraph(
+                root: own,
+                workspace: "/w/ws",
+                hasPrivatePrefix: hasPrivatePrefix,
+                mutualReferences: .usedOnEveryRun
+            )
+            let base = folder == "/w/ws" ? own : folder + "/base.yml"
+            if base != own { graph.add(parent: base, child: own, namedBy: own) }
+            graph.add(parent: one, child: base, namedBy: base, in: folder, remote: .parent)
+            graph.add(parent: two, child: one, namedBy: one, in: folder, remote: .parent)
+            graph.add(parent: two, child: one, namedBy: two, in: folder, remote: .child)
+            return graph.rejection
+        }
+        #expect(rejection(from: "/w/ws") == nil)
+        #expect(rejection(from: "/w/up") == .namedBothWays([two, one], onEveryRun: true))
+        #expect(rejection(from: "/w/ws", hasPrivatePrefix: true) == .namedBothWays([two, one], onEveryRun: true))
     }
 
     /// SwiftLint 0.65.1 takes the last one on every run, drops the first on some, and the others on every run.
@@ -93,7 +133,7 @@ struct ConfigReferenceGraphTests {
         let (one, two) = ("https://example.com/one.yml", "https://example.com/two.yml")
         // `one` is pulled in from `folder`, and names `two`, which names `one`; or itself, if `two` is nil.
         func rejection(from folder: String, asParents: Bool, two: String?) -> RootConfigurationRejection? {
-            var graph = ConfigReferenceGraph(root: own, workspace: "/w/ws", isUnderPrivate: false)
+            var graph = ConfigReferenceGraph(root: own, workspace: "/w/ws", hasPrivatePrefix: false)
             let base = folder == "/w/ws" ? own : folder + "/base.yml"
             func add(_ source: String, _ named: String, asParent: Bool) {
                 graph.add(

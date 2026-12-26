@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftLintCLISeam
 
 /// The `parent_config` and `child_config` references among the root config and the configs it pulls in,
 /// which SwiftLint takes only when they put the configs in a line.
@@ -30,6 +31,7 @@ nonisolated struct ConfigReferenceGraph: Sendable {
 
     private let root: String
     private let workingDirectory: String
+    private let mutualReferences: MutualReferences
     private var references: [Reference] = []
     /// The folder of the first config that names each one.
     private var foldersNaming: [String: String] = [:]
@@ -39,11 +41,19 @@ nonisolated struct ConfigReferenceGraph: Sendable {
     /// Why SwiftLint rejects one of the configs by itself.
     private var configRejection: RootConfigurationRejection?
 
-    /// A graph of nothing but the root config, at the path `root`. SwiftLint runs in `workspace`, and when that
-    /// is under `/private` it has the prefix in the working directory alone, not in the configs' paths.
-    init(root: String, workspace: String, isUnderPrivate: Bool) {
+    /// A graph of nothing but the root config, at the path `root`. SwiftLint runs in `workspace`. When that is
+    /// under `/private`, the `swiftlint` command has the prefix in the working directory alone, not in the configs'
+    /// paths. The SwiftLint built into the app has it there only for a workspace opened through a symlink, or by a
+    /// path written with `/private`.
+    init(
+        root: String,
+        workspace: String,
+        hasPrivatePrefix: Bool,
+        mutualReferences: MutualReferences = .usedOnSomeRuns
+    ) {
         self.root = root
-        workingDirectory = (isUnderPrivate ? "/private" : "") + workspace
+        self.mutualReferences = mutualReferences
+        workingDirectory = (hasPrivatePrefix ? "/private" : "") + workspace
         foldersNaming[root] = workingDirectory
     }
 
@@ -81,8 +91,8 @@ nonisolated struct ConfigReferenceGraph: Sendable {
     /// keeps the references in a set whose hash takes in the folder a config was named from, and equality
     /// doesn't. When the first of the two was named from another folder than the working directory, the second
     /// reference is taken for the first on some runs, for another on others, and now and then Swift
-    /// stops SwiftLint for the mismatch. Under `/private` that is any but the root config. The Explorer's own
-    /// SwiftLint always takes it for the first (#352), but the `swiftlint` command the project also meets doesn't.
+    /// stops SwiftLint for the mismatch. Under `/private` that is any but the root config. The SwiftLint built
+    /// into the app always takes it for the first: see ``MutualReferences``.
     ///
     /// `remote` says which of the two is the named one, where that is a remote config. Of two such, SwiftLint counts
     /// it twice on some runs anyway: what their hash takes in changes once the file is there. And there the folder
@@ -101,7 +111,8 @@ nonisolated struct ConfigReferenceGraph: Sendable {
         if let known = references.first(where: { $0.parent == parent && $0.child == child && !$0.isApart }) {
             if isApart {
                 reject(.namedBothWays([parent, child], onEveryRun: true))
-            } else if remote != nil || foldersNaming[known.source] != workingDirectory {
+            } else if mutualReferences == .usedOnSomeRuns,
+                      remote != nil || foldersNaming[known.source] != workingDirectory {
                 unsteadyPair = [parent, child]
             }
             return
