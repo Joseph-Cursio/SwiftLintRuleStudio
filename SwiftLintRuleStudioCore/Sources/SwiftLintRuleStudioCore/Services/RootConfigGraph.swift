@@ -123,6 +123,11 @@ struct RootConfigGraph {
     private var references: ConfigReferenceGraph
     /// Whether the root config has `only_rules` beside `opt_in_rules` or `disabled_rules`.
     private let ownListsClash: Bool
+    /// Whether SwiftLint finds the root config once more, as the config of the workspace's folder, when it has dropped
+    /// these configs. In a workspace under `/private` it does: it then compares the folder it runs in with those of
+    /// the files, and only the first has that prefix. With something wrong in the root config itself, it stops there
+    /// with an error instead.
+    let canApplyRootAlone: Bool
     /// How the remote configs are written, by name. A variable may well hold a token.
     private var writtenAddresses: [String: String] = [:]
     /// See ``RemoteConfigFetches/failure(in:)``.
@@ -155,12 +160,16 @@ struct RootConfigGraph {
         self.workspaceRoot = workspaceRoot
         self.failedFetch = failedFetch
         rootName = root.name
+        let isUnderPrivate = MirrorScope.isUnderPrivate(workspaceRoot)
         references = ConfigReferenceGraph(
             root: root.name,
             workspace: names.workspace,
-            isUnderPrivate: MirrorScope.isUnderPrivate(workspaceRoot)
+            isUnderPrivate: isUnderPrivate
         )
         ownListsClash = links?.hasOnlyRulesConflict == true
+        canApplyRootAlone = isUnderPrivate && links.map {
+            !$0.hasOnlyRulesConflict && $0.ruleConfiguredTwice == nil
+        } == true
         check(root)
         var visited: Set<String> = [root.name]
         // SwiftLint follows the child first, which counts for a remote config that is named twice.
@@ -215,7 +224,8 @@ struct RootConfigGraph {
             return RootConfigurationProblem(
                 dropsOnEveryRun: true,
                 explanation: unreadable.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
-                    + " can't be opened, or \(unreadable.count == 1 ? "isn't" : "aren't") valid YAML."
+                    + " can't be opened, or \(unreadable.count == 1 ? "isn't" : "aren't") valid YAML.",
+                appliesRootConfigAlone: canApplyRootAlone
             )
         }
         guard let reason = rejectionSoFar, reason.dropsOnEveryRun || !ownListsClash else { return nil }
@@ -225,7 +235,8 @@ struct RootConfigGraph {
     private func problem(_ rejection: RootConfigurationRejection) -> RootConfigurationProblem {
         RootConfigurationProblem(
             dropsOnEveryRun: rejection.dropsOnEveryRun,
-            explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses)
+            explanation: rejection.explanation(from: names.workspace, writtenAddresses: writtenAddresses),
+            appliesRootConfigAlone: canApplyRootAlone
         )
     }
 

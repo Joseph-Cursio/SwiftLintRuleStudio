@@ -139,6 +139,56 @@ struct WorkspaceManagerConfigTests {
         }
     }
 
+    @Test("where SwiftLint applies the file by itself, its own custom rules' names count, not those it pulls in")
+    func testCustomRulesOfConfigAppliedAlone() async throws {
+        let files = [
+            "File.swift": "",
+            ".swiftlint.yml": "parent_config: base.yml\nchild_config: last.yml\n"
+                + "custom_rules: {force_cast: {regex: as}}\n",
+            "base.yml": "a: [\n",
+            "last.yml": "custom_rules: {force_try: {regex: try}}\n",
+        ]
+        // Only the temporary folder is under /private, where SwiftLint does.
+        for (place, expected) in [(FileManager.default.temporaryDirectory, ["force_cast"]), (.cachesDirectory, [])] {
+            let workspace = place.appendingPathComponent("AppliedAlone-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: workspace) }
+            for (name, content) in files {
+                try content.write(to: workspace.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            let names = try await WorkspaceManagerTestHelpers.withWorkspaceManager { manager in
+                try manager.openWorkspace(at: workspace)
+                manager.checkConfigRuleLists()
+                return manager.configCustomRuleIds
+            }
+            #expect(names == Set(expected))
+        }
+    }
+
+    @Test("nor do those it pulls in where SwiftLint couldn't fetch a remote config")
+    func testCustomRulesWithoutRemoteConfig() async throws {
+        let workspace = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AppliedAlone-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        for (name, content) in [
+            "File.swift": "",
+            ".swiftlint.yml": "parent_config: https://example.com/base.yml\nchild_config: last.yml\n"
+                + "custom_rules: {force_cast: {regex: as}}\n",
+            "last.yml": "custom_rules: {force_try: {regex: try}}\n",
+        ] {
+            try content.write(to: workspace.appendingPathComponent(name), atomically: true, encoding: .utf8)
+        }
+        let names = try await WorkspaceManagerTestHelpers.withWorkspaceManager { manager in
+            try manager.openWorkspace(at: workspace)
+            let fetches = manager.remoteConfigFetches
+            fetches.finished(fetches.lintStarts(in: workspace))
+            manager.checkConfigRuleLists()
+            return manager.configCustomRuleIds
+        }
+        #expect(names == ["force_cast"])
+    }
+
     @Test("WorkspaceManager creates default config file")
     func testCreateDefaultConfigFile() async throws {
         let workspace = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()

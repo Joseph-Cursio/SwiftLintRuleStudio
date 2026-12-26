@@ -391,6 +391,22 @@ Feature: Whether a rule runs under a .swiftlint.yml
         | {only_rules: [todo], disabled_rules: [todo]}                      | base.yml has `only_rules` together with `opt_in_rules` or `disabled_rules`.                                                                           |
         | {if_let_shadowing: warning, shorthand_optional_binding: warning}  | base.yml has settings for `shorthand_optional_binding` under more than one of its names.                                                                 |
 
+    Scenario: In a temporary folder, SwiftLint ignores only what the file pulls in
+      Given the project is in a temporary folder
+      And the file base.yml:
+        """yaml
+        parent_config: .swiftlint.yml
+        """
+      And the .swiftlint.yml:
+        """yaml
+        parent_config: base.yml
+        disabled_rules: [todo]
+        """
+      Then the app warns that SwiftLint ignores only what the file pulls in, since ".swiftlint.yml and base.yml pull each other in, in a circle, with `parent_config` or `child_config`."
+      And these rules run or not:
+        | rule | kind     | runs |
+        | todo | standard | no   |
+
     Scenario: The file has settings for a rule under two of its names
       Given the .swiftlint.yml:
         """yaml

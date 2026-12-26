@@ -113,7 +113,8 @@ public struct ConfigTreeDiscovery {
             workspaceRoot: workspaceRoot,
             configs: configs,
             referencedConfigs: rootGraph?.referenced ?? [],
-            rootProblem: rootGraph?.problem
+            rootProblem: rootGraph?.problem,
+            canApplyRootAlone: rootGraph?.canApplyRootAlone ?? false
         )
     }
 
