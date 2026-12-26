@@ -22,6 +22,7 @@ nonisolated struct UnusableNestedConfigError: LocalizedError, Sendable {
         case .ruleConfiguredTwice(let rule): "It has settings for `\(rule)` under more than one of the rule's names."
         case .notUTF8: "It isn't UTF-8 text."
         case .unusableKey: "It has a list or a mapping where a key should be."
+        case .nestedTooDeep: "Its lists and mappings are nested too deeply."
         case .notYAML, nil: "It isn't valid YAML."
         }
         return "SwiftLint stops with an error on \(file), so there is nothing to simulate. \(problem) "

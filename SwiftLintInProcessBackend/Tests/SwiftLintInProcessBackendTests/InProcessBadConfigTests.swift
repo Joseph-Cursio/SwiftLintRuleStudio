@@ -38,6 +38,18 @@ struct InProcessBadConfigTests {
         #expect(try blamedFile(linting: [".swiftlint.yml": root, "base.yml": config]) == "base.yml")
     }
 
+    /// The lint runs in a detached task, as the app's do, whose stack is small (#279).
+    @Test("A config nested too deeply is an error, and one that isn't quite is linted", arguments: [500, 101, 99])
+    func deepNesting(levels: Int) async throws {
+        let config = "a: " + String(repeating: "[", count: levels) + String(repeating: "]", count: levels) + "\n"
+        for path in [".swiftlint.yml", "base.yml", "Nested/.swiftlint.yml"] {
+            let files = [".swiftlint.yml": "parent_config: base.yml\n", "Nested/Inner.swift": "let inner = 1\n"]
+                .merging([path: config]) { $1 }
+            let blamed = try await Task.detached { try blamedFile(linting: files) }.value
+            #expect(blamed == (levels > 100 ? URL(fileURLWithPath: path).lastPathComponent : nil))
+        }
+    }
+
     /// The app has no network access, so SwiftLint reads the copy an earlier `swiftlint` run left.
     @Test("A remote config's saved copy that SwiftLint would quit on is an error", arguments: [
         "swiftlint_version: 0.0.1\n", "? [a, b]\n: c\n",

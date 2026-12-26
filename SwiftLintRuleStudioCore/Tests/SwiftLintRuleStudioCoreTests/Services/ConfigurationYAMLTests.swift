@@ -51,4 +51,53 @@ struct ConfigurationYAMLTests {
     func otherKeysLoad(yaml: String) throws {
         #expect(try ConfigurationYAML.load(yaml) is [String: Any])
     }
+
+    /// Texts with a value inside `depth` lists and mappings.
+    private func nested(to depth: Int) -> [String] {
+        [
+            "a: " + String(repeating: "[", count: depth - 1) + "x" + String(repeating: "]", count: depth - 1),
+            String(repeating: "{a: ", count: depth) + "x" + String(repeating: "}", count: depth),
+            (0..<depth).map { String(repeating: " ", count: $0) + "a:\n" }.joined()
+                + String(repeating: " ", count: depth) + "x\n",
+            String(repeating: "- ", count: depth) + "x\n",
+            // Two are for the mapping and the list of the last line.
+            "a0: &a0 x\n" + (1..<depth).map { "a\($0): &a\($0) [*a\($0 - 1)]\n" }.joined(),
+        ]
+    }
+
+    /// Tests run on background threads, whose stack overflows at some 200 levels in a debug build (#279).
+    @Test("Lists and mappings nested too deeply are an error, not a crash", arguments: [101, 400, 990, 1_500])
+    func deepNestingThrows(depth: Int) throws {
+        for yaml in nested(to: depth) {
+            let file = try write(yaml)
+            defer { try? FileManager.default.removeItem(at: file) }
+
+            #expect(throws: (any Error).self) { try ConfigurationYAML.compose(yaml) }
+            #expect(throws: YAMLConfigError.self) { try YAMLConfigurationEngine.parse(yaml) }
+            #expect(RawConfigKeys.read(file) == nil)
+            #expect(LoadedConfig.read(file).failsInSwiftLint)
+        }
+    }
+
+    @Test("Nesting at the limit is read, and one level more is refused with its place")
+    func nestingAtTheLimit() throws {
+        for yaml in nested(to: 100) {
+            #expect(try ConfigurationYAML.load(yaml) != nil)
+        }
+        for yaml in nested(to: 101) {
+            let error = #expect(throws: NestingTooDeepError.self) { try ConfigurationYAML.load(yaml) }
+            #expect(error?.localizedDescription.hasPrefix("the value at line ") == true)
+        }
+    }
+
+    @Test("A long config that isn't deep is read, with more of its entries than levels are allowed")
+    func longConfigLoads() throws {
+        let rules = (0..<500).map { "rule_\($0)" }
+        let text = "reporter: yes\nexcluded: ['${HERE}/Pods']\ndisabled_rules:\n" + rules.map { "  - \($0)\n" }.joined()
+        let dict = try ConfigurationYAML
+            .load(text) { $0.replacingOccurrences(of: "${HERE}", with: "/here") } as? [String: Any]
+        #expect(dict?["disabled_rules"] as? [String] == rules)
+        #expect(dict?["reporter"] as? String == "yes", "text to SwiftLint, as in a short config")
+        #expect(dict?["excluded"] as? [String] == ["/here/Pods"])
+    }
 }
