@@ -22,6 +22,9 @@ actor GitRepositoryReader {
         case missing
     }
 
+    /// As many links as macOS follows on the way to a file.
+    private static let linkLimit = 32
+
     private let git = CLIToolActor(
         toolName: "git",
         searchPaths: ["/usr/bin/git"],
@@ -49,7 +52,8 @@ actor GitRepositoryReader {
     func entry(at path: String, on reference: String, top: URL) async throws -> Entry {
         let found = try await exactEntry(at: path, on: reference, top: top)
         guard found == .missing || found == .dangling(nil) else { return found }
-        // Git finds only a file there under the very name. The disk may find more.
+        // Git finds only a file there under the very name, and follows no link out of the repository. The disk may
+        // find more.
         switch try await destination(of: path, on: reference, top: top) {
         case .circle:
             return .dangling(nil)
@@ -87,16 +91,20 @@ actor GitRepositoryReader {
         let options: String.CompareOptions = volume?.volumeSupportsCaseSensitiveNames == false ? .caseInsensitive : []
         var folders: [String] = []
         var names = path.split(separator: "/").map(String.init)
-        // As many links as macOS follows.
-        var linksLeft = 32
+        var linksLeft = Self.linkLimit
         var isLinked = false
         while !names.isEmpty {
             let name = names.removeFirst()
             guard name != "." else { continue }
             if name == ".." {
                 guard folders.popLast() == nil else { continue }
-                let rest = ([".."] + names).joined(separator: "/")
-                return .outside(top.appendingPathComponent(rest).standardizedFileURL)
+                // A link outside can lead back here, and round in a circle.
+                linksLeft -= 1
+                guard linksLeft >= 0 else { return .circle }
+                let outside = Array(top.deletingLastPathComponent().pathComponents.dropFirst()) + names
+                guard let inside = Self.names(of: outside, below: top) else { return .outside(Self.file(at: outside)) }
+                names = inside
+                continue
             }
             let items = try await items(in: folders.joined(separator: "/"), on: reference, top: top)
             let item = items.first { $0.name.utf8.elementsEqual(name.utf8) }
@@ -109,13 +117,48 @@ actor GitRepositoryReader {
             guard linksLeft >= 0 else { return .circle }
             isLinked = true
             let target = try await run(["cat-file", "blob", item.identifier], in: top).stdoutString
-            if target.hasPrefix("/") {
-                let file = ([target] + names).joined(separator: "/")
-                return .outside(URL(fileURLWithPath: file).standardizedFileURL)
-            }
             names = target.split(separator: "/").map(String.init) + names
+            guard target.hasPrefix("/") else { continue }
+            guard let inside = Self.names(of: names, below: top) else { return .outside(Self.file(at: names)) }
+            folders = []
+            names = inside
         }
         return .inside(folders.joined(separator: "/"), isLinked: isLinked)
+    }
+
+    private static func file(at names: [String]) -> URL {
+        URL(fileURLWithPath: "/" + names.joined(separator: "/")).standardizedFileURL
+    }
+
+    /// The path from the folder `top` of the file at `path`, an absolute path by its names, or nil if it is outside.
+    /// Links are followed one at a time, and only up to `top`: those in it are for the commit to say.
+    static func names(of path: [String], below top: URL) -> [String]? {
+        let topPath = StoredSpelling.realPath(of: top) ?? top.path
+        var folders: [String] = []
+        var names = path
+        var linksLeft = linkLimit
+        while !names.isEmpty {
+            let name = names.removeFirst()
+            guard name != "." else { continue }
+            guard name != ".." else {
+                _ = folders.popLast()
+                continue
+            }
+            let place = "/" + (folders + [name]).joined(separator: "/")
+            if let target = try? FileManager.default.destinationOfSymbolicLink(atPath: place) {
+                linksLeft -= 1
+                guard linksLeft >= 0 else { return nil }
+                if target.hasPrefix("/") { folders = [] }
+                names = target.split(separator: "/").map(String.init) + names
+                continue
+            }
+            folders.append(name)
+            guard StoredSpelling.realPath(of: URL(fileURLWithPath: place)) == topPath else { continue }
+            let rest = names.drop { $0 == "." }
+            // It can go straight out again.
+            if rest.first != ".." { return rest.isEmpty ? nil : Array(rest) }
+        }
+        return nil
     }
 
     /// What `reference` has in `folder`, a path from the top, which is empty for the top itself. Nothing if it has no
@@ -123,8 +166,10 @@ actor GitRepositoryReader {
     private func items(in folder: String, on reference: String, top: URL) async throws -> [Item] {
         try Task.checkCancellation()
         guard let listed = try? await run(["ls-tree", "-z", "\(reference):\(folder)"], in: top) else { return [] }
-        // Each is `<mode> <type> <id>`, a tab and the name.
-        return listed.stdoutString.split(separator: "\0").compactMap { item in
+        // Each is `<mode> <type> <id>`, a tab and the name. A name that isn't UTF-8, which a Mac's disk can't have,
+        // is left out by itself.
+        return listed.stdout.split(separator: 0).compactMap { bytes in
+            guard let item = String(bytes: bytes, encoding: .utf8) else { return nil }
             let parts = item.split(separator: "\t", maxSplits: 1)
             let fields = parts[0].split(separator: " ")
             guard parts.count == 2, fields.count == 3 else { return nil }
@@ -132,7 +177,8 @@ actor GitRepositoryReader {
         }
     }
 
-    /// What is at `path` by that very name. A dangling link's target isn't looked for.
+    /// What is at `path` by that very name. A link that leads to no file of the commit is only told to be there, as
+    /// dangling, wherever it leads.
     private func exactEntry(at path: String, on reference: String, top: URL) async throws -> Entry {
         // One line is one question.
         guard !path.contains("\n") else { return .missing }
@@ -141,21 +187,17 @@ actor GitRepositoryReader {
             in: top,
             stdin: Data("\(reference):\(path)\n".utf8)
         ).stdout
-        // `<id> blob <size>` and the file, or `symlink <size>` and the path it leads to. The others have no file:
-        // `dangling <size>` and `loop <size>`, or the question followed by `missing`.
+        // `<id> blob <size>` and the file. The others have no file: `dangling <size>`, `loop <size>` and, for a link
+        // out of the repository, `symlink <size>`, or the question followed by `missing`. After `symlink` is the path
+        // it leads to, but not all of it where a folder is an absolute link.
         guard let end = output.firstIndex(of: UInt8(ascii: "\n")) else { return .missing }
         let answer = String(bytes: output[..<end], encoding: .utf8)?.split(separator: " ") ?? []
         guard let size = answer.last.flatMap({ Int($0) }) else { return .missing }
-        let content = Data(output[(end + 1)...].prefix(size))
         switch answer.dropLast().last {
         case "blob":
-            return .file(content)
+            return .file(Data(output[(end + 1)...].prefix(size)))
 
-        case "symlink":
-            guard let target = String(bytes: content, encoding: .utf8) else { return .missing }
-            return .outside(URL(fileURLWithPath: target, relativeTo: top).standardizedFileURL)
-
-        case "dangling", "loop":
+        case "symlink", "dangling", "loop":
             return .dangling(nil)
 
         default:
