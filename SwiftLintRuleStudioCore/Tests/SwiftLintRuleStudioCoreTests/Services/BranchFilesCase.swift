@@ -10,6 +10,8 @@ import Testing
 /// A repository with the branches `main`, which is checked out, and `release`. Each file turns one rule off, which
 /// tells whether it was read.
 nonisolated struct BranchFilesCase: Sendable, CustomTestStringConvertible {
+    /// The absolute path of the folder around the repository, in a link's.
+    static let around = "{around}"
     static let own = "parent_config: team.yml\n"
     static let noTodo = "disabled_rules: [todo]\n"
     static let noCast = "disabled_rules: [force_cast]\n"
@@ -190,5 +192,5 @@ nonisolated struct BranchFilesCase: Sendable, CustomTestStringConvertible {
             untracked: ["Outside/team.yml": noCast],
             offHere: ["todo"], offOnRelease: ["force_cast"]
         ),
-    ]
+    ] + absoluteLinks
 }

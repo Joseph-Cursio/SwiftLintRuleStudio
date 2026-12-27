@@ -117,18 +117,9 @@ struct BranchConfigFiles {
     }
 
     /// The path of `file` from the top of the repository, or nil if it is outside. The project can be opened through
-    /// a link, so the folders are compared by their real paths, down to the first that is in the repository.
+    /// a link.
     private func pathInRepository(of file: URL) -> String? {
-        let topPath = StoredSpelling.realPath(of: top) ?? top.path
-        var ancestor = URL(fileURLWithPath: "/")
-        var names = file.standardizedFileURL.pathComponents.dropFirst()
-        while let name = names.popFirst(), !names.isEmpty {
-            ancestor.appendPathComponent(name)
-            guard let real = StoredSpelling.realPath(of: ancestor) else { return nil }
-            guard real == topPath || real.hasPrefix(topPath + "/") else { continue }
-            let below = real.dropFirst(topPath.count).split(separator: "/").map(String.init)
-            return (below + names).joined(separator: "/")
-        }
-        return nil
+        let names = Array(file.standardizedFileURL.pathComponents.dropFirst())
+        return GitRepositoryReader.names(of: names, below: top)?.joined(separator: "/")
     }
 }
