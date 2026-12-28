@@ -111,7 +111,13 @@ public protocol ConfigurationTemplateManagerProtocol {
     /// All templates (built-in + user)
     var allTemplates: [ConfigurationTemplate] { get }
 
-    /// Apply a template to a configuration path
+    /// What applying a template would change in the configuration at a path
+    func diff(
+        applying template: ConfigurationTemplate,
+        to configPath: URL
+    ) throws -> YAMLConfigurationEngine.ConfigDiff
+
+    /// Replace the configuration at a path with a template, backing it up first
     func applyTemplate(_ template: ConfigurationTemplate, to configPath: URL) throws
 
     /// Save a configuration as a user template
@@ -154,6 +160,8 @@ public enum TemplateError: LocalizedError, Sendable {
 public class ConfigurationTemplateManager: ConfigurationTemplateManagerProtocol {
     private let fileManager = FileManager.default
     private let userTemplatesDirectory: URL
+    private let backups: ConfigBackupStore
+    private let now: DateProvider
 
     @Published public private(set) var userTemplates: [ConfigurationTemplate] = []
 
@@ -163,7 +171,15 @@ public class ConfigurationTemplateManager: ConfigurationTemplateManagerProtocol 
     ///   existed each of them created and read the real user's template directory. That is why
     ///   `saveAsTemplate`, `deleteTemplate` and `loadUserTemplates` had no tests at all: there was
     ///   no way to exercise them without writing into the user's data.
-    public init(templatesDirectory: URL? = nil) {
+    /// - Parameter backups: Where the file a template replaces is kept.
+    /// - Parameter now: The time a backup is given.
+    public init(
+        templatesDirectory: URL? = nil,
+        backups: ConfigBackupStore = .standard,
+        now: DateProvider = .system
+    ) {
+        self.backups = backups
+        self.now = now
         if let templatesDirectory {
             userTemplatesDirectory = templatesDirectory
         } else {
@@ -189,8 +205,28 @@ public class ConfigurationTemplateManager: ConfigurationTemplateManagerProtocol 
         builtInTemplates + userTemplates
     }
 
+    public func diff(
+        applying template: ConfigurationTemplate,
+        to configPath: URL
+    ) throws -> YAMLConfigurationEngine.ConfigDiff {
+        let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+        let replacement = try YAMLConfigurationEngine.parse(template.yamlContent)
+        return YAMLConfigurationEngine.diff(
+            from: current,
+            to: ConfigTreeDiscovery.knowingLinkedRules(replacement, at: configPath)
+        )
+    }
+
+    /// The template's comments and layout stay, as those of an imported file do. A project with no file yet gets one.
     public func applyTemplate(_ template: ConfigurationTemplate, to configPath: URL) throws {
-        try template.yamlContent.write(to: configPath, atomically: true, encoding: .utf8)
+        let text = template.yamlContent
+        try YAMLConfigurationEngine.save(
+            YAMLConfigurationEngine.parse(text),
+            to: configPath,
+            keepingLayoutOf: .text(text.hasSuffix("\n") ? text : text + "\n"),
+            backups: backups,
+            now: now
+        )
     }
 
     public func saveAsTemplate(

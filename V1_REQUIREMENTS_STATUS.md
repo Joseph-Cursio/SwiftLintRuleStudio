@@ -284,7 +284,7 @@ sidebar), `UI/Views/ImpactSimulation/` (11 files).
 ## 🆕 Shipped since the last revision, absent from the previous document
 
 None of the following appeared anywhere in the 2026-01-24 revision. All are
-built and reachable from the sidebar (`AppSection` has **12** cases).
+built and reachable from the sidebar (`AppSection` has **13** cases).
 
 | Feature | Entry point |
 |---|---|

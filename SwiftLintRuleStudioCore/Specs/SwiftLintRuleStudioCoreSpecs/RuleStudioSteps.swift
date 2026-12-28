@@ -47,6 +47,7 @@ enum RuleStudioSteps {
         try defineMigrations(in: &registry)
         try defineImporting(in: &registry)
         try defineLinks(in: &registry)
+        try defineTemplates(in: &registry)
         try defineSaving(in: &registry)
         try defineOptions(in: &registry)
         try defineConfigMap(in: &registry)

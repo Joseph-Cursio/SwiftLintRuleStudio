@@ -196,6 +196,12 @@ struct SidebarViewTests {
         #expect((try? sandboxed.inspect().find(text: "Compare Configs")) != nil)
     }
 
+    @Test("the Template Library is listed in both editions (#374)", arguments: [true, false])
+    func testTemplateLibraryIsListed(showsBranchDiff: Bool) {
+        let section = ConfigurationSection(showsBranchDiff: showsBranchDiff)
+        #expect((try? section.inspect().find(text: "Template Library")) != nil)
+    }
+
     @Test("SidebarView displays Disabled Rule Audit navigation link")
     func testDisplaysRuleAuditLink() async throws {
         // Workaround: Use ViewResult to bypass Sendable check

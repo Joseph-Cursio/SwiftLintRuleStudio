@@ -220,13 +220,13 @@ The score is a conversation starter, not a verdict. If your team decides that mi
 
 ### Starting from a Template
 
-If you're setting up SwiftLint for a new project, or inheriting a project that has no config at all, starting from a template is faster and more thoughtful than starting from an empty file. The Template Library offers curated starting configurations across two dimensions: project type (iOS App, macOS App, Swift Package, Framework) and coding style (Strict, Balanced, Lenient).
+If you're setting up SwiftLint for a new project, or inheriting a project that has no config at all, starting from a template is faster and more thoughtful than starting from an empty file. The Template Library, in the sidebar under Configuration, offers curated starting configurations across two dimensions: project type (iOS App, macOS App, Swift Package) and coding style (Strict, Balanced, Lenient).
 
 The Lenient templates are worth a special mention because they serve a scenario that often gets overlooked: you've just taken over a legacy codebase and you want to introduce linting without immediately failing CI across the board. A Lenient template gives you a minimal but coherent rule set — enough to catch genuinely dangerous patterns without drowning the team in warnings about whitespace and naming conventions. From there, you can incrementally tighten the config as the team gets comfortable with the workflow.
 
 The Strict templates, on the other hand, are for greenfield projects where you want to establish strong conventions from day one, or for teams that have already cleaned up most violations and are ready to hold a higher bar. The Balanced templates sit in the middle and suit most teams well.
 
-Applying any template goes through the standard YAML diff preview, so you can see exactly what the template will write to your config before it happens.
+**Apply This Template…** opens the standard YAML diff preview, so you can see exactly what the template will write to your config before it happens. The template replaces the whole file, your own rules and paths included. Version History keeps the file it replaced, in case you want it back.
 
 ### Importing from a URL
 

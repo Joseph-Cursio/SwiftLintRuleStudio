@@ -191,7 +191,77 @@ struct ConfigurationTemplateManagerTests {
         try manager.applyTemplate(template, to: configPath)
 
         let content = try String(contentsOf: configPath, encoding: .utf8)
-        #expect(content == BuiltInTemplates.iOSBalanced.yamlContent)
+        #expect(content == BuiltInTemplates.iOSBalanced.yamlContent + "\n")
+    }
+
+    /// A project folder with this `.swiftlint.yml`, or none, and a manager that keeps its backups beside it.
+    private func withProject(
+        _ yaml: String?,
+        _ body: (ConfigurationTemplateManager, URL, ConfigBackupStore) throws -> Void
+    ) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Templates-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configPath = folder.appendingPathComponent(".swiftlint.yml")
+        try yaml?.write(to: configPath, atomically: true, encoding: .utf8)
+        let backups = ConfigBackupStore(root: folder.appendingPathComponent("Backups"))
+        let manager = ConfigurationTemplateManager(
+            templatesDirectory: folder.appendingPathComponent("Templates"), backups: backups
+        )
+        try body(manager, configPath, backups)
+    }
+
+    @Test("Every built-in template is saved as it is written, and as its preview has it", arguments: 0..<9)
+    func appliesEveryTemplateAsPreviewed(index: Int) throws {
+        #expect(BuiltInTemplates.all.count == 9)
+        let template = BuiltInTemplates.all[index]
+        try withProject("disabled_rules: [todo]\ncustom_rules: {ours: {regex: ours}}\n") { manager, configPath, _ in
+            let diff = try manager.diff(applying: template, to: configPath)
+            #expect(diff.changes?.isEmpty == false)
+            try manager.applyTemplate(template, to: configPath)
+
+            #expect(try String(contentsOf: configPath, encoding: .utf8) == template.yamlContent + "\n")
+            let saved = try YAMLConfigurationEngine.loadConfig(at: configPath)
+            let serialized = try YAMLConfigurationEngine.serialize(saved)
+            #expect(serialized == diff.after)
+            let again = try manager.diff(applying: template, to: configPath)
+            #expect(again.before == again.after && !again.hasChanges)
+        }
+    }
+
+    @Test("The file a template replaces is backed up, byte for byte")
+    func backsUpTheReplacedFile() throws {
+        let yaml = "# Ours\ndisabled_rules: [todo] # for now\n"
+        try withProject(yaml) { manager, configPath, backups in
+            try manager.applyTemplate(BuiltInTemplates.iOSLenient, to: configPath)
+            let kept = try #require(backups.storedBackups(for: configPath).first)
+            #expect(try String(contentsOf: kept.path, encoding: .utf8) == yaml)
+        }
+    }
+
+    @Test("A preview writes nothing, and a project with no file gets one without a backup")
+    func appliesToProjectWithoutFile() throws {
+        try withProject(nil) { manager, configPath, backups in
+            _ = try manager.diff(applying: BuiltInTemplates.iOSLenient, to: configPath)
+            #expect(!FileManager.default.fileExists(atPath: configPath.path))
+            try manager.applyTemplate(BuiltInTemplates.iOSLenient, to: configPath)
+            #expect(FileManager.default.fileExists(atPath: configPath.path))
+            #expect(backups.storedBackups(for: configPath).isEmpty)
+        }
+    }
+
+    @Test("A template that isn't a configuration leaves the file alone")
+    func refusesBrokenTemplate() throws {
+        let broken = ConfigurationTemplate(
+            id: UUID(), name: "Broken", description: "", projectType: .iOSApp, codingStyle: .strict,
+            yamlContent: "only_rules: [unclosed\n"
+        )
+        try withProject("disabled_rules: [todo]\n") { manager, configPath, _ in
+            #expect(throws: (any Error).self) { try manager.diff(applying: broken, to: configPath) }
+            #expect(throws: (any Error).self) { try manager.applyTemplate(broken, to: configPath) }
+            let text = try String(contentsOf: configPath, encoding: .utf8)
+            #expect(text == "disabled_rules: [todo]\n")
+        }
     }
 
     // MARK: - BuiltInTemplates Specific Tests

@@ -77,6 +77,13 @@ struct SectionDetailView: View {
             )
             .id(workspaceFolder)
 
+        case .templateLibrary:
+            TemplateLibraryView(
+                templateManager: dependencies.configurationTemplateManager,
+                configPath: dependencies.workspaceManager.currentWorkspace?.configPath
+            )
+            .id(workspaceFolder)
+
         case .importConfig:
             ConfigImportView(
                 importService: dependencies.configImportService,
