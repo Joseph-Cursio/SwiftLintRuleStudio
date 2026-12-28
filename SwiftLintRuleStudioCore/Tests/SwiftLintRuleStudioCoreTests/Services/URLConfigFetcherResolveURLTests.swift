@@ -25,6 +25,26 @@ struct URLConfigFetcherResolveURLTests {
         #expect(raw.scheme == "https")
     }
 
+    @Test("takes out only the blob GitHub puts after the repository's name (#366)", arguments: [
+        ("/acme/app/blob/main/config/blob/.swiftlint.yml", "/acme/app/main/config/blob/.swiftlint.yml"),
+        ("/acme/app/blob/blob/lint.yml", "/acme/app/blob/lint.yml"),
+        ("/acme/blob/blob/main/lint.yml", "/acme/blob/main/lint.yml"),
+        ("/blob/app/blob/main/lint.yml", "/blob/app/main/lint.yml"),
+    ])
+    func takesOutOneBlob(path: String, rawPath: String) throws {
+        let page = try #require(URL(string: "https://github.com" + path))
+        #expect(URLConfigFetcher.resolveToRawURL(page).absoluteString == "https://raw.githubusercontent.com" + rawPath)
+    }
+
+    @Test("leaves a GitHub URL alone when blob is only a name in it (#366)", arguments: [
+        "https://github.com/acme/blob/raw/main/lint.yml",
+        "https://github.com/acme/app/raw/main/blob/lint.yml",
+    ])
+    func leavesNamesAlone(link: String) throws {
+        let url = try #require(URL(string: link))
+        #expect(URLConfigFetcher.resolveToRawURL(url) == url)
+    }
+
     @Test("rewrites gist.github.com URLs to gist.githubusercontent.com/.../raw")
     func rewritesGistURL() throws {
         let gist = try #require(URL(string: "https://gist.github.com/alice/abc123"))

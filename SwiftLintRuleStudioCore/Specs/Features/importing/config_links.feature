@@ -37,9 +37,6 @@ Feature: Which links Import Config fetches a config from
         disabled_rules: [todo]
         """
 
-    # Every /blob/ in the path is taken out, not only the one GitHub puts after the repository's name.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/366
-    @wip
     Scenario: A folder named blob in the file's path
       Then Import Config fetches these links from:
         | link                                                             | address                                                                    |

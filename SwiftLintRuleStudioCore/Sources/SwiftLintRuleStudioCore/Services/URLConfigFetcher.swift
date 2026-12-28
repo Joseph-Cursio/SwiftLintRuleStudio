@@ -136,15 +136,16 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
     public static func resolveToRawURL(_ url: URL) -> URL {
         let host = url.host?.lowercased() ?? ""
         let path = url.path
+        let parts = path.split(separator: "/")
 
         // GitHub blob URL: github.com/owner/repo/blob/branch/path
         // -> raw.githubusercontent.com/owner/repo/branch/path
-        if host == "github.com", path.contains("/blob/") {
-            let rawPath = path.replacingOccurrences(of: "/blob/", with: "/")
+        // The owner, the repository, the branch and the folders can all be named `blob` too.
+        if host == "github.com", parts.count > 3, parts[2] == "blob" {
             var components = URLComponents()
             components.scheme = "https"
             components.host = "raw.githubusercontent.com"
-            components.path = rawPath
+            components.path = "/" + (parts.prefix(2) + parts.dropFirst(3)).joined(separator: "/")
             if let rawURL = components.url {
                 return rawURL
             }
