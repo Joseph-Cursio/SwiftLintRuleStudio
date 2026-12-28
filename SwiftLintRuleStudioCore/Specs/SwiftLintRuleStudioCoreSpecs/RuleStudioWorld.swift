@@ -24,6 +24,10 @@ final class RuleStudioWorld {
     var leftOut: [String] = []
     /// The config at the URL the user imports, from `Given a config to import:`.
     var configToImport: String?
+    /// What the web has at each address, from `Given … has this file:` and the like. Nothing is at any other.
+    var answers: [String: StandInWeb.Answer] = [:]
+    /// What Import Config shows for the last link fetched.
+    var fetched: Fetched?
     /// The project's Swift files, from `Given the project's Swift files break these rules:`.
     var swiftFiles: [StandInSwiftLint.SwiftFile] = []
     /// What SwiftLint prints as a rule's options, by the rule's name, from `Given SwiftLint prints these options …`.
