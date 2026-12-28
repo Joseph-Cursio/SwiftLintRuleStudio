@@ -27,6 +27,28 @@ private struct ImportSuccessBanner: View {
     }
 }
 
+/// The fetched file, whole: a long one scrolls up and down, and a wide one sideways.
+///
+/// The outer scroll view lets the text be as tall as it is. In one that only scrolls sideways, the text is cut off
+/// to fit the box.
+struct FetchedYAMLBox: View {
+    let yaml: String
+
+    var body: some View {
+        ScrollView {
+            ScrollView(.horizontal) {
+                Text(yaml)
+                    .font(.system(.body, design: .monospaced))
+                    .textSelection(.enabled)
+                    .padding()
+            }
+        }
+        .frame(maxHeight: 200)
+        .background(Color(NSColor.textBackgroundColor))
+        .clipShape(.rect(cornerRadius: 8))
+    }
+}
+
 struct ConfigImportView: View {
     @State private var viewModel: ConfigImportViewModel
 
@@ -144,14 +166,7 @@ struct ConfigImportView: View {
                 .font(.subheadline)
                 .fontWeight(.semibold)
 
-            ScrollView(.horizontal) {
-                Text(preview.fetchedYAML)
-                    .font(.system(.body, design: .monospaced))
-                    .padding()
-            }
-            .frame(maxHeight: 200)
-            .background(Color(NSColor.textBackgroundColor))
-            .clipShape(.rect(cornerRadius: 8))
+            FetchedYAMLBox(yaml: preview.fetchedYAML)
         }
     }
 
