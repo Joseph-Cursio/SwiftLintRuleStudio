@@ -108,6 +108,7 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
 
     # The form has no control for a block of its own, such as a length's two levels, or for a number with decimals. It
     # says nothing about either. Should it name what it leaves out?
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/367
     @undecided
     Scenario: Options that are blocks, and numbers with decimals
       Given the .swiftlint.yml:
@@ -825,6 +826,7 @@ Feature: The options of a rule that Rule Detail offers, and what it shows for th
 
     # Should the severity be there? It is SwiftLint's own for the rule. The app adds it when the file has nothing for the
     # rule yet.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/368
     @undecided
     Scenario: A rule's first option brings the default severity along
       Given the .swiftlint.yml:

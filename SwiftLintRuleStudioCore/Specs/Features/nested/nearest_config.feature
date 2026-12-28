@@ -657,6 +657,7 @@ Feature: Which .swiftlint.yml files apply in a folder
         | excluded (../Shared/base.yml): Generated, ../Shared/Vendor |
 
     # Should the folder say so, as it does for paths? SwiftLint ignores a nested reporter in the same way.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/153
     @undecided
     Scenario: Nothing says that a nested file's reporter has no effect
       Given the file .swiftlint.yml:
@@ -877,6 +878,7 @@ Feature: Which .swiftlint.yml files apply in a folder
 
     # Should the folder say so? SwiftLint stops with an error as soon as it needs this file, and lints nothing. For the
     # project's own file the app shows a warning above every section.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/153
     @undecided
     Scenario: Nothing says that a nested file's lists clash
       Given the file .swiftlint.yml:

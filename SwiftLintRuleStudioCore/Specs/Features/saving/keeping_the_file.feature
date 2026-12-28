@@ -279,6 +279,7 @@ Feature: What a save changes in the file, and what it leaves as it was
         """
 
     # Should the comment stay? It may be about the old value, but nothing says that it went.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149
     @undecided
     Scenario: A comment at the end of a line goes when the line changes
       Given the .swiftlint.yml:
@@ -301,6 +302,7 @@ Feature: What a save changes in the file, and what it leaves as it was
         """
 
     # Should the comment go too, as it does above a rule that leaves a list? It now reads as a note on ignores_urls.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149
     @undecided
     Scenario: A comment above a setting stays when the setting goes
       Given the .swiftlint.yml:

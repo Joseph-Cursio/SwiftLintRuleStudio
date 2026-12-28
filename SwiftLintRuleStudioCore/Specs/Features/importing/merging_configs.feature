@@ -93,6 +93,7 @@ Feature: Importing a .swiftlint.yml from a URL
         """
 
     # Should the app refuse? Nothing is left of the project's settings, and the warning doesn't say so.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/147
     @undecided
     Scenario: A file with nothing but comments takes the project's settings away
       Given the .swiftlint.yml:
@@ -285,6 +286,7 @@ Feature: Importing a .swiftlint.yml from a URL
         """
 
     # Should new rules go at the end, unsorted, as they do when a rule is turned on? Then the comments would stay.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/147
     @undecided
     Scenario: A list whose order changes loses its comments
       Given the .swiftlint.yml:
@@ -308,6 +310,7 @@ Feature: Importing a .swiftlint.yml from a URL
 
     # Should the import win, as its settings do? Import Config says "imported rules override conflicts", but a rule in
     # both lists is off. SwiftLint would run it if the import were a child config of the file.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/147
     @undecided
     Scenario: An opt-in rule the file disables stays off, though the import turns it on
       Given the .swiftlint.yml:
@@ -779,6 +782,7 @@ Feature: Importing a .swiftlint.yml from a URL
         """
 
     # Should Merge do the same as Replace here? There is nothing to merge with, and some comments and the layout go.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/147
     @undecided
     Scenario: Merge writes it out again in full
       Given the project has no .swiftlint.yml
