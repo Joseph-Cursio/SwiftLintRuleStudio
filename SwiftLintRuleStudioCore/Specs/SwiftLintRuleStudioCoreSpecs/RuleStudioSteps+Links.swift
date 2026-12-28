@@ -22,6 +22,14 @@ extension RuleStudioSteps {
         try registry.define("the user fetches {word}") { @MainActor world, context in
             await world.fetch(context.arguments[0].text)
         }
+        try registry.define("the user pastes {string} and fetches it") { @MainActor world, context in
+            let pasted = context.arguments[0].text
+            try expect(
+                pasted != pasted.trimmingCharacters(in: .whitespaces),
+                "Nothing is around the link. Without spaces the step is \"the user fetches …\"."
+            )
+            await world.fetch(pasted)
+        }
         try defineLinkChecks(in: &registry)
     }
 

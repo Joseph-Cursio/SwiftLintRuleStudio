@@ -48,12 +48,10 @@ extension RuleStudioWorld {
         return message
     }
 
-    /// Reads the text the user typed as the screen's `fetchPreview()` does, then fetches it with the app's own fetcher.
+    /// Reads the text the user typed, and fetches what it leads to, as the screen's `fetchPreview()` does.
     private static func fetch(_ link: String, from web: StandInWeb) async -> Fetched {
-        guard let url = URL(string: link) else {
-            return .error(URLConfigFetcherError.invalidURL.localizedDescription)
-        }
         do {
+            let url = try URLConfigFetcher.url(from: link)
             let preview = try await web.withSession { session in
                 try await ConfigImportService(fetcher: URLConfigFetcher(session: session))
                     .fetchAndPreview(from: url, currentConfigPath: nil)

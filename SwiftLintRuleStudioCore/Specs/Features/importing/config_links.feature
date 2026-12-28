@@ -37,37 +37,26 @@ Feature: Which links Import Config fetches a config from
         disabled_rules: [todo]
         """
 
-    # Every /blob/ in the path is taken out, not only the one GitHub puts after the repository's name.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/366
-    @wip
     Scenario: A folder named blob in the file's path
       Then Import Config fetches these links from:
         | link                                                             | address                                                                    |
         | https://github.com/acme/app/blob/main/config/blob/.swiftlint.yml | https://raw.githubusercontent.com/acme/app/main/config/blob/.swiftlint.yml |
 
-    # GitHub has the first file of the Gist here too. The address the app makes needs the owner's name, and isn't found.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/369
-    @wip
     Scenario: A Gist's link without its owner's name
       Then Import Config fetches these links from:
         | link                             | address                                         |
         | https://gist.github.com/0123abcd | https://gist.githubusercontent.com/raw/0123abcd |
 
-    # The /raw at the start of the name is taken for the end of a raw file's address, so the app fetches the page.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/369
-    @wip
     Scenario: A Gist whose owner's name starts with raw
       Then Import Config fetches these links from:
         | link                                   | address                                               |
         | https://gist.github.com/rawan/0123abcd | https://gist.githubusercontent.com/rawan/0123abcd/raw |
 
-    # A revision goes after the /raw. The app puts it before, and nothing is there.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/369
-    @wip
-    Scenario: An earlier revision of a Gist
-      Then Import Config fetches these links from:
-        | link                                           | address                                                       |
-        | https://gist.github.com/anna/0123abcd/4567cdef | https://gist.githubusercontent.com/anna/0123abcd/raw/4567cdef |
+    # The address GitHub has for a revision needs the file's name, which isn't in the link. Without the name it gives
+    # the newest file.
+    Scenario: One revision of a Gist
+      When the user fetches https://gist.github.com/anna/0123abcd/4b2258a342634340d50b8d73864818e1175cfe03
+      Then Import Config says "This link is to one revision of a Gist. To import a file from it, open the link in a browser, click Raw beside the file, and use the address of that page."
 
     # This address has the first of the Gist's files, whichever one the link names. Should the app fetch the one it
     # names, or say that there are others?
@@ -126,6 +115,17 @@ Feature: Which links Import Config fetches a config from
         | file:///Users/anna/.swiftlint.yml                   | The URL is not valid.                       |
         | https:///.swiftlint.yml                             | The URL is not valid.                       |
 
+    Scenario: A link pasted with spaces around it
+      Given https://example.com/lint.yml has this file:
+        """yaml
+        disabled_rules: [todo]
+        """
+      When the user pastes " https://example.com/lint.yml  " and fetches it
+      Then Import Config shows the fetched configuration:
+        """yaml
+        disabled_rules: [todo]
+        """
+
   Rule: When there is no config to show, the app says why
 
     Scenario: There is no such file, or it is private
@@ -146,9 +146,6 @@ Feature: Which links Import Config fetches a config from
       When the user fetches https://example.com/lint.yml
       Then Import Config says "The fetched content is not valid YAML: Could not decode response as UTF-8 text."
 
-    # The message is "The operation couldn't be completed", with a number, and doesn't name the line.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/370
-    @wip
     Scenario: The file isn't valid YAML
       Given https://example.com/lint.yml has this file:
         """yaml

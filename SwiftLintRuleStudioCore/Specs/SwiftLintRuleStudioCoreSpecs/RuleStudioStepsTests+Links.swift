@@ -4,6 +4,7 @@ extension RuleStudioStepsTests {
     nonisolated private static let file = "\(address) has this file:"
     nonisolated private static let latin1 = "\(address) has this file, saved as Latin-1:"
     nonisolated private static let fetch = "    When the user fetches \(address)\n"
+    nonisolated private static let pastesNothingAround = "the user pastes \"\(address)\" and fetches it"
     nonisolated private static let shows = "Import Config shows the fetched configuration:"
     nonisolated private static let fetchesFrom = "Import Config fetches these links from:"
     nonisolated private static let refuses = "Import Config refuses these links:"
@@ -119,6 +120,12 @@ extension RuleStudioStepsTests {
             steps: fetch + "    Then \(notYAML)\n",
             failingStep: notYAML,
             message: "The message doesn't say that"
+        ),
+        FailingCase(
+            testDescription: "a pasted link with nothing around it",
+            steps: "    When \(pastesNothingAround)\n",
+            failingStep: pastesNothingAround,
+            message: "Nothing is around the link."
         ),
         FailingCase(
             testDescription: "a message with nothing fetched",

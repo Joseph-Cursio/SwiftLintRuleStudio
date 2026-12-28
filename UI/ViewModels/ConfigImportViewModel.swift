@@ -38,16 +38,21 @@ class ConfigImportViewModel {
     }
 
     func fetchPreview() {
-        guard let url = URL(string: urlString), !urlString.isEmpty else {
-            error = URLConfigFetcherError.invalidURL
-            return
-        }
-
+        // Whatever the link leads to, what is on screen is about the last one.
         fetchTask?.cancel()
-        isFetching = true
+        isFetching = false
         error = nil
         preview = nil
         importComplete = false
+
+        let url: URL
+        do {
+            url = try URLConfigFetcher.url(from: urlString)
+        } catch {
+            self.error = error
+            return
+        }
+        isFetching = true
 
         fetchTask = Task {
             do {

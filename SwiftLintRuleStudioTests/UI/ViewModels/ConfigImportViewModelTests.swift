@@ -168,6 +168,39 @@ struct ConfigImportViewModelTests {
         #expect(service.lastFetchURL?.absoluteString == urlString)
     }
 
+    @Test("fetchPreview ignores spaces and line breaks around a pasted link (#371)")
+    func testFetchPreviewTrimsPastedURL() async throws {
+        let service = SpyConfigImportService(previewToReturn: makePreview())
+        let viewModel = ConfigImportViewModel(importService: service, configPath: Self.configPath)
+        viewModel.urlString = "  https://example.com/.swiftlint.yml \n"
+
+        viewModel.fetchPreview()
+        await viewModel.fetchTask?.value
+
+        #expect(service.lastFetchURL?.absoluteString == "https://example.com/.swiftlint.yml")
+        #expect(viewModel.error == nil)
+    }
+
+    @Test("fetchPreview with only spaces sets an error, fetches nothing and clears the last preview")
+    func testFetchPreviewBlankURLClearsLastPreview() async {
+        let service = SpyConfigImportService(previewToReturn: makePreview())
+        let viewModel = ConfigImportViewModel(importService: service, configPath: Self.configPath)
+        viewModel.urlString = "https://example.com/.swiftlint.yml"
+        viewModel.fetchPreview()
+        await viewModel.fetchTask?.value
+        viewModel.applyImport()
+        #expect(viewModel.preview != nil && viewModel.importComplete)
+
+        viewModel.urlString = "  "
+        viewModel.fetchPreview()
+
+        #expect(viewModel.error is URLConfigFetcherError)
+        #expect(viewModel.preview == nil)
+        #expect(!viewModel.importComplete)
+        #expect(!viewModel.isFetching)
+        #expect(service.fetchCallCount == 1)
+    }
+
     @Test("fetchPreview clears isFetching after task completes")
     func testFetchPreviewClearsFetchingFlag() async throws {
         let service = SpyConfigImportService(previewToReturn: makePreview())
