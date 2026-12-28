@@ -1,11 +1,43 @@
 import LintStudioCore
 import SwiftUI
 
+/// Finds the lines of the options table that SwiftLint's documentation has under "Default configuration".
+///
+/// An option's name and value are on lines of their own, between the tags, and an option with levels has a table of
+/// its own inside, so it takes the depth to tell where the table ends.
+private struct OptionsTable {
+    private var isExpected = false
+    private var depth = 0
+
+    /// The "Default configuration" line was read: a table may come next.
+    mutating func expect() {
+        isExpected = true
+    }
+
+    /// Whether this line, trimmed, belongs to the table.
+    mutating func contains(_ line: String) -> Bool {
+        let opened = line.components(separatedBy: "<table>").count - 1
+        guard depth > 0 || (isExpected && opened > 0) else {
+            // Text before any table means there is none.
+            if !line.isEmpty { isExpected = false }
+            return false
+        }
+        isExpected = false
+        // A table that is never closed ends at the next section.
+        guard !line.hasPrefix("## ") else {
+            depth = 0
+            return false
+        }
+        depth = max(0, depth + opened - (line.components(separatedBy: "</table>").count - 1))
+        return true
+    }
+}
+
 extension RuleDetailView {
     func processContentForDisplay(content: String) -> String {
         let lines = content.components(separatedBy: .newlines)
         var processedLines: [String] = []
-        var skipTable = false
+        var optionsTable = OptionsTable()
         var skipRationale = false
 
         for (index, line) in lines.enumerated() {
@@ -16,19 +48,13 @@ extension RuleDetailView {
                 continue
             }
 
+            // Skip the table of options, whatever is in it
+            if optionsTable.contains(trimmed) { continue }
+
             // Skip metadata section (we show this info in badges/configuration)
             if isMetadataLine(trimmed) {
-                if isDefaultConfigLine(trimmed) {
-                    skipTable = true
-                }
+                if isDefaultConfigLine(trimmed) { optionsTable.expect() }
                 continue
-            }
-
-            // Skip HTML table if we're in the metadata section
-            if skipTable {
-                let tableAction = handleTableLine(trimmed)
-                if tableAction == .endTable { skipTable = false; continue }
-                if tableAction == .skipLine { continue }
             }
 
             // Skip rationale/why section (shown separately in "Why This Matters")
@@ -57,30 +83,6 @@ extension RuleDetailView {
 
     private func isDefaultConfigLine(_ trimmed: String) -> Bool {
         trimmed.contains("default configuration:") || trimmed.contains("Default configuration:")
-    }
-
-    private enum TableAction {
-        case skipLine
-        case endTable
-        case noAction
-    }
-
-    private static let htmlTableTags = [
-        "<thead>", "</thead>", "<tbody>", "</tbody>",
-        "<tr>", "</tr>", "<th>", "</th>", "<td>", "</td>",
-    ]
-
-    private func handleTableLine(_ trimmed: String) -> TableAction {
-        if trimmed.contains("<table>") {
-            return .skipLine
-        }
-        if trimmed.contains("</table>") {
-            return .endTable
-        }
-        if Self.htmlTableTags.contains(where: { trimmed.contains($0) }) {
-            return .skipLine
-        }
-        return .noAction
     }
 
     private func handleRationale(_ trimmed: String, skipRationale: Bool) -> (Bool, Bool) {
