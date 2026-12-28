@@ -93,6 +93,12 @@ struct ContentViewSectionsTests {
         #expect(try await assertContainsText("SwiftLint Version", in: result))
     }
 
+    @Test(".templateLibrary case routes to TemplateLibraryView")
+    func testTemplateLibraryCase() async throws {
+        let result = await MainActor.run { makeView(selection: .templateLibrary) }
+        #expect(try await assertContainsText("Choose a template to see its details", in: result))
+    }
+
     @Test(".importConfig case routes to ConfigImportView")
     func testImportConfigCase() async throws {
         let result = await MainActor.run { makeView(selection: .importConfig) }

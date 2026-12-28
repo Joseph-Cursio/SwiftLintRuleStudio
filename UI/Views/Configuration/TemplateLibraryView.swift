@@ -8,30 +8,6 @@
 import SwiftLintRuleStudioCore
 import SwiftUI
 
-/// The sidebar's project-type rows.
-///
-/// Reads nothing — the selection lives in the `List` above it — so it is skipped on every update
-/// the library drives: the search text, the coding-style filter, the selected template.
-///
-/// **Its rows carry `.tag()`, and that used to be a reason not to extract it.** A harness settled
-/// the question: three lists — tags inline, tags inside an extracted `View`, and a tagless negative
-/// control — with tag values 101 and 202 rather than 1 and 2, so a SwiftUI falling back to
-/// positional identity could not have produced the right answer by accident. An extracted tag
-/// resolves exactly as an inline one does.
-private struct TemplateProjectTypeSection: View {
-    var body: some View {
-        SwiftUI.Section("Project Type") {
-            Text("All Projects")
-                .tag(nil as ConfigurationTemplate.ProjectType?)
-
-            ForEach(ConfigurationTemplate.ProjectType.allCases, id: \.self) { projectType in
-                Label(projectType.rawValue, systemImage: projectType.icon)
-                    .tag(projectType as ConfigurationTemplate.ProjectType?)
-            }
-        }
-    }
-}
-
 /// Row view for a single template in the list
 private struct TemplateListRow: View {
     let template: ConfigurationTemplate
@@ -105,7 +81,7 @@ private struct TemplateDetailHeader: View {
 }
 
 /// What the template's coding style means.
-/// 
+///
 /// Takes the style rather than the template, so a change to any other field leaves it alone.
 private struct TemplateCodingStyleSection: View {
     let codingStyle: ConfigurationTemplate.CodingStyle
@@ -188,14 +164,16 @@ private struct TemplateDetailView: View {
             }
 
             if showYAML {
+                // As tall as the text: the pane scrolls up and down already, and a lower limit would cut the text off.
                 ScrollView(.horizontal, showsIndicators: true) {
                     Text(template.yamlContent)
                         .font(.system(.body, design: .monospaced))
+                        .textSelection(.enabled)
+                        .fixedSize()
                         .padding()
                 }
                 .background(Color(NSColor.textBackgroundColor))
                 .clipShape(.rect(cornerRadius: 8))
-                .frame(maxHeight: 300)
             }
         }
     }
@@ -208,111 +186,114 @@ private struct TemplateDetailView: View {
             Button {
                 onApply(template)
             } label: {
-                Label("Apply This Template", systemImage: "checkmark.circle")
+                Label("Apply This Template…", systemImage: "checkmark.circle")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            .help("Shows what it changes in your .swiftlint.yml before anything is saved")
+            .accessibilityIdentifier("TemplateApplyButton")
         }
     }
 }
 
-/// Main view for browsing the template library
+/// Says that the template was applied, and where the file it replaced went.
+private struct TemplateAppliedBanner: View {
+    let note: String
+
+    var body: some View {
+        Label {
+            Text(note)
+        } icon: {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.green.opacity(0.1))
+        .clipShape(.rect(cornerRadius: 8))
+        .accessibilityIdentifier("TemplateAppliedBanner")
+    }
+}
+
+/// The templates, and the one picked. Applying one previews what it changes first.
+///
+/// An `HSplitView`, as in Version History: the window's own `NavigationSplitView` holds this screen, and one inside
+/// another would bring a second sidebar.
 struct TemplateLibraryView: View {
-    @State private var selectedProjectType: ConfigurationTemplate.ProjectType?
-    @State private var selectedCodingStyle: ConfigurationTemplate.CodingStyle?
-    @State private var searchText = ""
-    @State private var selectedTemplate: ConfigurationTemplate?
+    @State private var viewModel: TemplateLibraryViewModel
 
-    let onTemplateSelected: ((ConfigurationTemplate) -> Void)?
-    let templateManager: ConfigurationTemplateManager
+    init(templateManager: ConfigurationTemplateManagerProtocol, configPath: URL?) {
+        self.init(viewModel: TemplateLibraryViewModel(templateManager: templateManager, configPath: configPath))
+    }
 
-    init(
-        templateManager: ConfigurationTemplateManager = ConfigurationTemplateManager(),
-        onTemplateSelected: ((ConfigurationTemplate) -> Void)? = nil
-    ) {
-        self.templateManager = templateManager
-        self.onTemplateSelected = onTemplateSelected
+    init(viewModel: TemplateLibraryViewModel) {
+        _viewModel = State(initialValue: viewModel)
     }
 
     var body: some View {
-        NavigationSplitView {
-            sidebarView
-        } content: {
-            templateListView
-        } detail: {
-            detailView
+        HSplitView {
+            VStack(spacing: 0) {
+                filterBar
+                Divider()
+                templateList
+            }
+            .frame(minWidth: 280, idealWidth: 320, maxWidth: 420, maxHeight: .infinity)
+
+            detail
+                .frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Template Library")
-    }
-
-    @ViewBuilder
-    private var sidebarView: some View {
-        List(selection: $selectedProjectType) {
-            TemplateProjectTypeSection()
-            codingStyleSection
+        .searchable(text: Bindable(viewModel).searchText, prompt: "Search templates")
+        .holdsUnsavedChange(viewModel, saved: .first)
+        .sheet(item: Bindable(viewModel).diff) { diff in
+            ConfigDiffPreviewView(
+                diff: diff,
+                ruleName: ".swiftlint.yml",
+                note: viewModel.note,
+                onSave: viewModel.apply,
+                onCancel: viewModel.cancel,
+                showsSave: viewModel.previewRewritesConfig
+            )
         }
-        .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 180, ideal: 220)
-    }
-
-    @ViewBuilder
-    private var codingStyleSection: some View {
-        SwiftUI.Section("Coding Style") {
-            ForEach(ConfigurationTemplate.CodingStyle.allCases, id: \.self) { style in
-                codingStyleButton(for: style)
-            }
+        .alert("Couldn't Apply the Template", isPresented: TestGuard.alertBinding(errorShown)) {
+            Button("OK") { viewModel.errorMessage = nil }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
         }
     }
 
-    @ViewBuilder
-    private func codingStyleButton(for style: ConfigurationTemplate.CodingStyle) -> some View {
-        Button {
-            if selectedCodingStyle == style {
-                selectedCodingStyle = nil
-            } else {
-                selectedCodingStyle = style
-            }
-        } label: {
-            HStack {
-                Text(style.rawValue)
-                Spacer()
-                if selectedCodingStyle == style {
-                    Image(systemName: "checkmark")
-                        .foregroundStyle(.tint)
-                        .accessibilityLabel("Selected")
+    private var filterBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Project Type", selection: Bindable(viewModel).projectType) {
+                Text("All Projects").tag(nil as ConfigurationTemplate.ProjectType?)
+                ForEach(viewModel.projectTypes, id: \.self) { projectType in
+                    Text(projectType.rawValue).tag(projectType as ConfigurationTemplate.ProjectType?)
                 }
             }
+            .accessibilityIdentifier("TemplateProjectTypePicker")
+
+            Picker("Coding Style", selection: Bindable(viewModel).codingStyle) {
+                Text("All Styles").tag(nil as ConfigurationTemplate.CodingStyle?)
+                ForEach(ConfigurationTemplate.CodingStyle.allCases, id: \.self) { style in
+                    Text(style.rawValue).tag(style as ConfigurationTemplate.CodingStyle?)
+                }
+            }
+            .accessibilityIdentifier("TemplateCodingStylePicker")
         }
-        .buttonStyle(.plain)
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder
-    private var templateListView: some View {
-        List(selection: $selectedTemplate) {
-            if !filteredBuiltInTemplates.isEmpty {
-                SwiftUI.Section("Built-in Templates") {
-                    ForEach(filteredBuiltInTemplates) { template in
-                        TemplateListRow(template: template)
-                            .tag(template)
-                    }
-                }
-            }
-
-            if !filteredUserTemplates.isEmpty {
-                SwiftUI.Section("Your Templates") {
-                    ForEach(filteredUserTemplates) { template in
-                        TemplateListRow(template: template)
-                            .tag(template)
-                    }
-                }
-            }
+    private var templateList: some View {
+        List(selection: Bindable(viewModel).selection) {
+            templateSection("Built-in Templates", viewModel.builtInTemplates)
+            templateSection("Your Templates", viewModel.userTemplates)
         }
         .listStyle(.inset)
-        .searchable(text: $searchText, prompt: "Search templates")
-        .navigationSplitViewColumnWidth(min: 250, ideal: 300)
+        .accessibilityIdentifier("TemplateList")
         .overlay {
-            if filteredBuiltInTemplates.isEmpty, filteredUserTemplates.isEmpty {
+            if viewModel.builtInTemplates.isEmpty, viewModel.userTemplates.isEmpty {
                 ContentUnavailableView(
                     "No Templates",
                     systemImage: "doc.text",
@@ -323,12 +304,16 @@ struct TemplateLibraryView: View {
     }
 
     @ViewBuilder
-    private var detailView: some View {
-        if let template = selectedTemplate {
-            TemplateDetailView(
-                template: template,
-                onApply: onTemplateSelected
-            )
+    private var detail: some View {
+        if let template = viewModel.selectedTemplate {
+            VStack(spacing: 0) {
+                if let note = viewModel.appliedNote {
+                    TemplateAppliedBanner(note: note)
+                        .padding([.horizontal, .top])
+                }
+                TemplateDetailView(template: template, onApply: previewAction)
+                    .id(template.id)
+            }
         } else {
             ContentUnavailableView(
                 "Select a Template",
@@ -338,42 +323,35 @@ struct TemplateLibraryView: View {
         }
     }
 
-    private var filteredBuiltInTemplates: [ConfigurationTemplate] {
-        filterTemplates(templateManager.builtInTemplates)
+    /// Without a project there is no file to apply a template to, so the button isn't there.
+    private var previewAction: ((ConfigurationTemplate) -> Void)? {
+        guard viewModel.canApply else { return nil }
+        return { viewModel.preview($0) }
     }
 
-    private var filteredUserTemplates: [ConfigurationTemplate] {
-        filterTemplates(templateManager.userTemplates)
+    private var errorShown: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )
     }
 
-    private func filterTemplates(_ templates: [ConfigurationTemplate]) -> [ConfigurationTemplate] {
-        templates.filter { template in
-            // Project type filter
-            if let projectType = selectedProjectType, template.projectType != projectType {
-                return false
+    @ViewBuilder
+    private func templateSection(_ title: String, _ templates: [ConfigurationTemplate]) -> some View {
+        if !templates.isEmpty {
+            SwiftUI.Section(title) {
+                ForEach(templates) { template in
+                    TemplateListRow(template: template)
+                        .tag(template.id)
+                }
             }
-
-            // Coding style filter
-            if let codingStyle = selectedCodingStyle, template.codingStyle != codingStyle {
-                return false
-            }
-
-            // Search filter
-            if !searchText.isEmpty {
-                let searchLower = searchText.lowercased()
-                return template.name.lowercased().contains(searchLower) ||
-                    template.description.lowercased().contains(searchLower)
-            }
-
-            return true
         }
     }
 }
 
 #Preview("Template Library") {
-    TemplateLibraryView { _ in
-    }
-    .frame(width: 900, height: 600)
+    TemplateLibraryView(templateManager: ConfigurationTemplateManager(), configPath: nil)
+        .frame(width: 900, height: 600)
 }
 
 #Preview("Template Detail") {

@@ -26,7 +26,7 @@ Specs/
     comparison/                    what the app says differs between two configs, and writes about it for a pull request
     health/                        what moves the health score, and what the app recommends
     history/                       which backups the app takes and keeps, and what a restore does
-    importing/                     which links a config is fetched from, and what importing it leaves in the file
+    importing/                     which links a config is fetched from, and what importing it, or applying a template, leaves in the file
     migration/                     what the app does about rules SwiftLint renamed, deprecated or removed
     nested/                        which of a project's files apply in each of its folders
     rules/                         which rules run, and the lists that decide it
@@ -51,6 +51,7 @@ So far:
 - [migration/renamed_rules.feature](Features/migration/renamed_rules.feature): which renamed, deprecated and removed rules the Migration Assistant and Version Check find, from which version of SwiftLint on, and what a migration does to the file.
 - [importing/merging_configs.feature](Features/importing/merging_configs.feature): what Merge and Replace leave in the file, what Merge leaves out, when the app refuses, and what the preview warns about.
 - [importing/config_links.feature](Features/importing/config_links.feature): which links Import Config fetches, the address it fetches for a GitHub or Gist page, and what it says when there is no config to show.
+- [importing/templates.feature](Features/importing/templates.feature): what applying a template from the Template Library leaves in the file, and where the old one goes.
 - [saving/keeping_the_file.feature](Features/saving/keeping_the_file.feature): which lines a change to a rule's severity or options writes again, which stay as they were, and which files are written out again in full.
 - [nested/nearest_config.feature](Features/nested/nearest_config.feature): which of a project's files apply in a folder, and what the Config Map says about them: the file that decided each setting, and the files and paths that have no effect there.
 - [history/backups.feature](Features/history/backups.feature): when a save makes a backup, which 50 the app keeps, what a restore does, and what becomes of the backups an earlier version of the app left in the project.

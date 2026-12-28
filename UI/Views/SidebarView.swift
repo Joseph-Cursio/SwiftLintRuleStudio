@@ -94,6 +94,8 @@ struct ConfigurationSection: View {
                 .accessibilityIdentifier("SidebarVersionHistoryLink")
             Label("Compare Configs", systemImage: "arrow.left.arrow.right").tag(AppSection.compareConfigs)
                 .accessibilityIdentifier("SidebarCompareConfigsLink")
+            Label("Template Library", systemImage: "doc.text").tag(AppSection.templateLibrary)
+                .accessibilityIdentifier("SidebarTemplateLibraryLink")
             Label("Import Config", systemImage: "square.and.arrow.down").tag(AppSection.importConfig)
                 .accessibilityIdentifier("SidebarImportConfigLink")
             if showsBranchDiff {

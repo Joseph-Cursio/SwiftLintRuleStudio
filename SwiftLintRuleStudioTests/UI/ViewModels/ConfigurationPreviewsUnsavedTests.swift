@@ -2,7 +2,7 @@
 //  ConfigurationPreviewsUnsavedTests.swift
 //  SwiftLintRuleStudioTests
 //
-//  The import, migration and repair previews: when there is something to save, and what saving it or
+//  The import, migration, repair and template previews: when there is something to save, and what saving it or
 //  letting it go does
 //
 
@@ -22,7 +22,7 @@ private struct FixedConfigFetcher: URLConfigFetcherProtocol {
 @MainActor
 struct ConfigurationPreviewsUnsavedTests {
     enum Preview: CaseIterable {
-        case `import`, migration, repair
+        case `import`, migration, repair, template
 
         /// A configuration the preview changes, and what it adds to it.
         var original: String {
@@ -30,6 +30,7 @@ struct ConfigurationPreviewsUnsavedTests {
             case .import: "excluded: [Pods]\n"
             case .migration: "opt_in_rules:\n  - redundant_self_in_closure\n"
             case .repair: "only_rules: [force_cast]\nopt_in_rules: [empty_count]\n"
+            case .template: "excluded: [Pods]\n"
             }
         }
 
@@ -38,6 +39,7 @@ struct ConfigurationPreviewsUnsavedTests {
             case .import: "line_length"
             case .migration: "- redundant_self\n"
             case .repair: "- empty_count"
+            case .template: "- line_length"
             }
         }
     }
@@ -66,6 +68,14 @@ struct ConfigurationPreviewsUnsavedTests {
             let model = RuleListsFixViewModel(configPath: configPath)
             #expect(model.unsavedChange == nil)
             model.prepareFix()
+            return model
+
+        case .template:
+            let model = TemplateLibraryViewModel(
+                templateManager: ConfigurationTemplateManager(), configPath: configPath
+            )
+            #expect(model.unsavedChange == nil)
+            model.preview(BuiltInTemplates.packageLenient)
             return model
         }
     }

@@ -14,6 +14,7 @@ public enum AppSection: Hashable, Sendable, CaseIterable {
     case versionHistory
     case compareConfigs
     case versionCheck
+    case templateLibrary
     case importConfig
     case branchDiff
     case migration
@@ -34,6 +35,7 @@ public enum AppSection: Hashable, Sendable, CaseIterable {
         case .versionHistory: return "Version History"
         case .compareConfigs: return "Compare Configs"
         case .versionCheck: return "Version Check"
+        case .templateLibrary: return "Template Library"
         case .importConfig: return "Import Config"
         case .branchDiff: return "Branch Diff"
         case .migration: return "Migration"

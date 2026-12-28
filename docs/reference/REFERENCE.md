@@ -40,6 +40,7 @@ The main window uses a two-column `NavigationSplitView`:
 | Version History | Configuration backup timeline |
 | Compare Configs | Side-by-side config comparison |
 | Version Check | SwiftLint version compatibility checker |
+| Template Library | Ready-made configs to start from |
 | Import Config | URL and file config importer |
 | Branch Diff | Git branch configuration diff (SwiftLint Rule Studio only) |
 | Migration | Migration Assistant |
@@ -489,7 +490,7 @@ The Template Library provides curated `.swiftlint.yml` starting points.
 
 | Dimension | Options |
 |-----------|---------|
-| **Project Type** | iOS App, macOS App, Swift Package, Framework, Other |
+| **Project Type** | iOS App, macOS App, Swift Package |
 | **Coding Style** | Strict, Balanced, Lenient |
 
 **Coding styles:**
@@ -500,7 +501,9 @@ The Template Library provides curated `.swiftlint.yml` starting points.
 | **Balanced** | Moderate rule set; suits most teams |
 | **Lenient** | Minimal rules; suitable for legacy codebases or gradual adoption |
 
-Templates are divided into **Built-in** (shipped with the app) and **Your Templates** (user-defined). Each template has a YAML preview that can be toggled. Applying a template opens the standard diff-then-save flow.
+The search field looks in the names and descriptions. Each template has a YAML preview that can be toggled.
+
+**Apply This Template…** opens the standard diff-then-save flow. The template replaces the whole `.swiftlint.yml`, with a backup in Version History first, or becomes the file of a project that has none.
 
 ### Migration Assistant
 

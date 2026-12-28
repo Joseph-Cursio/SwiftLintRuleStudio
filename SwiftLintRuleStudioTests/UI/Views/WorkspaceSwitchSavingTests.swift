@@ -318,8 +318,8 @@ final class WorkspaceSwitchSavingTests {
         await wait { checker.checked.last == ["OnlyInSecond"] }
     }
 
-    @Test("Import and Migration Assistant are replaced when another workspace opens", arguments: [
-        AppSection.importConfig, .migration,
+    @Test("Import, Template Library and Migration Assistant are replaced when another workspace opens", arguments: [
+        AppSection.importConfig, .templateLibrary, .migration,
     ])
     func screensAreReplaced(section: AppSection) async throws {
         showSection(section, in: container)
@@ -331,14 +331,25 @@ final class WorkspaceSwitchSavingTests {
         await wait { unsaved.holders.count == 1 && unsaved.holders.first !== holder }
     }
 
-    // MARK: - The question
+    @Test("a template is saved before the open rule's settings, which would be lost under it")
+    func templateIsSavedFirst() async throws {
+        let configPath = first.appendingPathComponent(".swiftlint.yml")
+        let unsaved = container.workspaceManager.unsavedChanges
+        unsaved.ask = { _, _, _ in .save }
+        let pane = RuleDetailViewModel(rule: rule, yamlEngine: YAMLConfigurationEngine(configPath: configPath))
+        try pane.loadConfiguration()
+        pane.updateSeverity(.error)
+        unsaved.watch(pane)
+        showSection(.templateLibrary, in: container)
+        defer { ViewHosting.expel() }
+        await wait { unsaved.holders.contains { $0 is TemplateLibraryViewModel } }
+        let library = try #require(unsaved.holders.lazy.compactMap { $0 as? TemplateLibraryViewModel }.first)
+        library.preview(BuiltInTemplates.packageLenient)
 
-    @Test("the question names the workspace and its changes")
-    func question() {
-        #expect(UnsavedChangesAlert.question(about: ["the change being previewed", "Force Cast"], in: "App").hasPrefix(
-            "Changes to App aren't saved yet: the change being previewed and Force Cast."
-        ))
-        #expect(UnsavedChangesAlert.title(for: .openingAnotherWorkspace).contains("another workspace"))
-        #expect(UnsavedChangesAlert.title(for: .quitting).contains("quitting"))
+        try container.workspaceManager.openWorkspace(at: second)
+        #expect(container.workspaceManager.currentWorkspace?.path == second)
+        let saved = try config(of: first)
+        #expect(saved.disabledRules == ["line_length", "todo"])
+        #expect(saved.rules["force_cast"]?.severity == .error)
     }
 }

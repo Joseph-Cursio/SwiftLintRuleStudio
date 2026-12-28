@@ -221,6 +221,7 @@ extension SwiftLintRuleStudioUITests {
             ("SidebarConfigMapLink", "ConfigMapRefreshButton"),
             ("SidebarVersionHistoryLink", "ConfigHistoryRefreshButton"),
             ("SidebarCompareConfigsLink", "Left Config"),
+            ("SidebarTemplateLibraryLink", "TemplateProjectTypePicker"),
             ("SidebarImportConfigLink", "Import from URL"),
             ("SidebarBranchDiffLink", "Not a Git Repository"),
             ("SidebarMigrationLink", "MigrationDetectButton"),
