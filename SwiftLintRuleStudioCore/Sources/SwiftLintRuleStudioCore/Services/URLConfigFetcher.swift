@@ -31,6 +31,7 @@ public enum URLConfigFetcherError: LocalizedError, Sendable {
     case invalidYAML(String)
     case httpError(statusCode: Int)
     case timeout
+    case gistRevision
 
     public var errorDescription: String? {
         switch self {
@@ -51,6 +52,10 @@ public enum URLConfigFetcherError: LocalizedError, Sendable {
 
         case .timeout:
             return "Request timed out after 30 seconds."
+
+        case .gistRevision:
+            return "This link is to one revision of a Gist. To import a file from it, open the link in a browser, "
+                + "click Raw beside the file, and use the address of that page."
         }
     }
 }
@@ -82,6 +87,12 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
 
         case .invalidFormat, .unsupportedScheme:
             throw URLConfigFetcherError.invalidURL
+        }
+
+        // GitHub has the older file only at an address with its name, which the link doesn't hold. Without the name
+        // it gives the newest one, and says nothing.
+        guard !Self.isGistRevision(url) else {
+            throw URLConfigFetcherError.gistRevision
         }
 
         let resolvedURL = Self.resolveToRawURL(url)
@@ -135,8 +146,7 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
     /// Converts GitHub blob URLs and Gist URLs to raw content URLs
     public static func resolveToRawURL(_ url: URL) -> URL {
         let host = url.host?.lowercased() ?? ""
-        let path = url.path
-        let parts = path.split(separator: "/")
+        let parts = url.path.split(separator: "/")
 
         // GitHub blob URL: github.com/owner/repo/blob/branch/path
         // -> raw.githubusercontent.com/owner/repo/branch/path
@@ -151,19 +161,29 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
             }
         }
 
-        // Gist URL: gist.github.com/user/gistId
-        // -> gist.githubusercontent.com/user/gistId/raw
-        if host == "gist.github.com", !path.contains("/raw") {
+        // Gist URL: gist.github.com/user/gistId -> gist.githubusercontent.com/user/gistId/raw
+        // Without the user, `raw` goes first. No address without the file's name has a revision's file.
+        if host == "gist.github.com", !parts.isEmpty, !parts.prefix(3).contains("raw"), !isGistRevision(url) {
             var components = URLComponents()
             components.scheme = "https"
             components.host = "gist.githubusercontent.com"
-            components.path = path + "/raw"
+            components.path = "/" + (parts.count == 1 ? ["raw"] + parts : parts + ["raw"]).joined(separator: "/")
             if let rawURL = components.url {
                 return rawURL
             }
         }
 
         return url
+    }
+
+    /// Whether `url` is the page of one revision of a Gist: `user/gistId/revision`, or the same without the user.
+    /// A revision is a commit's full name, which is longer than a Gist's.
+    static func isGistRevision(_ url: URL) -> Bool {
+        let parts = url.path.split(separator: "/")
+        guard url.host?.lowercased() == "gist.github.com", (2...3).contains(parts.count), let last = parts.last else {
+            return false
+        }
+        return last.count == 40 && last.allSatisfy(\.isHexDigit)
     }
 
     // MARK: - Private
