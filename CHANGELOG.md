@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Import Config shows the whole fetched file, in a box that scrolls (#378). It cut a long one off after about ten lines
 - Rule Detail's Description no longer shows the names and values of the rule's options as loose words, such as "severity warning" (#375)
 - The Template Library that the guides describe is in the sidebar, under Configuration (#374). Nothing in the app opened it. Applying a template now previews what it changes, and backs up the file it replaces
 - Import Config fetches a link that was pasted with spaces or a line break around it (#371)
