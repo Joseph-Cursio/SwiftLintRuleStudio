@@ -56,6 +56,7 @@ Feature: What moves a config's health score, and what the app recommends to rais
 
     # 13 of the 16 rules run, then 14, then 15. The reference guide says that going above half moves the score down.
     # Should it, or is the guide wrong?
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/155
     @undecided
     Scenario: Past half of the rules, more change nothing
       Given the .swiftlint.yml:
@@ -311,6 +312,7 @@ Feature: What moves a config's health score, and what the app recommends to rais
 
     # One rule more than above makes 8 of the 16. Rules Coverage gives that full marks, and the app recommends fewer
     # rules from about 45% on. Should it wait until more than half of them run?
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/155
     @undecided
     Scenario: Half of the rules get full marks, and advice to have fewer
       Given the .swiftlint.yml:
