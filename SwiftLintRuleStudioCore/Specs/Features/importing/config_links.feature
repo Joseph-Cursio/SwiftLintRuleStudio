@@ -135,9 +135,6 @@ Feature: Which links Import Config fetches a config from
       When the user fetches https://example.com/lint.yml
       Then Import Config says "The fetched content is not valid YAML: Could not decode response as UTF-8 text."
 
-    # The message is "The operation couldn't be completed", with a number, and doesn't name the line.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/370
-    @wip
     Scenario: The file isn't valid YAML
       Given https://example.com/lint.yml has this file:
         """yaml

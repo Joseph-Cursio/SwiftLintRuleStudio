@@ -44,6 +44,39 @@ struct ConfigurationYAMLTests {
         #expect(error?.localizedDescription.contains("line 2, column 3") == true)
     }
 
+    @Test("A text that isn't YAML is an error of one line that says where (#370)", arguments: [
+        (
+            "disabled_rules: [todo\nline_length: 120\n",
+            "did not find expected ',' or ']' at line 2, column 12, "
+                + "while parsing a flow sequence from line 1, column 17"
+        ),
+        (
+            "disabled_rules:\n  - todo\n\t- force_cast\n",
+            "found a tab character that violates indentation at line 3, column 1, "
+                + "while scanning a plain scalar from line 2, column 5"
+        ),
+        (
+            "line_length: 100\nexcluded: [Pods]\nline_length: 120\n",
+            "more than one \"line_length\" in the same mapping, the first at line 1, column 1"
+        ),
+        (
+            "b: 1\nb: 2\n\"a\\nc\": 1\n\"a\\nc\": 2\n",
+            "more than one \"a\\nc\" in the same mapping, the first at line 3, column 1, and more than one \"b\""
+        ),
+        (
+            "a: 1\n---\nb: 2\n",
+            "expected a single document in the stream, but found another document at line 2, column 1"
+        ),
+        ("a: 1\r\nb: x\u{1}\r\n", "control characters are not allowed at line 2, column 5"),
+        ("a: *base\n", "found undefined alias at line 1, column 4"),
+    ])
+    func invalidYAMLNamesThePlace(yaml: String, message: String) throws {
+        let error = #expect(throws: InvalidYAMLError.self) { try ConfigurationYAML.load(yaml) }
+        #expect(error?.localizedDescription == message)
+        let parsing = #expect(throws: YAMLConfigError.self) { try YAMLConfigurationEngine.parse(yaml) }
+        #expect(parsing?.localizedDescription == "Failed to parse YAML: \(message)")
+    }
+
     @Test("Every other key is read, whatever its type", arguments: [
         "1: a\n", "true: a\n", "~: a\n", "2024-01-01: a\n", "\"\": a\n", "? a\n: b\n", "!!str 5: a\n",
         "base: &base {a: b}\nother:\n  <<: *base\n", "a: 9223372036854775807:00\n",

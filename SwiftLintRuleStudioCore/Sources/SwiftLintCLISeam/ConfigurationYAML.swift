@@ -48,10 +48,17 @@ public enum ConfigurationYAML {
 
     /// The tree `yaml` holds, or nil when it holds nothing. What a merge key (`<<: *base`) brings into a mapping is
     /// in its place.
+    ///
+    /// - Throws: ``InvalidYAMLError``, ``UnusableKeyError`` or ``NestingTooDeepError``, which say where the problem is.
     public static func compose(_ yaml: String, constructor: Constructor = .default) throws -> Node? {
-        let root = canNestTooDeep(yaml)
-            ? try LargeStack.run { try composeMeasured(yaml, constructor) }
-            : try Yams.compose(yaml: yaml, .default, constructor)
+        let root: Node?
+        do {
+            root = canNestTooDeep(yaml)
+                ? try LargeStack.run { try composeMeasured(yaml, constructor) }
+                : try Yams.compose(yaml: yaml, .default, constructor)
+        } catch let error as YamlError {
+            throw InvalidYAMLError(error)
+        }
         if let key = root.flatMap(unusableKey) { throw UnusableKeyError(mark: key.mark) }
         return root.map(withMerged)
     }

@@ -34,9 +34,7 @@ nonisolated struct MirrorConfigWriteError: LocalizedError, Sendable {
         do {
             value = try ConfigurationYAML.load(text)
         } catch {
-            // Yams's message runs to several lines, quoting the YAML; the first says what's wrong.
-            let message = String(describing: error).split(separator: "\n").first.map(String.init) ?? "\(error)"
-            throw Self(path: path, detail: message)
+            throw Self(path: path, detail: error.localizedDescription)
         }
         guard value == nil || value is [String: Any] else {
             throw Self(path: path, detail: "not a mapping of keys to values")

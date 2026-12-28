@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- When a config isn't valid YAML, the message says what is wrong, with the line and column (#370). It said "The operation couldn’t be completed. (Yams.YamlError error 2.)"
 - Import Config fetches a Gist from a link without its owner's name, and when the owner's name starts with `raw`. For a link to one revision of a Gist, it says how to get a link it can import (#369)
 - Import Config reads the right file for a GitHub link with a second `blob` in it, such as a folder of that name (#366)
 - Repairing a `.swiftlint.yml` that SwiftLint ignores no longer turns on a custom rule that the file disables (#191). With `custom_rules` in `only_rules`, which stands for all of them, the repair now lists the others by name. The same goes for the custom rules of a file that `child_config` names. `custom_rules` in `disabled_rules` now also turns off those that `only_rules` lists by name. Rule Audit, the rule list and Merge in Import Config follow the repair in this, and the change summary of a repair lists every custom rule that starts to run
