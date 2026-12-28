@@ -115,6 +115,17 @@ Feature: Which links Import Config fetches a config from
         | file:///Users/anna/.swiftlint.yml                   | The URL is not valid.                       |
         | https:///.swiftlint.yml                             | The URL is not valid.                       |
 
+    Scenario: A link pasted with spaces around it
+      Given https://example.com/lint.yml has this file:
+        """yaml
+        disabled_rules: [todo]
+        """
+      When the user pastes " https://example.com/lint.yml  " and fetches it
+      Then Import Config shows the fetched configuration:
+        """yaml
+        disabled_rules: [todo]
+        """
+
   Rule: When there is no config to show, the app says why
 
     Scenario: There is no such file, or it is private

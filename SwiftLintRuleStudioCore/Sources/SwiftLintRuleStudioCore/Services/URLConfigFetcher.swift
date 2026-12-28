@@ -143,6 +143,14 @@ public final class URLConfigFetcher: URLConfigFetcherProtocol, Sendable {
 
     // MARK: - URL Resolution
 
+    /// The URL in `text`, as the user typed or pasted it. Spaces and line breaks around it don't count.
+    public static func url(from text: String) throws -> URL {
+        guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            throw URLConfigFetcherError.invalidURL
+        }
+        return url
+    }
+
     /// Converts GitHub blob URLs and Gist URLs to raw content URLs
     public static func resolveToRawURL(_ url: URL) -> URL {
         let host = url.host?.lowercased() ?? ""

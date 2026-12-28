@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Import Config fetches a link that was pasted with spaces or a line break around it (#371)
 - When a config isn't valid YAML, the message says what is wrong, with the line and column (#370). It said "The operation couldn’t be completed. (Yams.YamlError error 2.)"
 - Import Config fetches a Gist from a link without its owner's name, and when the owner's name starts with `raw`. For a link to one revision of a Gist, it says how to get a link it can import (#369)
 - Import Config reads the right file for a GitHub link with a second `blob` in it, such as a folder of that name (#366)
