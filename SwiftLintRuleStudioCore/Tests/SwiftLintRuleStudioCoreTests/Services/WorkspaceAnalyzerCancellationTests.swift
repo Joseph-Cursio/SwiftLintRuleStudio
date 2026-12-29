@@ -9,6 +9,7 @@
 
 import Foundation
 import LintStudioCore
+import SwiftLintCLISeam
 @testable import SwiftLintRuleStudioCore
 import SwiftLintRuleStudioCoreTestSupport
 import Testing
@@ -101,5 +102,66 @@ struct WorkspaceAnalyzerCancellationTests {
         _ = try await analyzer.analyze(workspace: workspace, configPath: nil)
         #expect(!analyzer.isAnalyzing)
         await #expect(throws: CancellationError.self) { try await second.value }
+    }
+
+    @Test("A superseded analysis that ends with its own error stays silent, and the newer one goes on")
+    func supersededRunFails() async throws {
+        let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
+        defer { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) }
+        let swiftLint = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()
+        let olderGate = AnalysisGate()
+        let newerGate = AnalysisGate()
+        // In-process, a superseded lint can't be stopped, and fails as it would have.
+        await swiftLint.setLintCommandHandler { _, _ in
+            await olderGate.wait()
+            throw SwiftLintError.executionFailed(message: "No lintable files found")
+        }
+        let analyzer = WorkspaceAnalyzer(
+            swiftLintCLI: swiftLint,
+            violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage(),
+            fileTracker: FileTracker.createForTesting()
+        )
+
+        let older = Task { try await analyzer.analyze(workspace: workspace, configPath: nil) }
+        await olderGate.awaitEntered()
+        await swiftLint.setLintCommandHandler { _, _ in
+            await newerGate.wait()
+            return Data("[]".utf8)
+        }
+        let newer = Task { try await analyzer.analyze(workspace: workspace, configPath: nil) }
+        await newerGate.awaitEntered()
+        await olderGate.release()
+
+        await #expect(throws: CancellationError.self) { try await older.value }
+        #expect(analyzer.isAnalyzing)
+        await newerGate.release()
+        _ = try await newer.value
+        #expect(!analyzer.isAnalyzing)
+    }
+
+    @Test("An analysis that its caller cancels isn't left running")
+    func callerCancels() async throws {
+        let workspace = try await WorkspaceAnalyzerTestHelpers.createTempWorkspace()
+        defer { WorkspaceAnalyzerTestHelpers.cleanupTempWorkspace(workspace) }
+        let swiftLint = WorkspaceAnalyzerTestHelpers.createMockSwiftLintCLIActor()
+        let gate = AnalysisGate()
+        await swiftLint.setLintCommandHandler { _, _ in
+            await gate.wait()
+            throw SwiftLintError.executionFailed(message: "No lintable files found")
+        }
+        let analyzer = WorkspaceAnalyzer(
+            swiftLintCLI: swiftLint,
+            violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage(),
+            fileTracker: FileTracker.createForTesting()
+        )
+
+        let analysis = Task { try await analyzer.analyze(workspace: workspace, configPath: nil) }
+        await gate.awaitEntered()
+        analysis.cancel()
+        await gate.release()
+
+        await #expect(throws: CancellationError.self) { try await analysis.value }
+        #expect(!analyzer.isAnalyzing)
+        #expect(analyzer.currentProgress == nil)
     }
 }

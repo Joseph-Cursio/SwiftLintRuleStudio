@@ -582,6 +582,12 @@ Violations, and the marks you put on them, are kept in `~/Library/Application Su
 
 If the file is only locked or read-only, fix that and reopen the app. If it is damaged, quit the app, move the file to another folder and reopen. That starts a new database, without the marks in the old one.
 
+Some problems show only when the file is used. Then **Violations** gives the reason:
+
+- If the stored violations can't be read, it says so in place of the list, rather than **No Violations**.
+- If an analysis fails, or its results can't be stored, a banner above the violations of an earlier one says so. Without any to show, that too is said in place of the list.
+- If a mark can't be saved, an alert says so, and the violation stays as it was.
+
 ### Missing Config File
 
 If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` banner is shown at the top of the detail area. It offers to create a default config file.

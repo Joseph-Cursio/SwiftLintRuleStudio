@@ -75,7 +75,12 @@ extension ViolationInspectorViewModel {
 
     private func change(_ identifiers: Set<UUID>, by update: ([UUID]) async throws -> Void) async throws {
         guard workspaceId != nil else { return }
-        try await update(Array(identifiers))
+        do {
+            try await update(Array(identifiers))
+        } catch {
+            markError = error.localizedDescription
+            throw error
+        }
         // A mark is a DB mutation — repaint from storage rather than re-linting.
         try await reloadViolationsFromStorage()
         // Clear only the ids we processed — a selection the user made while this was

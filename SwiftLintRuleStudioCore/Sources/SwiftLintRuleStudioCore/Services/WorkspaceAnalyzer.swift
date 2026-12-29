@@ -136,10 +136,10 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                 )
                 self.finalizeAnalysisSuccess(result: result, violationsCount: violations.count)
                 return result
-            } catch is CancellationError {
-                // Superseded — leave the newer run's state and results untouched.
-                throw CancellationError()
             } catch {
+                // Superseded — leave the newer run's state and results untouched. An in-process lint
+                // can't be stopped, so it may end with an error of its own.
+                if error is CancellationError || Task.isCancelled { throw CancellationError() }
                 self.finalizeAnalysisFailure()
                 throw WorkspaceAnalyzerError.analysisFailed(error.localizedDescription)
             }
@@ -149,7 +149,11 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
         // run ends, a newer one is there in its place.
         pendingAnalysis = task
         defer {
-            if pendingAnalysis == task { pendingAnalysis = nil }
+            if pendingAnalysis == task {
+                pendingAnalysis = nil
+                // Cancelled by its caller: no newer run is there to say that this one ended.
+                if task.isCancelled { finalizeAnalysisFailure() }
+            }
         }
 
         // Also propagate cancellation if the *caller's* task is cancelled.

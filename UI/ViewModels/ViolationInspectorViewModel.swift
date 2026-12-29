@@ -30,6 +30,10 @@ class ViolationInspectorViewModel {
     var analysisProgress: AnalysisProgress?
     /// SwiftLint's message when the last analysis reached the workspace's `warning_threshold`.
     var warningThresholdError: String?
+    /// Why the list is out of date or can't be read, until an analysis or a read succeeds.
+    var problem: ViolationListProblem?
+    /// Why the last mark wasn't saved, until the user has seen it.
+    var markError: String?
 
     // Filter properties
     var searchText: String = "" {
@@ -71,6 +75,12 @@ class ViolationInspectorViewModel {
     var currentWorkspace: Workspace?
     /// Puts a label on the app's icon in the Dock, or takes it off.
     @ObservationIgnored var showDockBadge: (String?) -> Void = { NSApp.dockTile.badgeLabel = $0 }
+    /// Tells the user that an analysis finished, with what it found.
+    @ObservationIgnored var announceAnalysis: (String) async -> Void = {
+        await ViolationInspectorViewModel.postNotification(analysisCompleteMessage: $0)
+    }
+    /// The number of the last load or refresh that was started.
+    @ObservationIgnored var latestRun = 0
     @ObservationIgnored var isInitialized = false
     @ObservationIgnored var isUpdatingSelection = false
 

@@ -9,29 +9,35 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     var mockWarningThresholdError: String?
     var analyzeCallCount = 0
     var shouldFail = false
+    /// What `analyze` throws, once `onAnalyze` is done.
+    var error: (any Error)?
     var isAnalyzing = false
     var isAnalyzingPublisher: AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
     var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { Just(nil).eraseToAnyPublisher() }
     /// Fires during `analyze`, letting a test simulate work that happens while an
     /// analysis is in flight (e.g. the user switching to another workspace).
-    var onAnalyze: (@MainActor () -> Void)?
+    var onAnalyze: (@MainActor () async -> Void)?
     private let mockStorage: MockViolationStorageForViewModel
 
     init(mockStorage: MockViolationStorageForViewModel) {
         self.mockStorage = mockStorage
     }
 
-    // Synchronous: that satisfies the protocol's async requirement, and the mock awaits nothing.
-    func analyze(workspace: Workspace, configPath _: URL?) throws -> AnalysisResult {
+    func analyze(workspace: Workspace, configPath _: URL?) async throws -> AnalysisResult {
         analyzeCallCount += 1
 
         if shouldFail {
             throw WorkspaceAnalyzerError.analysisFailed("Mock analysis failure")
         }
 
+        if let error {
+            await onAnalyze?()
+            throw error
+        }
+
         try mockStorage.storeViolations(mockViolations, for: workspace.id)
         mockStorage.recordAnalysis(of: workspace.id, at: .now)
-        onAnalyze?()
+        await onAnalyze?()
 
         return AnalysisResult(
             violations: mockViolations,

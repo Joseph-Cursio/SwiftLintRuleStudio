@@ -14,23 +14,38 @@ import UserNotifications
 #endif
 
 extension ViolationInspectorViewModel {
+    static func postNotification(analysisCompleteMessage: String) async {
+#if os(macOS)
+        let content = UNMutableNotificationContent()
+        content.title = "Analysis Complete"
+        content.body = analysisCompleteMessage
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: UUID().uuidString, content: content, trigger: nil
+        )
+        try? await UNUserNotificationCenter.current().add(request)
+#endif
+    }
+
     func loadViolations(for workspaceId: UUID, workspace: Workspace? = nil) async throws {
         if self.workspaceId != workspaceId {
             warningThresholdError = nil
+            problem = nil
         }
         self.workspaceId = workspaceId
         if let workspace {
             self.currentWorkspace = workspace
         }
 
-        var analysis: AnalysisResult?
+        let run = startRun()
+        var outcome: Result<AnalysisResult, any Error>?
         if let target = workspace ?? currentWorkspace,
            let analyzer = workspaceAnalyzer {
             subscribeToAnalyzer(analyzer)
-            analysis = try? await analyzer.analyze(workspace: target, configPath: target.configPath)
+            outcome = await analyze(target, with: analyzer)
         }
 
-        try await showStoredViolations(for: workspaceId, after: analysis)
+        try await showStoredViolations(for: workspaceId, after: outcome, run: run)
     }
 
     func refreshViolations() async throws {
@@ -41,39 +56,91 @@ extension ViolationInspectorViewModel {
             return
         }
 
-        let analysis = try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath)
+        let run = startRun()
+        let outcome = await analyze(workspace, with: analyzer)
         // Not `loadViolations`: it analyzes too, and a refresh linted the workspace twice.
-        try await showStoredViolations(for: workspaceId, after: analysis)
+        // After a failure too: the analysis may have replaced the stored violations before it failed,
+        // and a mark on one that is gone changes nothing.
+        try await showStoredViolations(for: workspaceId, after: outcome, run: run)
+        _ = try outcome.get()
     }
 
     /// Shows the violations stored for `workspaceId`, badges the dock with the count of the open ones and
     /// announces that the analysis finished.
     ///
-    /// `analysis` is nil when it failed or a newer one superseded it. The stored violations are
-    /// then another analysis's, and so is the threshold error, which stays as it is.
-    private func showStoredViolations(for workspaceId: UUID, after analysis: AnalysisResult?) async throws {
-        let fetched = try await violationStorage.fetchViolations(
-            filter: ViolationFilter(),
-            workspaceId: workspaceId
-        )
+    /// After an analysis that failed, or that a newer one superseded, the stored violations are another
+    /// analysis's, and so is the threshold error, which stays as it is.
+    private func showStoredViolations(
+        for workspaceId: UUID,
+        after outcome: Result<AnalysisResult, any Error>?,
+        run: Int
+    ) async throws {
+        let fetched = try await readViolations(of: workspaceId)
         // A newer load may have switched the active workspace while we awaited
         // analysis and the fetch; don't clobber its results with this stale load.
         guard self.workspaceId == workspaceId else { return }
-        if let analysis {
+        show(fetched)
+
+        // A newer run says how it went itself, and may have done so already.
+        guard run == latestRun else { return }
+        switch outcome {
+        case .success(let analysis):
             warningThresholdError = analysis.warningThresholdError
+            problem = nil
+            await announceAnalysis(analysisCompleteMessage)
+
+        case .failure(let error) where !(error is CancellationError):
+            problem = .analysisFailed(error.localizedDescription)
+
+        case .failure, nil:
+            break
+        }
+    }
+
+    private func startRun() -> Int {
+        latestRun += 1
+        return latestRun
+    }
+
+    private func analyze(
+        _ workspace: Workspace,
+        with analyzer: any WorkspaceAnalyzerProtocol
+    ) async -> Result<AnalysisResult, any Error> {
+        do {
+            return .success(try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// The stored violations of `workspaceId`. When they can't be read, the list is emptied and says why:
+    /// what it held may be another workspace's.
+    private func readViolations(of workspaceId: UUID) async throws -> [Violation] {
+        do {
+            return try await violationStorage.fetchViolations(filter: ViolationFilter(), workspaceId: workspaceId)
+        } catch {
+            if self.workspaceId == workspaceId {
+                show([])
+                problem = .unreadable(error.localizedDescription)
+            }
+            throw error
+        }
+    }
+
+    private func show(_ fetched: [Violation]) {
+        if case .unreadable = problem {
+            problem = nil
         }
         violations = fetched
         updateFilteredViolations()
         showDockBadge(dockBadgeLabel)
-#if os(macOS)
-        await postAnalysisCompleteNotification()
-#endif
     }
 
     func clearViolations() {
         violations = []
         filteredViolations = []
         warningThresholdError = nil
+        problem = nil
         workspaceId = nil
         selectedViolationId = nil
         selectedViolationIds.removeAll()
@@ -86,15 +153,10 @@ extension ViolationInspectorViewModel {
     /// upsert, actively discarded the change).
     func reloadViolationsFromStorage() async throws {
         guard let workspaceId else { return }
-        let fetched = try await violationStorage.fetchViolations(
-            filter: ViolationFilter(),
-            workspaceId: workspaceId
-        )
+        let fetched = try await readViolations(of: workspaceId)
         // As above: the user may have switched the workspace while we awaited the fetch.
         guard self.workspaceId == workspaceId else { return }
-        violations = fetched
-        updateFilteredViolations()
-        showDockBadge(dockBadgeLabel)
+        show(fetched)
     }
 }
 
@@ -113,17 +175,4 @@ private extension ViolationInspectorViewModel {
             }
             .store(in: &cancellables)
     }
-
-#if os(macOS)
-    func postAnalysisCompleteNotification() async {
-        let content = UNMutableNotificationContent()
-        content.title = "Analysis Complete"
-        content.body = analysisCompleteMessage
-        content.sound = .default
-        let request = UNNotificationRequest(
-            identifier: UUID().uuidString, content: content, trigger: nil
-        )
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-#endif
 }

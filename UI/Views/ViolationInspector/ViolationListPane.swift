@@ -62,10 +62,12 @@ struct ViolationListPane: View {
 
             Divider()
 
-            // Summary Cards
-            violationSummaryCards
+            // Without an answer, counts of 0 would read as a clean project.
+            if problemInPlaceOfList == nil {
+                violationSummaryCards
 
-            Divider()
+                Divider()
+            }
 
             if let thresholdError = viewModel.warningThresholdError, !viewModel.isAnalyzing {
                 WarningThresholdBanner(message: thresholdError)
@@ -73,24 +75,40 @@ struct ViolationListPane: View {
                 Divider()
             }
 
-            // Violations List
-            if viewModel.isAnalyzing {
-                analyzingView
-            } else if viewModel.filteredViolations.isEmpty {
-                emptyStateView
-            } else {
-                if viewModel.groupingOption == .ungrouped {
-                    violationTable
-                } else {
-                    groupedViolationListView
-                }
+            if let problem = viewModel.problem, problemInPlaceOfList == nil, !viewModel.isAnalyzing {
+                ViolationListProblemBanner(problem: problem)
+
+                Divider()
             }
+
+            violationList
 
             if !viewModel.filteredViolations.isEmpty {
                 Divider()
                 violationStatusBar
             }
         }
+    }
+
+    @ViewBuilder private var violationList: some View {
+        if viewModel.isAnalyzing {
+            analyzingView
+        } else if let problemInPlaceOfList {
+            ViolationListProblemView(problem: problemInPlaceOfList)
+        } else if viewModel.filteredViolations.isEmpty {
+            emptyStateView
+        } else {
+            if viewModel.groupingOption == .ungrouped {
+                violationTable
+            } else {
+                groupedViolationListView
+            }
+        }
+    }
+
+    /// The problem to show where the list would be, when it left nothing to list.
+    private var problemInPlaceOfList: ViolationListProblem? {
+        viewModel.violations.isEmpty ? viewModel.problem : nil
     }
 
     var violationSummaryCards: some View {

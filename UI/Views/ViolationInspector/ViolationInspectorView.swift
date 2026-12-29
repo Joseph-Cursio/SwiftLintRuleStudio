@@ -77,6 +77,18 @@ struct ViolationInspectorView: View {
             Task { try? await viewModel.refreshViolations() }
         }
         .toolbar { toolbarContent }
+        .alert("The Change Wasn't Saved", isPresented: TestGuard.alertBinding(markErrorShown)) {
+            Button("OK") { }
+        } message: {
+            Text(viewModel.markError ?? "")
+        }
+    }
+
+    private var markErrorShown: Binding<Bool> {
+        Binding(
+            get: { viewModel.markError != nil },
+            set: { if !$0 { viewModel.markError = nil } }
+        )
     }
 
     private var detailPanel: some View {
