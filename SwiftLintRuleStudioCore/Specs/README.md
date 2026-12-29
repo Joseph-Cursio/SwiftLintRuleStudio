@@ -39,7 +39,7 @@ Specs/
 
 `Specs/` is inside the package, not at the repo's root, because SwiftPM takes no target from outside the package's folder.
 
-[OUTCOMES.md](OUTCOMES.md) groups the features by what they let a user do, and says what is missing.
+[OUTCOMES.md](OUTCOMES.md) groups the features by what they let a user do, and says what is missing. `OutcomesPageTests` fails when the page leaves out a feature, or links to one that isn't there.
 
 So far:
 
