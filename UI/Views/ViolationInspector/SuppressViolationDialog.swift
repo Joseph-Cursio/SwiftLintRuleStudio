@@ -21,8 +21,8 @@ struct SuppressViolationDialog: View {
                 } header: {
                     Text("Suppression Reason")
                 } footer: {
-                    Text("Provide a reason for suppressing this violation." +
-                         " This helps with code review and maintenance.")
+                    Text("This is a temporary mark to help you work through the analysis. The app keeps it until you" +
+                         " click Unsuppress. Your code doesn't change, and SwiftLint still reports the violation.")
                 }
             }
             .navigationTitle("Suppress Violation")

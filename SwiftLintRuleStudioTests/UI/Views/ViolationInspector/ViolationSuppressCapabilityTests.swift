@@ -37,6 +37,16 @@ struct ViolationSuppressCapabilityTests {
         #expect(shows("Mark as Resolved", in: actions(canSuppress: false)))
     }
 
+    @Test("The Suppress dialog says that the mark is temporary, and that neither the code nor SwiftLint changes")
+    func dialogExplainsTheMark() throws {
+        let dialog = SuppressViolationDialog(reason: .constant(""), onSuppress: { _ in }, onCancel: {})
+
+        let texts = try dialog.inspect().findAll(ViewType.Text.self).map { try $0.string() }.joined(separator: "\n")
+        #expect(texts.contains("temporary mark"))
+        #expect(texts.contains("until you click Unsuppress"))
+        #expect(texts.contains("Your code doesn't change, and SwiftLint still reports the violation."))
+    }
+
     @Test("The Actions menu offers Suppress only where the edition has it, and Mark as Resolved always")
     func actionsMenu() {
         func menu(canSuppress: Bool) -> ViolationActionsMenu {
