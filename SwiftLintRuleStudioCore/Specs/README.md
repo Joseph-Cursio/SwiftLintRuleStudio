@@ -20,6 +20,7 @@ Each scenario's test case is named by its file, line and name, such as `rule_ena
 ```
 Specs/
   README.md                        this file
+  OUTCOMES.md                      what users should be able to do, the features behind each outcome, and the gaps
   STEPS.md                         the step vocabulary: every phrase a feature may use, and what it does
   Features/
     auditing/                      what Rule Audit says turning a rule on would cost, and when it can't say
@@ -37,6 +38,8 @@ Specs/
 ```
 
 `Specs/` is inside the package, not at the repo's root, because SwiftPM takes no target from outside the package's folder.
+
+[OUTCOMES.md](OUTCOMES.md) groups the features by what they let a user do, and says what is missing.
 
 So far:
 
