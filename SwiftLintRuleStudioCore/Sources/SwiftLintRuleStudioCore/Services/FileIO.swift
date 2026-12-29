@@ -1,4 +1,5 @@
 import Foundation
+import LintStudioCore
 
 /// The file operations a service performs, injected so a test can choose what they do.
 ///
@@ -38,9 +39,11 @@ nonisolated public struct FileIO: Sendable {
     ///
     /// `copy` copies the bytes, not the file — so a symlink or a Finder lock doesn't come along
     /// into a backup — creates the destination's folder if need be, and never overwrites.
+    ///
+    /// `write` saves as `YAMLConfigurationEngine.save` does: through a symlink, to the file it leads to.
     public static let live = Self(
         read: { try String(contentsOf: $0, encoding: .utf8) },
-        write: { try $0.write(to: $1, atomically: true, encoding: .utf8) },
+        write: { try SafeFileWriter.write($0, to: $1, createBackup: false) },
         exists: { FileManager.default.fileExists(atPath: $0.path) },
         copy: { source, destination in
             let contents = try Data(contentsOf: source)

@@ -133,6 +133,8 @@ struct MigrationAssistantView: View {
 
                     fullDiff(diff)
 
+                    SharedConfigNotice(configPath: viewModel.configPath)
+
                     applyRow
                 } else {
                     HStack {

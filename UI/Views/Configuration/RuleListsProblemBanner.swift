@@ -64,6 +64,7 @@ struct RuleListsProblemBanner: View {
                 diff: diff,
                 ruleName: ".swiftlint.yml",
                 note: viewModel.note,
+                configPath: viewModel.configPath,
                 onSave: viewModel.applyFix,
                 onCancel: viewModel.cancel,
                 selectedView: .full

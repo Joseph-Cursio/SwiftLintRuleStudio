@@ -30,7 +30,7 @@ class ConfigImportViewModel {
     @ObservationIgnored private(set) var fetchTask: Task<Void, Never>?
 
     private let importService: ConfigImportServiceProtocol
-    private let configPath: URL?
+    let configPath: URL?
 
     init(importService: ConfigImportServiceProtocol, configPath: URL?) {
         self.importService = importService

@@ -46,6 +46,8 @@ struct ConfigDiffPreviewView: View {
     let diff: YAMLConfigurationEngine.ConfigDiff
     let ruleName: String
     let note: String?
+    /// The configuration a save writes, to say so when that is a link to a shared file.
+    let configPath: URL?
     let onSave: () -> Void
     let onCancel: () -> Void
 
@@ -74,6 +76,7 @@ struct ConfigDiffPreviewView: View {
         diff: YAMLConfigurationEngine.ConfigDiff,
         ruleName: String,
         note: String? = nil,
+        configPath: URL? = nil,
         onSave: @escaping () -> Void,
         onCancel: @escaping () -> Void,
         selectedView: DiffViewMode = .summary,
@@ -90,6 +93,7 @@ struct ConfigDiffPreviewView: View {
         self.diff = diff
         self.ruleName = ruleName
         self.note = note
+        self.configPath = configPath
         self.onSave = onSave
         self.onCancel = onCancel
         self.isInline = isInline
@@ -121,6 +125,12 @@ struct ConfigDiffPreviewView: View {
                 Divider()
                 if let note {
                     ConfigDiffNote(text: note)
+                    Divider()
+                }
+                if showsSave, SharedConfigNotice.text(for: configPath) != nil {
+                    SharedConfigNotice(configPath: configPath)
+                        .padding(.horizontal)
+                        .padding(.vertical, 8)
                     Divider()
                 }
                 diffContent

@@ -153,6 +153,8 @@ struct RuleAuditContent: View {
     private var auditResultsView: some View {
         VStack(spacing: 0) {
             summaryCardsView
+            SharedConfigNotice(configPath: dependencies.workspaceManager.currentWorkspace?.configPath)
+                .padding([.horizontal, .bottom])
             Divider()
             ruleListView
         }

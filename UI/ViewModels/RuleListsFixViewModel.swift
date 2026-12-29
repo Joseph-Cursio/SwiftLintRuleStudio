@@ -26,7 +26,7 @@ final class RuleListsFixViewModel {
     /// Why the last prepare or apply failed.
     var errorMessage: String?
 
-    private let configPath: URL
+    let configPath: URL
 
     init(configPath: URL) {
         self.configPath = configPath

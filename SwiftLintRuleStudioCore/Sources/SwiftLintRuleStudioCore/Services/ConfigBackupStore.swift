@@ -105,8 +105,8 @@ public struct ConfigBackupStore: Sendable {
     /// The configuration's folder with symlinks resolved, plus its file name.
     ///
     /// Not the file resolved: that answers differently once the file is deleted — exactly when
-    /// someone opens Version History to get it back — and it follows a symlinked configuration
-    /// to wherever it points, until the next save replaces the link with a file.
+    /// someone opens Version History to get it back — and for a symlinked configuration it
+    /// names the file the link leads to, where projects that share it would share one history.
     static func canonicalPath(of configPath: URL) -> String {
         configPath.standardizedFileURL
             .deletingLastPathComponent()

@@ -112,6 +112,8 @@ struct VersionCompatibilityView: View {
             }
 
             if !report.renamedRules.isEmpty {
+                SharedConfigNotice(configPath: viewModel.configPath)
+
                 renamedRulesSection(
                     report.renamedRules,
                     onFix: { viewModel.applyRenaming($0) },

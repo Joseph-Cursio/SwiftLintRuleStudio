@@ -24,7 +24,7 @@ class VersionCompatibilityViewModel {
 
     private let checker: VersionCompatibilityCheckerProtocol
     private let swiftLintCLI: SwiftLintCLIProtocol
-    private let configPath: URL?
+    let configPath: URL?
 
     init(
         checker: VersionCompatibilityCheckerProtocol,
