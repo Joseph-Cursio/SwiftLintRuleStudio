@@ -199,7 +199,10 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     /// - An import with `only_rules` replaces the existing `opt_in_rules` and
     ///   `disabled_rules`; its allowlist joins any the existing file already has.
     /// - An import without one folds into an existing `only_rules`: its opt-in rules join the
-    ///   allowlist and its disabled rules leave it.
+    ///   allowlist and its disabled rules leave it. This differs from a child config in two ways,
+    ///   since the result is one file. If the import disables `custom_rules`, every custom rule
+    ///   leaves the allowlist, where SwiftLint would keep those it had on. And the allowlist is
+    ///   never emptied: see ``YAMLConfigurationEngine/YAMLConfig/normalizedRuleLists()``.
     /// - Two files without `only_rules` union every list, as before.
     ///
     /// `applyImport` refuses to merge into an existing file SwiftLint already rejects.

@@ -3,7 +3,7 @@
 //  SwiftLintInProcessBackendTests
 //
 //  The custom rules that run once the app has repaired a file SwiftLint ignores, checked against the linked
-//  SwiftLint (issue #191).
+//  SwiftLint (issues #191 and #361).
 //
 
 import Foundation
@@ -23,6 +23,15 @@ struct RepairedCustomRulesAgreementTests {
     nonisolated private static let disabled = [
         ["todo"], ["own_rule"], ["other_rule"], ["child_rule"], ["parent_rule"], ["broken_rule"], ["custom_rules"],
         ["own_rule", "other_rule"], ["own_rule", "other_rule", "child_rule"], ["own_rule", "custom_rules"],
+    ]
+
+    /// Lists where `disabled_rules`, with `custom_rules` in it, covers all of `only_rules`.
+    nonisolated private static let allDisabled: [(only: [String], disabled: [String])] = [
+        (["own_rule", "custom_rules"], ["custom_rules", "other_rule"]),
+        (["colon", "own_rule", "custom_rules"], ["colon", "custom_rules"]),
+        (["own_rule", "other_rule"], ["custom_rules", "other_rule"]),
+        (["parent_rule", "custom_rules"], ["custom_rules", "child_rule"]),
+        (["child_rule", "custom_rules"], ["custom_rules", "second_child_rule"]),
     ]
 
     private static let customRules = Rule(
@@ -78,6 +87,25 @@ struct RepairedCustomRulesAgreementTests {
             // SwiftLint ran no custom rule while it ignored the file.
             let changes = ConfigChangeSummary(from: config, to: repaired, knownRules: [Self.customRules])
             #expect(Set(changes.turnedOn).intersection(repaired.customRuleIdsInReach) == after.customRules)
+        }
+    }
+
+    /// The other lists always leave `colon`. Here nothing but custom rules listed by name can stay, as an empty
+    /// `only_rules` would turn on every default rule.
+    @Test("With nothing else left, custom rules listed by name run, unless disabled by name", arguments: allDisabled)
+    func onlyNamedCustomRulesAreLeft(only: [String], disabled: [String]) throws {
+        var files = Self.files(only: only, disabled: disabled)
+        files[".swiftlint.yml"] = files[".swiftlint.yml"]?.replacing("[colon, ", with: "[", maxReplacements: 1)
+        try Self.withWorkspace(files) { workspace in
+            let file = workspace.appending(path: ".swiftlint.yml")
+            let config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: file)
+            #expect(config.onlyRules == only)
+            #expect(config.hasOnlyRulesConflict)
+            try YAMLConfigurationEngine.save(config.normalizedRuleLists(), to: file, createBackup: false)
+
+            let after = try Probe.rulesAndCustomRules(for: "Sources/Probe.swift", in: workspace)
+            #expect(after.customRules == Set(only).subtracting(disabled))
+            #expect(after.rules.subtracting(["custom_rules"]).isEmpty)
         }
     }
 

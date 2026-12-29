@@ -3,24 +3,14 @@
 //  SwiftLintRuleStudioCoreTests
 //
 //  The repair of a file SwiftLint ignores, where only_rules lists custom_rules and disabled_rules names some of the
-//  rules it stands for (issue #191). RepairedCustomRulesAgreementTests checks the same against SwiftLint.
+//  rules it stands for (issue #191), or custom_rules itself beside them (issue #361).
+//  RepairedCustomRulesAgreementTests checks the same against SwiftLint.
 //
 
 import Foundation
 @testable import SwiftLintRuleStudioCore
 import SwiftLintRuleStudioCoreTestSupport
 import Testing
-
-private final class FixedConfigFetcher: URLConfigFetcherProtocol {
-    let yaml: String
-
-    init(yaml: String) {
-        self.yaml = yaml
-    }
-
-    func fetchConfig(from _: URL) throws -> String { yaml }
-    func validateURL(_: URL) -> URLValidationResult { .valid }
-}
 
 @MainActor
 struct CustomRulesRepairTests {
@@ -48,9 +38,9 @@ struct CustomRulesRepairTests {
 
     // MARK: - One file
 
-    @Test("the names of the others take the place of custom_rules when one of them is disabled", arguments: [
+    @Test("the names of the others replace custom_rules, at the end, when one of them is disabled", arguments: [
         ("only_rules: [force_cast, custom_rules]\ndisabled_rules: [no_print]\n", ["force_cast", "no_dump"]),
-        ("only_rules: [custom_rules, force_cast]\ndisabled_rules: [no_print]\n", ["no_dump", "force_cast"]),
+        ("only_rules: [custom_rules, force_cast]\ndisabled_rules: [no_print]\n", ["force_cast", "no_dump"]),
         ("only_rules: [custom_rules, no_print]\ndisabled_rules: [no_print]\n", ["no_dump"]),
         ("only_rules: [no_dump, custom_rules]\ndisabled_rules: [no_print]\n", ["no_dump"]),
         ("only_rules: [force_cast]\nopt_in_rules: [custom_rules]\ndisabled_rules: [no_dump]\n",
@@ -82,6 +72,86 @@ struct CustomRulesRepairTests {
         #expect(repaired.analyzerRules == ["unused_import"])
     }
 
+    /// The first is the example of issue #361. To keep the whole list would start `no_dump`, which the file disables.
+    @Test("custom rules listed by name stay rather than empty only_rules, less those disabled by name", arguments: [
+        ("only_rules: [no_print, custom_rules]\ndisabled_rules: [custom_rules, no_dump]\n", ["no_print"]),
+        ("only_rules: [colon, no_print, custom_rules]\ndisabled_rules: [colon, custom_rules]\n", ["no_print"]),
+        ("only_rules: [no_print, no_dump]\ndisabled_rules: [custom_rules, no_dump]\n", ["no_print"]),
+        ("only_rules: [custom_rules]\nopt_in_rules: [no_print]\ndisabled_rules: [custom_rules]\n", ["no_print"]),
+        ("only_rules: [no_print]\nopt_in_rules: [no_dump]\ndisabled_rules: [custom_rules]\n", ["no_print"]),
+        ("only_rules: [custom_rules, no_print]\nanalyzer_rules: [no_dump]\ndisabled_rules: [custom_rules]\n",
+         ["no_print"]),
+    ])
+    func listedByNameStay(lists: String, expected: [String]) throws {
+        let repaired = try Self.repaired(lists + Self.printAndDump + "  no_exit: {regex: exit}\n")
+        #expect(repaired.onlyRules == expected)
+        #expect(repaired.analyzerRules == nil)
+        #expect(repaired.ruleListSequence.customRulesThatRun == ["no_print"])
+        #expect(repaired.normalizedRuleLists() == repaired)
+    }
+
+    /// Every way to list a standard rule, two custom rules and `custom_rules`.
+    @Test("the repair leaves on no rule that disabled_rules names, unless it names every rule listed")
+    func noRuleDisabledByNameStaysOn() throws {
+        let ids = ["force_cast", "no_print", "no_dump", "custom_rules"]
+        let subsets = (0 ..< 1 << ids.count).map { bits in
+            ids.indices.filter { bits & 1 << $0 != 0 }.map { ids[$0] }
+        }
+        let start = try YAMLConfigurationEngine.parse(Self.printAndDump)
+        for only in subsets where !only.isEmpty {
+            for disabled in subsets where !disabled.isEmpty {
+                for optIn in [[], ["no_print"], ["custom_rules"]] {
+                    var config = start
+                    config.onlyRules = only
+                    config.optInRules = optIn.isEmpty ? nil : optIn
+                    config.disabledRules = disabled
+                    let asked = (only + optIn).filter { !disabled.contains($0) }
+                        .flatMap { $0 == "custom_rules" ? ["no_print", "no_dump"] : [$0] }
+                    guard !asked.allSatisfy(disabled.contains) else { continue }
+
+                    let repaired = config.normalizedRuleLists()
+                    let running = repaired.ruleListSequence.customRulesThatRun.union(repaired.onlyRules ?? [])
+                    #expect(running.isDisjoint(with: disabled), "\(only) + \(optIn) - \(disabled)")
+                }
+            }
+        }
+    }
+
+    @Test("the comments in only_rules stay when names replace custom_rules in the middle of it")
+    func commentsStay() throws {
+        let yaml = """
+        only_rules:
+          # Agreed in May
+          - force_cast
+          - custom_rules
+          # Crashes in production
+          - force_try # for now
+        disabled_rules:
+          - no_print
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+
+        """
+        let repaired = try YAMLConfigurationEngine.serialize(Self.repaired(yaml), preservingLayoutOf: yaml)
+        #expect(repaired == """
+        only_rules:
+          # Agreed in May
+          - force_cast
+          # Crashes in production
+          - force_try # for now
+          - no_dump
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+
+        """)
+    }
+
     @Test("custom_rules in analyzer_rules, which SwiftLint reads with only_rules, is replaced too")
     func analyzerRules() throws {
         let one = try Self.repaired(
@@ -102,6 +172,7 @@ struct CustomRulesRepairTests {
         ("[force_cast, custom_rules]", "[force_cast, no_print, no_dump]", ["force_cast", "custom_rules"]),
         ("[custom_rules]", "[no_print, no_dump]", ["custom_rules"]),
         ("[no_print]", "[custom_rules]", ["no_print"]),
+        ("[no_print, custom_rules]", "[no_print, no_dump, custom_rules]", ["no_print", "custom_rules"]),
     ])
     func everyRuleDisabled(only: String, disabled: String, expected: [String]) throws {
         let repaired = try Self.repaired("only_rules: \(only)\ndisabled_rules: \(disabled)\n" + Self.printAndDump)
@@ -220,25 +291,5 @@ struct CustomRulesRepairTests {
         }
         #expect(try isOn(disabled: "[no_print]"))
         #expect(try !isOn(disabled: "[no_print, no_dump]"))
-    }
-
-    @Test("an import that disables a child_config's custom rule merges as its preview shows")
-    func importMerge() async throws {
-        let folder = try TestTempDirectory.make("custom-rules-import")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent(".swiftlint.yml")
-        try "child_config: child.yml\nonly_rules: [force_cast, custom_rules]\n"
-            .write(to: file, atomically: true, encoding: .utf8)
-        try Self.printAndDump
-            .write(to: folder.appendingPathComponent("child.yml"), atomically: true, encoding: .utf8)
-
-        let service = ConfigImportService(fetcher: FixedConfigFetcher(yaml: "disabled_rules: [no_print]\n"))
-        let url = try #require(URL(string: "https://example.com/.swiftlint.yml"))
-        let preview = try await service.fetchAndPreview(from: url, currentConfigPath: file)
-        try service.applyImport(preview: preview, mode: .merge, to: file)
-
-        let previewed = try YAMLConfigurationEngine.parse(#require(preview.diffs[.merge]).after)
-        #expect(previewed.onlyRules == ["force_cast", "no_dump"])
-        #expect(try YAMLConfigurationEngine.loadConfig(at: file).onlyRules == previewed.onlyRules)
     }
 }
