@@ -29,7 +29,12 @@ struct ExportReportContent: View {
             .padding(24)
         }
         .navigationTitle("Export Report")
-        .onAppear(perform: loadViolations)
+        .onAppear {
+            setDefaultOutputPath()
+            loadViolations()
+        }
+        // An analysis started in Violations may finish while this is on screen.
+        .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher, perform: loadViolations)
         .alert("Export Error", isPresented: $model.showError) {
             Button("OK") { }
         } message: {

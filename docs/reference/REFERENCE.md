@@ -588,7 +588,7 @@ Some problems show only when the file is used. Then **Violations** gives the rea
 - If an analysis fails, or its results can't be stored, a banner above the violations of an earlier one says so. Without any to show, that too is said in place of the list.
 - If a mark can't be saved, an alert says so, and the violation stays as it was.
 
-**Export Report** gives the reason too, in place of the number of violations, when it can't read them.
+**Export Report** gives the reason too, in place of the number of violations, when it can't read them. For a workspace that hasn't been analyzed yet, it says that instead of 0.
 
 ### Missing Config File
 

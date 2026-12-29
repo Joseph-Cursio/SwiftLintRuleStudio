@@ -27,24 +27,57 @@ final class ExportReportModel {
     var showError = false
     var errorMessage = ""
     var violations: [Violation] = []
+    /// Whether an analysis of the workspace has finished. Until then, no violations doesn't mean a clean project.
+    var isAnalyzed = true
     /// Why the violations couldn't be read, which leaves none to export.
     var loadError: String?
     var isLoading = false
+    @ObservationIgnored private var currentLoad: Task<Void, Never>?
 
-    /// Loads the violations stored for a workspace. `isLoading` is set by the time this returns, so that
-    /// the form doesn't show a count of 0 first.
+    /// Loads the violations stored for a workspace. For the first load, `isLoading` is set by the time this
+    /// returns, so that the form doesn't show a count of 0 first. A later one keeps showing the last result
+    /// until it has its own.
     @discardableResult
     func loadViolations(of workspaceId: UUID, from storage: any ViolationStorageProtocol) -> Task<Void, Never> {
-        isLoading = true
-        return Task {
+        if currentLoad == nil {
+            isLoading = true
+        }
+        currentLoad?.cancel()
+        let load = Task {
+            let result: Result<[Violation]?, any Error>
             do {
-                violations = try await storage.fetchViolations(filter: ViolationFilter(), workspaceId: workspaceId)
-                loadError = nil
+                result = .success(try await Self.violations(of: workspaceId, in: storage))
             } catch {
-                violations = []
-                loadError = "Couldn't load violations: \(error.localizedDescription)"
+                result = .failure(error)
             }
-            isLoading = false
+            // A newer load took over, after an analysis that finished during this one.
+            guard !Task.isCancelled else { return }
+            show(result)
+        }
+        currentLoad = load
+        return load
+    }
+
+    /// The workspace's violations, or nil when it hasn't been analyzed.
+    private static func violations(
+        of workspaceId: UUID,
+        in storage: any ViolationStorageProtocol
+    ) async throws -> [Violation]? {
+        guard try await storage.hasAnalysis(of: workspaceId) else { return nil }
+        return try await storage.fetchViolations(filter: ViolationFilter(), workspaceId: workspaceId)
+    }
+
+    private func show(_ result: Result<[Violation]?, any Error>) {
+        isLoading = false
+        switch result {
+        case .success(let loaded):
+            violations = loaded ?? []
+            isAnalyzed = loaded != nil
+            loadError = nil
+
+        case .failure(let error):
+            violations = []
+            loadError = "Couldn't load violations: \(error.localizedDescription)"
         }
     }
 
