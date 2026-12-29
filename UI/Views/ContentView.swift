@@ -143,28 +143,12 @@ struct ContentView: View {
 
     private var detailContent: some View {
         VStack(spacing: 0) {
-            if dependencies.workspaceManager.configFileMissing {
-                ConfigRecommendationView(workspaceManager: dependencies.workspaceManager)
-                    .padding()
-            }
-            if let problem = dependencies.workspaceManager.configRuleListsProblem,
-               let configPath = dependencies.workspaceManager.currentWorkspace?.configPath {
-                RuleListsProblemBanner(problem: problem, configPath: configPath)
-                    .padding()
-                    .id(configPath)
-            }
-            // The Config Map says so itself, beside the files.
-            if selection != .configMap, let problem = dependencies.workspaceManager.ignoredConfigProblem {
-                IgnoredConfigurationBanner(problem: problem)
-                    .padding()
-            }
-            // The Config Map has its own warning, beside the file that defines the rule.
-            if selection != .configMap, !customRuleConflicts.isEmpty {
-                CustomRuleNameBanner(conflicts: customRuleConflicts) {
-                    dependencies.workspaceManager.dismiss(customRuleConflicts)
-                }
-                .padding()
-            }
+            SectionBanners(
+                selection: selection,
+                storageProblem: dependencies.violationStorageProblem,
+                workspaceManager: dependencies.workspaceManager,
+                ruleRegistry: ruleRegistry
+            )
             SectionDetailView(
                 selection: $selection,
                 searchText: $searchText,
@@ -173,10 +157,6 @@ struct ContentView: View {
             )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private var customRuleConflicts: [CustomRuleConflict] {
-        dependencies.workspaceManager.customRuleConflicts(with: ruleRegistry.rules)
     }
 
     @ToolbarContentBuilder

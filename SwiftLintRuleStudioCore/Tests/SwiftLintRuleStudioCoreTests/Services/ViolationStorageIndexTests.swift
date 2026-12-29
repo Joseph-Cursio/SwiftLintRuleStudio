@@ -55,7 +55,7 @@ struct ViolationStorageIndexTests {
         #expect(try await storage.fetchViolations(filter: .all, workspaceId: workspaceId).map(\.id) == [violation.id])
     }
 
-    /// An index only saves time, and a database that can't be opened quits the app.
+    /// An index only saves time, so lacking one is no reason to do without the database.
     @Test("a database that can't be written now opens without the index it lacks, and gains it later")
     func databaseInUse() async throws {
         let path = try ViolationStorageTestHelpers.createTempDatabase()

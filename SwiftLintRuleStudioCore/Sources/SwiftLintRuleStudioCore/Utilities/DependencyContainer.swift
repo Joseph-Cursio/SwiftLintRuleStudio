@@ -22,6 +22,8 @@ public class DependencyContainer {
     public let cacheManager: CacheManagerProtocol
     /// Actor-based SQLite storage for violations
     public let violationStorage: ViolationStorageProtocol
+    /// Why violations are kept in memory only, when the app can't use its database
+    public let violationStorageProblem: ViolationStorageProblem?
     /// Background analysis engine that runs SwiftLint
     public let workspaceAnalyzer: any WorkspaceAnalyzerProtocol
     /// Service for workspace selection and recent workspace history
@@ -72,6 +74,7 @@ public class DependencyContainer {
         ruleRegistry: RuleRegistry? = nil,
         cacheManager: CacheManagerProtocol? = nil,
         violationStorage: ViolationStorageProtocol? = nil,
+        violationDatabasePath: URL? = nil,
         workspaceManager: WorkspaceManager? = nil,
         onboardingManager: OnboardingManager? = nil,
         workspaceAnalyzer: (any WorkspaceAnalyzerProtocol)? = nil,
@@ -113,16 +116,10 @@ public class DependencyContainer {
         self.impactSimulator = impactSimulator ?? ImpactSimulator(swiftLintCLI: cli)
 
         // Initialize violation storage
-        if let providedStorage = violationStorage {
-            self.violationStorage = providedStorage
-        } else {
-            do {
-                self.violationStorage = try ViolationStorageActor()
-            } catch {
-                // Fallback: create in-memory storage or handle error
-                fatalError("Failed to initialize violation storage: \(error)")
-            }
-        }
+        let opened = violationStorage.map { (storage: $0, problem: nil) }
+            ?? ViolationStorageActor.openingOrInMemory(databasePath: violationDatabasePath)
+        self.violationStorage = opened.storage
+        self.violationStorageProblem = opened.problem
 
         // Initialize workspace analyzer with file tracker
         self.workspaceAnalyzer = workspaceAnalyzer ?? WorkspaceAnalyzer(

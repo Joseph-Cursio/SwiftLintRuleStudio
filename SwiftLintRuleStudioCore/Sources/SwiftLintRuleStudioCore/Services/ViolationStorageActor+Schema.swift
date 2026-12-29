@@ -53,11 +53,20 @@ extension ViolationStorageActor {
         );
         """
 
-        try database.execute(createViolationsTable)
-        if try !hasColumn("line_fingerprint", in: database) {
-            try database.execute("ALTER TABLE violations ADD COLUMN line_fingerprint TEXT;")
+        // All or nothing, so that a file the app can't use stays as it was. A database that lacks nothing isn't
+        // written to, and opens even while another program has it locked for writing.
+        try database.execute("BEGIN;")
+        do {
+            try database.execute(createViolationsTable)
+            if try !hasColumn("line_fingerprint", in: database) {
+                try database.execute("ALTER TABLE violations ADD COLUMN line_fingerprint TEXT;")
+            }
+            try database.execute(createAnalysesTable)
+            try database.execute("COMMIT;")
+        } catch {
+            try? database.execute("ROLLBACK;")
+            throw error
         }
-        try database.execute(createAnalysesTable)
         // An index only saves time. Another copy of the app may be using the database, or it may be read-only: the
         // app still opens then, and a later launch adds the index.
         for createIndex in createIndexes {
@@ -68,6 +77,10 @@ extension ViolationStorageActor {
     private static func hasColumn(_ column: String, in database: SQLiteDatabase) throws -> Bool {
         let statement = try database.prepare("SELECT 1 FROM pragma_table_info('violations') WHERE name = ?;")
         statement.bind(column, at: 1)
-        return statement.step() == .row
+        switch statement.step() {
+        case .row: return true
+        case .done: return false
+        case .error: throw ViolationStorageError.sqlError(database.lastErrorMessage)
+        }
     }
 }
