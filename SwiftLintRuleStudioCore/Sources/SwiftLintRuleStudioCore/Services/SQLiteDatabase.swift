@@ -71,15 +71,28 @@ nonisolated final class SQLiteDatabase: @unchecked Sendable {
         handle.map { Int(sqlite3_changes($0)) } ?? 0
     }
 
-    /// Compiles `sql` into a prepared statement.
+    /// Compiles `sql`, which must be a single statement, into a prepared one.
+    ///
+    /// SQLite compiles only the first statement of a text and says nothing about the rest. So a text with anything
+    /// but space after the first statement's semicolon is refused, even a comment (issue #184).
     func prepare(_ sql: String) throws -> SQLiteStatement {
         guard let handle else { throw ViolationStorageError.databaseNotOpen }
         var statementHandle: OpaquePointer?
-        guard sqlite3_prepare_v2(handle, sql, -1, &statementHandle, nil) == SQLITE_OK,
-              let statementHandle else {
+        let (result, rest) = sql.withCString { text in
+            var tail: UnsafePointer<CChar>?
+            let result = sqlite3_prepare_v2(handle, text, -1, &statementHandle, &tail)
+            return (result, tail.map { String(cString: $0) } ?? "")
+        }
+        guard result == SQLITE_OK, let statementHandle else {
             throw ViolationStorageError.sqlError(String(cString: sqlite3_errmsg(handle)))
         }
-        return SQLiteStatement(handle: statementHandle)
+        // Owns the handle from here on, so that a refused statement is finalized too.
+        let statement = SQLiteStatement(handle: statementHandle)
+        let unread = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard unread.isEmpty else {
+            throw ViolationStorageError.sqlError("Only the first statement would run, not: \(unread)")
+        }
+        return statement
     }
 
     /// Prepares and runs `sql`, expecting it to complete without producing rows.

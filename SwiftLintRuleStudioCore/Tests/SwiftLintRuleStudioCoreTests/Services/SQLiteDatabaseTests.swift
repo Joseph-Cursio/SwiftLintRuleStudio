@@ -2,7 +2,7 @@
 //  SQLiteDatabaseTests.swift
 //  SwiftLintRuleStudioCoreTests
 //
-//  Opening the violations database, and running a prepared statement again.
+//  Opening the violations database, what counts as one statement, and running a prepared one again.
 //
 
 import Foundation
@@ -67,6 +67,39 @@ struct SQLiteDatabaseTests {
         #expect(selected() == 42)
         statement.reset()
         #expect(selected() == nil, "an unbound parameter is NULL")
+    }
+
+    /// SQLite compiles only the first, and nothing would say that the rest never ran (issue #184).
+    @Test("a text with more than one statement is refused, and none of it runs", arguments: [
+        "CREATE TABLE first (id INTEGER); CREATE TABLE second (id INTEGER);",
+        "CREATE TABLE first (id INTEGER);\nnot SQL",
+    ])
+    func severalStatementsAreRefused(sql: String) throws {
+        let database = try SQLiteDatabase.open(at: URL(fileURLWithPath: ":memory:"), useInMemory: true)
+
+        #expect(throws: ViolationStorageError.self) { try database.execute(sql) }
+        #expect(throws: ViolationStorageError.self) { try database.prepare(sql) }
+
+        let tables = try database.prepare("SELECT COUNT(*) FROM sqlite_master;")
+        #expect(tables.step() == .row)
+        #expect(tables.columnInt(at: 0) == 0)
+    }
+
+    @Test("a single statement runs, with or without a semicolon and space after it, or a semicolon inside", arguments: [
+        "CREATE TABLE first (id INTEGER)",
+        "CREATE TABLE first (id INTEGER);",
+        "\n  CREATE TABLE first (id INTEGER);\n  \n",
+        "CREATE TABLE first (id TEXT DEFAULT 'a; b')",
+    ])
+    func singleStatementRuns(sql: String) throws {
+        let database = try SQLiteDatabase.open(at: URL(fileURLWithPath: ":memory:"), useInMemory: true)
+
+        try database.execute(sql)
+        try database.execute("""
+        CREATE TRIGGER clear_first AFTER INSERT ON first
+        BEGIN DELETE FROM first; DELETE FROM first; END;
+        """)
+        #expect(try database.prepare("SELECT id FROM first;").step() == .done)
     }
 
     @Test("the storage's database is the file given, and none in memory")

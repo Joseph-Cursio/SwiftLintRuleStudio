@@ -18,6 +18,7 @@ extension ViolationStorageActor {
 
     /// Create the database's tables and indexes where they don't already exist. A database from
     /// before `workspace_analyses` gains it here, empty, and one from before `line_fingerprint` that column.
+    /// One that lacks an index gains it as well, once it can be written.
     static func createSchema(in database: SQLiteDatabase) throws {
         let createViolationsTable = """
         CREATE TABLE IF NOT EXISTS violations (
@@ -37,13 +38,12 @@ extension ViolationStorageActor {
         );
         """
 
-        let createIndexes = """
-        CREATE INDEX IF NOT EXISTS idx_violations_workspace ON violations(workspace_id);
-        CREATE INDEX IF NOT EXISTS idx_violations_rule ON violations(rule_id);
-        CREATE INDEX IF NOT EXISTS idx_violations_file ON violations(file_path);
-        CREATE INDEX IF NOT EXISTS idx_violations_detected ON violations(detected_at);
-        CREATE INDEX IF NOT EXISTS idx_violations_workspace_rule ON violations(workspace_id, rule_id);
-        """
+        // The app looks violations up by id or by workspace, and Rule Detail's count by workspace and rule. No
+        // lookup is by rule, file or date alone, so an index on one of those would only slow down storing an analysis.
+        let createIndexes = [
+            "CREATE INDEX IF NOT EXISTS idx_violations_workspace ON violations(workspace_id);",
+            "CREATE INDEX IF NOT EXISTS idx_violations_workspace_rule ON violations(workspace_id, rule_id);",
+        ]
 
         // One row per analyzed workspace: a clean analysis leaves no violations to show it ran.
         let createAnalysesTable = """
@@ -58,7 +58,11 @@ extension ViolationStorageActor {
             try database.execute("ALTER TABLE violations ADD COLUMN line_fingerprint TEXT;")
         }
         try database.execute(createAnalysesTable)
-        try database.execute(createIndexes)
+        // An index only saves time. Another copy of the app may be using the database, or it may be read-only: the
+        // app still opens then, and a later launch adds the index.
+        for createIndex in createIndexes {
+            try? database.execute(createIndex)
+        }
     }
 
     private static func hasColumn(_ column: String, in database: SQLiteDatabase) throws -> Bool {

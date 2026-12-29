@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - The Config Map's list of files counts a file's `analyzer_rules` beside its `only_rules` (#269). SwiftLint runs both, and the notice for the same folder counted both
+- The violations database gets the index that Rule Detail's count of a rule's violations needs, also in a database from before (#184). The app asked for five indexes and got one. The other three would have helped nothing and made storing an analysis slower, so it no longer asks for them
 - Import Config shows the whole fetched file, in a box that scrolls (#378). It cut a long one off after about ten lines
 - Rule Detail's Description no longer shows the names and values of the rule's options as loose words, such as "severity warning" (#375)
 - The Template Library that the guides describe is in the sidebar, under Configuration (#374). Nothing in the app opened it. Applying a template now previews what it changes, and backs up the file it replaces
