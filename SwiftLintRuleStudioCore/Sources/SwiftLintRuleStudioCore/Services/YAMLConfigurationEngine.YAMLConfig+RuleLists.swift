@@ -216,9 +216,15 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     ///    disabled rule leaves `analyzer_rules`.
     ///
     ///    `custom_rules` in a list stands for the custom rules of this file and of the configs read after it. If
-    ///    `disabled_rules` names one of those, the names of the others take its place (issue #191), apart from any
-    ///    SwiftLint would reject. If `disabled_rules` has `custom_rules` itself, every custom rule leaves the lists,
-    ///    even one listed by name, as SwiftLint has it in a file without `only_rules`.
+    ///    `disabled_rules` names one of those, the names of the others replace it (issue #191), apart from any
+    ///    SwiftLint would reject. They go at the end, where a save can add them without writing the list out again,
+    ///    which would lose its comments. If `disabled_rules` has `custom_rules` itself, every custom rule leaves the
+    ///    lists, even one listed by name, as SwiftLint has it in a file without `only_rules`. If that would empty
+    ///    `only_rules`, those it lists by name stay, unless `disabled_rules` names them too (issue #361). If it lists
+    ///    none, those `opt_in_rules` lists by name take their place.
+    ///
+    ///    A custom rule with the name of one of SwiftLint's own rules takes that rule out with it, since nothing here
+    ///    knows SwiftLint's rules. SwiftLint would leave its own on in a file without `only_rules`.
     /// 2. An id listed under both `only_rules` and `analyzer_rules` keeps only its
     ///    `analyzer_rules` entry — unless that would empty `only_rules`, in which case it keeps
     ///    the `only_rules` one. SwiftLint runs the union, so neither changes what runs.
@@ -240,28 +246,24 @@ public extension YAMLConfigurationEngine.YAMLConfig {
     }
 
     private mutating func foldConflictIntoOnlyRules() {
-        var disabled = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+        let disabledByName = Set((disabledRules ?? []).map(SwiftLintDeprecations.currentName(of:)))
+        var disabled = disabledByName
         if disabled.contains(Self.customRulesKey) {
             let inReach = ruleListSequence
             disabled.formUnion(inReach.customRules.union(inReach.rejectedCustomRules))
         }
-        let others = customRulesBeside(disabled)
-        func remaining(_ list: [String]) -> [String] {
-            list.flatMap { entry in
-                guard entry == Self.customRulesKey, let others else { return [entry] }
-                return others.filter { !list.contains($0) }
-            }
-            .filter { !disabled.contains(SwiftLintDeprecations.currentName(of: $0)) }
-        }
-        let folded = Self.deduplicatedByRule(
-            remaining((onlyRules ?? []) + (optInRules ?? []).filter { $0 != RuleLists.all })
-        )
-        if !folded.isEmpty {
-            onlyRules = folded
+        let only = onlyRules ?? []
+        let listed = only + (optInRules ?? []).filter { $0 != RuleLists.all }
+        // The later ones leave custom rules on that `custom_rules` disables, so the opt-in rules come last.
+        for (list, off) in [(listed, disabled), (only, disabledByName), (listed, disabledByName)] {
+            let folded = entries(of: list, without: off)
+            guard !folded.isEmpty else { continue }
+            onlyRules = Self.deduplicatedByRule(folded)
+            break
         }
         // A disabled analyzer rule has to leave `analyzer_rules` too, or it keeps running. That list
         // can be emptied, unlike `only_rules`: without it no analyzer rule runs.
-        if let analyzers = analyzerRules.map(remaining) {
+        if let analyzers = analyzerRules.map({ entries(of: $0, without: disabled) }) {
             analyzerRules = analyzers.isEmpty ? nil : analyzers
         }
 
@@ -277,6 +279,14 @@ public extension YAMLConfigurationEngine.YAMLConfig {
         }
         optInRules = nil
         disabledRules = nil
+    }
+
+    /// The entries of `list` that aren't `disabled`. If `custom_rules` is one of them but stands for a rule that is
+    /// disabled, the names of the others replace it, at the end.
+    private func entries(of list: [String], without disabled: Set<String>) -> [String] {
+        let kept = list.filter { !disabled.contains(SwiftLintDeprecations.currentName(of: $0)) }
+        guard kept.contains(Self.customRulesKey), let others = customRulesBeside(disabled) else { return kept }
+        return kept.filter { $0 != Self.customRulesKey } + others.filter { !kept.contains($0) }
     }
 
     /// The names to list in place of `custom_rules`, so that it doesn't start one of the `disabled` rules, or nil if

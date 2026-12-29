@@ -193,12 +193,13 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
     With custom_rules in only_rules, SwiftLint runs every custom rule the file defines. To leave one out, the list has
     to name the others instead.
 
-    Scenario: The names of the others go where custom_rules was, and the comment on the disabled one stays
+    Scenario: The names of the others go at the end, and the comments stay
       Given the .swiftlint.yml:
         """yaml
         only_rules:
           - custom_rules
-          - force_cast
+          # Crashes in production
+          - force_cast # for now
         # Until the logger is in
         disabled_rules:
           - no_print
@@ -213,8 +214,9 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
         """yaml
         # Until the logger is in
         only_rules:
+          # Crashes in production
+          - force_cast # for now
           - no_dump
-          - force_cast
         custom_rules:
           no_print:
             regex: "print"
@@ -352,6 +354,33 @@ Feature: Repairing a .swiftlint.yml whose only_rules clashes with another list
         custom_rules:
           no_print:
             regex: "print"
+        """
+
+    Scenario: With custom_rules disabled and nothing else left, the custom rules listed by name stay
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - no_print
+          - custom_rules
+        disabled_rules:
+          - custom_rules
+          - no_dump
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
+        """
+      When the app repairs the file
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - no_print
+        custom_rules:
+          no_print:
+            regex: "print"
+          no_dump:
+            regex: "dump"
         """
 
     Scenario: With every only_rules rule disabled, a disabled analyzer rule still leaves analyzer_rules

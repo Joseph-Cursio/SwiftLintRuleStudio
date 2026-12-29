@@ -426,6 +426,60 @@ Feature: Importing a .swiftlint.yml from a URL
         """
       And the app finds nothing to repair
 
+    # SwiftLint would keep no_dump if the import were a child config of the file. The app reads the merged file as one,
+    # where disabling custom_rules turns off every custom rule.
+    Scenario: An import that disables custom_rules takes out those that only_rules lists by name
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - force_cast
+          - no_dump
+        custom_rules:
+          no_dump:
+            regex: "dump"
+        """
+      And a config to import:
+        """yaml
+        disabled_rules:
+          - custom_rules
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - force_cast
+        custom_rules:
+          no_dump:
+            regex: "dump"
+        """
+
+    # An empty only_rules would turn on every rule SwiftLint runs by default.
+    Scenario: Those listed by name stay when nothing else is left
+      Given the .swiftlint.yml:
+        """yaml
+        only_rules:
+          - no_dump
+          - force_cast
+        custom_rules:
+          no_dump:
+            regex: "dump"
+        """
+      And a config to import:
+        """yaml
+        disabled_rules:
+          - custom_rules
+          - force_cast
+        """
+      When the user imports it with Merge
+      Then the .swiftlint.yml is now:
+        """yaml
+        only_rules:
+          - no_dump
+        custom_rules:
+          no_dump:
+            regex: "dump"
+        """
+
   Rule: Merge adds the import's custom rules to the file's own
 
     Scenario: A custom rule that both files have is replaced whole
