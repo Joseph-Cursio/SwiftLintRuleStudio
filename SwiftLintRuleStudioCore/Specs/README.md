@@ -71,6 +71,7 @@ The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftG
 - A feature states what the app does. A comment above a scenario says where SwiftLint does something else.
 - `@undecided` marks a scenario that states what happens today, which may not be what should happen. Its comment says what the question is. It runs like any other.
 - `@wip` marks a scenario that isn't expected to pass yet. Its failure is recorded as a known issue, and once it passes the test fails at the scenario's line, saying to take the tag off.
+- Both need a full link to their issue in a comment just above the tag. `OpenScenarioTests` fails for one that has none.
 
 ## What they don't check
 
