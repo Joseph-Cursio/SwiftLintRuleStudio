@@ -96,7 +96,8 @@ struct ConfigVersionHistoryView: View {
         if let backup = viewModel.backupToRestore {
             Text(
                 "This will restore the configuration from \(backup.formattedDate)." +
-                " A safety backup of the current configuration will be created first."
+                " A safety backup of the current configuration will be created first." +
+                (SharedConfigNotice.text(for: viewModel.configPath).map { "\n\n" + $0 } ?? "")
             )
         }
     }

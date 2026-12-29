@@ -1,5 +1,5 @@
 {
-  "originHash" : "540a2d95dbd07796ca4abb9aa6a93eddec8cca59d6863ecdb1c80cb74c4c3d0c",
+  "originHash" : "1bf4f655734e99aa36a18bf0f5bc46db4142a512c5f7ce1d602754de076ac0f6",
   "pins" : [
     {
       "identity" : "collectionconcurrencykit",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Joseph-Cursio/LintStudioUI.git",
       "state" : {
-        "revision" : "2de257dcbda9935a83a7b93abf7a7ef3a5f08408",
-        "version" : "1.4.0"
+        "revision" : "9308b17d13953d38bec521925d0ea88c73a943ac",
+        "version" : "1.5.1"
       }
     },
     {

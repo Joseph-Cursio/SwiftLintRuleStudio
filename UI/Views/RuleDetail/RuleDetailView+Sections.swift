@@ -244,6 +244,8 @@ extension RuleDetailView {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+
+            SharedConfigNotice(configPath: dependencies.workspaceManager.currentWorkspace?.configPath)
         }
     }
 

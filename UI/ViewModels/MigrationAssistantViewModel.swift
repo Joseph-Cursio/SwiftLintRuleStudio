@@ -46,7 +46,7 @@ class MigrationAssistantViewModel {
 
     private let assistant: MigrationAssistantProtocol
     private let swiftLintCLI: SwiftLintCLIProtocol
-    private let configPath: URL?
+    let configPath: URL?
 
     init(
         assistant: MigrationAssistantProtocol,

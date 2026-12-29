@@ -251,6 +251,7 @@ struct TemplateLibraryView: View {
                 diff: diff,
                 ruleName: ".swiftlint.yml",
                 note: viewModel.note,
+                configPath: viewModel.configPath,
                 onSave: viewModel.apply,
                 onCancel: viewModel.cancel,
                 showsSave: viewModel.previewRewritesConfig

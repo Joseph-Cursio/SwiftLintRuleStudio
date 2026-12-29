@@ -87,8 +87,8 @@ nonisolated struct WorkspaceMirrorPlan: Sendable {
     /// Those that SwiftLint applies once more to some files and maybe not to others, and that turn rules off. For one
     /// of those rules, the simulation stops.
     var partlyAppliedConfigs: Set<String> = []
-    /// Where the root config is again, relative to the container: SwiftLint meets it at another path
-    /// through a link, and there takes it for a nested config.
+    /// Where the root config is again, relative to the container: SwiftLint meets it at another path, through
+    /// a link or as the file the root config is a link to, and there takes it for a nested config.
     var repeatedConfigPaths: Set<String> = []
     /// Where a config with nothing in it goes, relative to the container: above each copy in the outside
     /// folder that has none (see ``stopLookups(from:)``), and in the container itself, outside `/private`, where

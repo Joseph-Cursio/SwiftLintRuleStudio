@@ -30,7 +30,7 @@ final class TemplateLibraryViewModel {
 
     private var reviewed: ConfigurationTemplate?
     private let templateManager: ConfigurationTemplateManagerProtocol
-    private let configPath: URL?
+    let configPath: URL?
 
     init(templateManager: ConfigurationTemplateManagerProtocol, configPath: URL?) {
         self.templateManager = templateManager

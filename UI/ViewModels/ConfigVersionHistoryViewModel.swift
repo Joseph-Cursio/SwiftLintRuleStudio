@@ -46,7 +46,7 @@ class ConfigVersionHistoryViewModel {
     var backupsFolder: URL?
 
     private let service: ConfigVersionHistoryServiceProtocol
-    private let configPath: URL?
+    let configPath: URL?
 
     init(service: ConfigVersionHistoryServiceProtocol, configPath: URL?) {
         self.service = service
@@ -231,7 +231,9 @@ class ConfigVersionHistoryViewModel {
 
     private static func currentEntry(at configPath: URL) -> ConfigBackup? {
         guard FileManager.default.fileExists(atPath: configPath.path) else { return nil }
-        let values = try? configPath.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        // The file's own size: a link's is the length of the path it holds.
+        let file = configPath.resolvingSymlinksInPath()
+        let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
         return ConfigBackup(
             id: "current:\(configPath.path)",
             path: configPath,

@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import LintStudioCore
 
 public extension WorkspaceManager {
     /// Check if SwiftLint config file exists for current workspace
@@ -161,9 +162,8 @@ private extension WorkspaceManager {
     """
 
     func writeDefaultConfig(to configPath: URL) throws {
-        try Self.defaultConfigTemplate.write(
-            to: configPath, atomically: true, encoding: .utf8
-        )
+        // Through a link to a missing file, which it makes, as every other save does.
+        try SafeFileWriter.write(Self.defaultConfigTemplate, to: configPath, createBackup: false)
     }
 
     func updateWorkspaceConfigPath(

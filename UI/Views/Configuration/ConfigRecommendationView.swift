@@ -87,6 +87,7 @@ struct ConfigRecommendationView: View {
             VStack(alignment: .leading, spacing: 12) {
                 RecommendationInfoHeader()
                 RecommendationBenefits()
+                SharedConfigNotice(configPath: workspaceManager.currentWorkspace?.configPath)
                 actionRow
             }
             .padding()

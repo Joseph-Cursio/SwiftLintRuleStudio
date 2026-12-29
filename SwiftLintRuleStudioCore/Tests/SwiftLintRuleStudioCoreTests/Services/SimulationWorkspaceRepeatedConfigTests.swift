@@ -99,13 +99,33 @@ nonisolated struct RepeatedConfig: Sendable, CustomTestStringConvertible {
             files: ["kit/K.swift"],
             reported: ["kit/K.swift"]
         ),
-        // Enable puts a file in the link's place, and leaves the one it leads to as it is.
+        // Enable writes to the file the link leads to, so whatever else that file applies to changes too.
         Self(
             testDescription: "a root config that is a link to one that turns the rule off beside the workspace",
             configs: ["": "included:\n  - Sources\n  - ../kit\n" + off],
             links: ["ws/.swiftlint.yml": "../.swiftlint.yml"],
             files: ["kit/K.swift"],
-            reported: ["ws/Sources/A.swift"]
+            reported: ["kit/K.swift", "ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "a root config and a config beside the workspace that are links to one file",
+            configs: ["base": "included:\n  - Sources\n  - ../kit\n" + off, "": off],
+            links: [
+                "ws/.swiftlint.yml": "../base/.swiftlint.yml",
+                "kit/.swiftlint.yml": "../base/.swiftlint.yml",
+            ],
+            files: ["kit/K.swift"],
+            reported: ["kit/K.swift", "ws/Sources/A.swift"]
+        ),
+        Self(
+            testDescription: "a root config that is a link to a nested one, through another link",
+            configs: ["ws/Sources/In": "included:\n  - Sources\n" + off],
+            links: [
+                "ws/.swiftlint.yml": "../mid/.swiftlint.yml",
+                "mid/.swiftlint.yml": "../ws/Sources/In/.swiftlint.yml",
+            ],
+            files: ["ws/Sources/In/B.swift"],
+            reported: ["ws/Sources/A.swift", "ws/Sources/In/B.swift"]
         ),
     ]
 }
@@ -167,6 +187,32 @@ struct SimulationWorkspaceRepeatedConfigTests {
         #expect(files.sorted() == layout.reported)
     }
 
+    /// The counts above stand only if this is what a save does, so it saves for real.
+    @Test("`swiftlint lint` reports the same once the rule is enabled and the root config saved",
+          arguments: RepeatedConfig.all)
+    func reportedOnceEnabled(_ layout: RepeatedConfig) async throws {
+        guard isSwiftLintAvailable() else { return }
+        let base = try make(layout)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let cacheManager = CacheManager(cacheDirectory: base.appending(path: "cache", directoryHint: .isDirectory))
+        let workspace = base.appending(path: "ws", directoryHint: .isDirectory)
+        let root = workspace.appending(path: ".swiftlint.yml")
+        let destination = { try? FileManager.default.destinationOfSymbolicLink(atPath: root.path) }
+        let linked = destination()
+
+        var config = try ConfigTreeDiscovery.knowingLinkedRules(YAMLConfigurationEngine.loadConfig(at: root), at: root)
+        ConfigRuleEnabler.enableRule("identifier_name", in: &config, isOptIn: false, isAnalyzer: false)
+        try YAMLConfigurationEngine.save(config, to: root, createBackup: false)
+        let output = try await SwiftLintCLIActor(cacheManager: cacheManager)
+            .executeSimulationLintCommand(workspacePath: workspace, onlyRule: nil)
+
+        #expect(destination() == linked)
+        let violations = try #require(try JSONSerialization.jsonObject(with: output) as? [[String: Any]])
+        let files = violations.filter { $0["rule_id"] as? String == "identifier_name" }
+            .compactMap { ($0["file"] as? String)?.replacingOccurrences(of: base.path + "/", with: "") }
+        #expect(files.sorted() == layout.reported)
+    }
+
     @Test("only a path that leads to the root config counts as it, through however many links")
     func leadsToRootConfig() throws {
         let layout = RepeatedConfig(
@@ -177,6 +223,7 @@ struct SimulationWorkspaceRepeatedConfigTests {
                 "kit/Up": "../ws",
                 "kit/.swiftlint.yml": "Up/.swiftlint.yml",
                 "zoo/.swiftlint.yml": "../base/.swiftlint.yml",
+                "loop/.swiftlint.yml": ".swiftlint.yml",
             ],
             reported: []
         )
@@ -192,11 +239,12 @@ struct SimulationWorkspaceRepeatedConfigTests {
         #expect(leads("ws"))
         #expect(leads("kit/Up"))
         #expect(leads("kit"))
-        // What the root config, a link, leads to isn't the root config.
-        #expect(!leads("base"))
-        #expect(!leads("zoo"))
+        // The root config is a link itself, and Enable writes to the file it leads to.
+        #expect(leads("base"))
+        #expect(leads("zoo"))
         #expect(!leads("ws/Sources"))
         #expect(!leads("missing"))
+        #expect(!leads("loop"))
     }
 
     @Test("a parent config that is one file with another in the copy keeps its `excluded`",

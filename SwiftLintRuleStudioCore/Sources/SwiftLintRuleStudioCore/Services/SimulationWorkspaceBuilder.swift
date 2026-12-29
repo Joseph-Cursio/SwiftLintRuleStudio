@@ -20,9 +20,9 @@ final class SimulationWorkspace {
         let relativePath: String
         let original: YAMLConfigurationEngine.YAMLConfig
         /// The root config, or one it pulls in: the configuration Enable changes; or the root config
-        /// again, at another path a link leads to it from. A nested config Enable leaves alone, and so
-        /// does the simulation — its `disabled_rules` still turn the rule off beneath it once it is
-        /// enabled.
+        /// again, at another path, through a link or as the file the root config links to. A nested config
+        /// Enable leaves alone, and so does the simulation — its `disabled_rules` still turn the rule off
+        /// beneath it once it is enabled.
         var isRootConfiguration = false
         /// One the root config pulls in, which Enable leaves alone, though the simulation mostly doesn't.
         var isPulledIn = false

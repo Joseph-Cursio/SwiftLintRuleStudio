@@ -19,33 +19,14 @@ nonisolated extension WorkspaceMirrorPlan {
         repeatedConfigPaths = Set(others.filter { Self.leads($0.source, to: root) }.map(\.path))
     }
 
-    /// Whether `config` is the file at `root`, or leads to it through links: a folder on the way to it is
-    /// one, or the file itself.
+    /// Whether `config` and `root` are one file, as links lead to it from either: a folder on the way is one, or
+    /// the file itself.
     ///
     /// SwiftLint knows the root config by its path alone, so it takes it for a nested config where it meets
-    /// it at another. It is the same file all the same: once a rule is on in it, it is on there too. A link
-    /// is followed one step at a time, as the file at `root` may be a link itself, and what lies past that
-    /// isn't the root config: Enable puts a file in the link's place.
+    /// it at another. It is the same file all the same: once a rule is on in it, it is on there too. That goes for
+    /// what a root config that is a link leads to as well, since Enable writes to that file and leaves the link.
     static func leads(_ config: URL, to root: URL) -> Bool {
-        let rootPath = inRealFolder(root.path)
-        var path = inRealFolder(config.path)
-        for _ in 0..<MAXSYMLINKS {
-            if path == rootPath { return true }
-            guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
-                return false
-            }
-            let folder = URL(fileURLWithPath: path).deletingLastPathComponent().path
-            path = inRealFolder(destination.hasPrefix("/") ? destination : folder + "/" + destination)
-        }
-        return false
-    }
-
-    /// `path` with the folder holding the file by its real path, and the file, not followed when it is a
-    /// link, by its own name: each as the disk spells it.
-    private static func inRealFolder(_ path: String) -> String {
-        let file = URL(fileURLWithPath: path)
-        guard let real = realpath(file.deletingLastPathComponent().path, nil) else { return path }
-        defer { free(real) }
-        return MirrorPaths.asOnDisk([file.lastPathComponent], under: String(cString: real))
+        guard let file = ConfigurationLink.file(from: root.path) else { return false }
+        return ConfigurationLink.file(from: config.path) == file
     }
 }

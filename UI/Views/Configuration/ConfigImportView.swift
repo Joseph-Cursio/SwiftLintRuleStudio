@@ -148,6 +148,8 @@ struct ConfigImportView: View {
                 }
             }
 
+            SharedConfigNotice(configPath: viewModel.configPath)
+
             // Apply button
             Button("Apply Import") {
                 viewModel.applyImport()

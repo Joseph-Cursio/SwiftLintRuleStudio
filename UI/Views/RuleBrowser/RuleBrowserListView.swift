@@ -138,7 +138,8 @@ struct RuleBrowserListView: View {
         ConfigDiffPreviewView(
             diff: diff,
             ruleName: "\(viewModel.selectedRuleIds.count) rules",
-            note: viewModel.bulkNote
+            note: viewModel.bulkNote,
+            configPath: dependencies.workspaceManager.currentWorkspace?.configPath
         ) {
             do {
                 try viewModel.saveBulkChanges()

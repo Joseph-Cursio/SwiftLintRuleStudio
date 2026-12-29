@@ -33,9 +33,11 @@ enum UnsavedChangesAlert {
         }
     }
 
-    static func question(about changes: [String], in workspace: String) -> String {
-        "Changes to \(workspace) aren't saved yet: \(changes.formatted(.list(type: .and))). "
+    /// The question's text, with the notice for the configuration at `configPath` when that is a link.
+    static func question(about changes: [String], in workspace: String, configPath: URL? = nil) -> String {
+        let question = "Changes to \(workspace) aren't saved yet: \(changes.formatted(.list(type: .and))). "
             + "If you don't save them, they will be lost."
+        return [question, SharedConfigNotice.text(for: configPath)].compactMap(\.self).joined(separator: "\n\n")
     }
 
     private static func ask(
@@ -43,7 +45,11 @@ enum UnsavedChangesAlert {
     ) -> UnsavedChanges.Answer {
         let alert = NSAlert()
         alert.messageText = title(for: departure)
-        alert.informativeText = question(about: changes, in: workspace.name)
+        alert.informativeText = question(
+            about: changes,
+            in: workspace.name,
+            configPath: workspace.configPath
+        )
         alert.addButton(withTitle: "Save")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Don't Save").hasDestructiveAction = true
