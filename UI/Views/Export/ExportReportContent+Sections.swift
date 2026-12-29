@@ -140,24 +140,7 @@ extension ExportReportContent {
 extension ExportReportContent {
     var actionSection: some View {
         HStack {
-            if model.isLoading {
-                ProgressView()
-                    .scaleEffect(0.8)
-                Text("Loading violations...")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if let loadError = model.loadError {
-                // A count of 0 would read as a clean project.
-                Label(loadError, systemImage: "exclamationmark.octagon.fill")
-                    .foregroundStyle(.red)
-                    .font(.caption)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("ExportReportLoadError")
-            } else {
-                Text("\(model.violations.count) violations available for export")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            loadStatus
 
             Spacer()
 
@@ -176,25 +159,52 @@ extension ExportReportContent {
         }
     }
 
+    @ViewBuilder private var loadStatus: some View {
+        if model.isLoading {
+            ProgressView()
+                .scaleEffect(0.8)
+            Text("Loading violations...")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let loadError = model.loadError {
+            // A count of 0 would read as a clean project.
+            Label(loadError, systemImage: "exclamationmark.octagon.fill")
+                .foregroundStyle(.red)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ExportReportLoadError")
+        } else if !model.isAnalyzed {
+            Label(
+                "This workspace hasn't been analyzed yet. Open Violations to analyze it.",
+                systemImage: "info.circle"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("ExportReportNotAnalyzed")
+        } else {
+            Text("\(model.violations.count) violations available for export")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     private var canExport: Bool {
         let hasDestination = !savesToTypedPath || !model.outputPath.isEmpty
         return hasDestination && !model.violations.isEmpty && !model.isExporting
     }
 
+    func setDefaultOutputPath() {
+        guard savesToTypedPath, model.outputPath.isEmpty,
+              dependencies.workspaceManager.currentWorkspace != nil,
+              let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first else { return }
+        model.outputPath = desktop
+            .appendingPathComponent(defaultFileName())
+            .path
+    }
+
     func loadViolations() {
         guard let workspace = dependencies.workspaceManager.currentWorkspace else { return }
-
-        // Set default output path
-        if savesToTypedPath, model.outputPath.isEmpty {
-            if let desktop = FileManager.default.urls(
-                for: .desktopDirectory, in: .userDomainMask
-            ).first {
-                model.outputPath = desktop
-                    .appendingPathComponent(defaultFileName())
-                    .path
-            }
-        }
-
         model.loadViolations(of: workspace.id, from: dependencies.violationStorage)
     }
 
@@ -204,13 +214,16 @@ extension ExportReportContent {
         // Set before the save window opens, so that Export can't open a second one.
         model.isExporting = true
         model.exportComplete = false
+        // Kept as they are now: a load, or another workspace, may replace them while the save window is open.
+        let violations = model.violations
+        let workspace = dependencies.workspaceManager.currentWorkspace
 
         if savesToTypedPath {
-            export(to: URL(fileURLWithPath: model.outputPath))
+            export(violations, of: workspace, to: URL(fileURLWithPath: model.outputPath))
         } else {
             chooseDestination { url in
                 if let url {
-                    export(to: url)
+                    export(violations, of: workspace, to: url)
                 } else {
                     model.isExporting = false
                 }
@@ -218,12 +231,10 @@ extension ExportReportContent {
         }
     }
 
-    private func export(to url: URL) {
-        let workspace = dependencies.workspaceManager.currentWorkspace
-
+    private func export(_ violations: [Violation], of workspace: Workspace?, to url: URL) {
         Task {
             do {
-                try writeReport(to: url, workspace: workspace)
+                try writeReport(on: violations, of: workspace, to: url)
 
                 model.isExporting = false
                 model.exportComplete = true
@@ -239,13 +250,13 @@ extension ExportReportContent {
         }
     }
 
-    /// Writes the violations to `url` in the selected format.
-    private func writeReport(to url: URL, workspace: Workspace?) throws {
+    /// Writes `violations` to `url` in the selected format.
+    private func writeReport(on violations: [Violation], of workspace: Workspace?, to url: URL) throws {
         switch model.selectedFormat {
         case .html:
             let html = HTMLReportGenerator.generate(
                 options: HTMLReportOptions(
-                    violations: model.violations,
+                    violations: violations,
                     workspaceName: workspace?.name ?? "Unknown",
                     workspaceFolder: workspace?.path,
                     // The composition root is where the clock belongs: everything below
@@ -269,11 +280,11 @@ extension ExportReportContent {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             encoder.dateEncodingStrategy = .iso8601
-            let data = try encoder.encode(model.violations)
+            let data = try encoder.encode(violations)
             try data.write(to: url)
 
         case .csv:
-            let csv = CSVReportGenerator.generate(violations: model.violations)
+            let csv = CSVReportGenerator.generate(violations: violations)
             try csv.write(to: url, atomically: true, encoding: .utf8)
         }
     }
