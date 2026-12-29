@@ -141,15 +141,13 @@ public struct ConfigMapPresenter {
         return parts.joined(separator: ", ")
     }
 
-    /// How many rules the config's `only_rules` names. `custom_rules` there names each custom rule the file defines,
-    /// and none that another file does. A custom rule SwiftLint rejects is no rule.
+    /// How many rules the config's `only_rules` names, with its `analyzer_rules`, which SwiftLint adds to them.
+    /// `custom_rules` there names each custom rule the file defines, and none that another file does. A custom rule
+    /// SwiftLint rejects is no rule.
     private static func ruleCount(ofOnlyRulesIn config: DiscoveredConfig) -> Int {
-        var names = Set(RuleKinds.named(in: config.summary.onlyRules))
-        let listsCustomRules = names.remove(RuleLists.customRulesId) != nil
-        if let lists = config.config.map({ RuleLists($0) }) {
-            names.subtract(lists.rejectedCustomRules)
-            if listsCustomRules { names.formUnion(lists.customRules) }
-        }
+        guard let lists = config.config.map({ RuleLists($0) }) else { return 0 }
+        var names = lists.turnedOnByName.subtracting(lists.rejectedCustomRules).subtracting([RuleLists.all])
+        if names.remove(RuleLists.customRulesId) != nil { names.formUnion(lists.customRules) }
         return names.count
     }
 

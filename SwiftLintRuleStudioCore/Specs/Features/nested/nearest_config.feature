@@ -331,6 +331,20 @@ Feature: Which .swiftlint.yml files apply in a folder
         | folder | notes        |
         | root   | only 3 rules |
 
+    # SwiftLint adds them to the file's only_rules. The row left them out until issue 269 was fixed.
+    Scenario: A file's row in the list counts the analyzer_rules beside its only_rules
+      Given the file .swiftlint.yml:
+        """yaml
+        only_rules: [force_cast]
+        analyzer_rules: [unused_import]
+        """
+      Then the Config Map lists these folders:
+        | folder | notes        |
+        | root   | only 2 rules |
+      And the Config Map says about root:
+        | notice                                          |
+        | Only 2 rules run here — only_rules set by root. |
+
     Scenario: custom_rules in a folder's only_rules starts none of the custom rules the root defines
       Given the file .swiftlint.yml:
         """yaml
