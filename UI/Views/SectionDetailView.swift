@@ -44,6 +44,7 @@ struct SectionDetailView: View {
 
         case .exportReport:
             ExportReportView()
+                .id(workspaceFolder)
 
         case .dashboard:
             DashboardView { preset in

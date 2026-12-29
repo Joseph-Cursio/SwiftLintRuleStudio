@@ -22,16 +22,6 @@ struct ViolationListProblemTests {
         try FileManager.default.setAttributes([.posixPermissions: isWritable ? 0o644 : 0o444], ofItemAtPath: path.path)
     }
 
-    /// Overwrites the pages that hold rows, and leaves the first ones, which describe the tables.
-    private func damage(_ path: URL) throws {
-        var contents = try Data(contentsOf: path)
-        let page = 4_096
-        for start in stride(from: page * 12, to: contents.count - page, by: page) {
-            contents.replaceSubrange(start..<(start + page), with: Data(repeating: 0xAB, count: page))
-        }
-        try contents.write(to: path)
-    }
-
     private func viewModel(
         storage: any ViolationStorageProtocol,
         analyzer: MockWorkspaceAnalyzer? = nil
@@ -54,7 +44,7 @@ struct ViolationListProblemTests {
     func damagedDatabase() async throws {
         let (path, _) = try await makeDatabase()
         defer { ViolationStorageTestHelpers.cleanupTempDatabase(path) }
-        try damage(path)
+        try ViolationStorageTestHelpers.damageDatabase(path)
         let viewModel = viewModel(storage: try ViolationStorageActor(databasePath: path))
 
         await #expect(throws: ViolationStorageError.self) { try await viewModel.loadViolations(for: workspace.id) }
@@ -104,7 +94,7 @@ struct ViolationListProblemTests {
 
         let (path, _) = try await makeDatabase()
         defer { ViolationStorageTestHelpers.cleanupTempDatabase(path) }
-        try damage(path)
+        try ViolationStorageTestHelpers.damageDatabase(path)
         viewModel.violationStorage = try ViolationStorageActor(databasePath: path)
         try? await viewModel.loadViolations(for: UUID())
 
