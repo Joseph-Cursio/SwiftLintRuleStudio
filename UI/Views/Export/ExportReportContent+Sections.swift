@@ -146,6 +146,13 @@ extension ExportReportContent {
                 Text("Loading violations...")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else if let loadError = model.loadError {
+                // A count of 0 would read as a clean project.
+                Label(loadError, systemImage: "exclamationmark.octagon.fill")
+                    .foregroundStyle(.red)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("ExportReportLoadError")
             } else {
                 Text("\(model.violations.count) violations available for export")
                     .font(.caption)
@@ -188,15 +195,7 @@ extension ExportReportContent {
             }
         }
 
-        model.isLoading = true
-        Task {
-            let loaded = try? await dependencies.violationStorage.fetchViolations(
-                filter: ViolationFilter(),
-                workspaceId: workspace.id
-            )
-            model.violations = loaded ?? []
-            model.isLoading = false
-        }
+        model.loadViolations(of: workspace.id, from: dependencies.violationStorage)
     }
 
     func performExport() {

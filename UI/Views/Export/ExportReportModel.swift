@@ -3,6 +3,7 @@
 //  SwiftLintRuleStudio
 //
 
+import Foundation
 import LintStudioUI
 import Observation
 import SwiftLintRuleStudioCore
@@ -26,7 +27,26 @@ final class ExportReportModel {
     var showError = false
     var errorMessage = ""
     var violations: [Violation] = []
+    /// Why the violations couldn't be read, which leaves none to export.
+    var loadError: String?
     var isLoading = false
+
+    /// Loads the violations stored for a workspace. `isLoading` is set by the time this returns, so that
+    /// the form doesn't show a count of 0 first.
+    @discardableResult
+    func loadViolations(of workspaceId: UUID, from storage: any ViolationStorageProtocol) -> Task<Void, Never> {
+        isLoading = true
+        return Task {
+            do {
+                violations = try await storage.fetchViolations(filter: ViolationFilter(), workspaceId: workspaceId)
+                loadError = nil
+            } catch {
+                violations = []
+                loadError = "Couldn't load violations: \(error.localizedDescription)"
+            }
+            isLoading = false
+        }
+    }
 
     /// Gives `outputPath` the selected format's extension in place of another format's. A path
     /// with any other extension, or none, is the user's own choice and stays as it is.

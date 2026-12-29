@@ -29,6 +29,17 @@ public enum ViolationStorageTestHelpers {
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
+    /// Overwrites the pages of a database that hold rows, and leaves the first ones, which describe the
+    /// tables. It then opens, but its rows can't be read. It needs some hundreds of violations.
+    public static func damageDatabase(_ url: URL) throws {
+        var contents = try Data(contentsOf: url)
+        let page = 4_096
+        for start in stride(from: page * 12, to: contents.count - page, by: page) {
+            contents.replaceSubrange(start..<(start + page), with: Data(repeating: 0xAB, count: page))
+        }
+        try contents.write(to: url)
+    }
+
     /// Create a test violation with default values
     public static func createTestViolation(
         ruleID: String = "test_rule",
