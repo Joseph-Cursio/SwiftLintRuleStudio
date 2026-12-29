@@ -57,6 +57,8 @@ nonisolated final class SQLiteDatabase: @unchecked Sendable {
         guard let dbHandle else {
             throw ViolationStorageError.databaseNotOpen
         }
+        // Another copy of the app may be writing to the file for a moment.
+        sqlite3_busy_timeout(dbHandle, 1_000)
         return SQLiteDatabase(handle: dbHandle)
     }
 

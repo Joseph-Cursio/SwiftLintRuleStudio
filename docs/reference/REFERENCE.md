@@ -576,6 +576,12 @@ SwiftLint re-runs in the background after:
 
 Results are stored in `ViolationStorage` (a SQLite-backed actor) and the Violation Inspector refreshes automatically via Combine bindings.
 
+### Violations Database Problems
+
+Violations, and the marks you put on them, are kept in `~/Library/Application Support/SwiftLintRuleStudio/violations.db`, inside the container for the sandboxed Explorer edition. If the app can't open or update that file at launch, because it is damaged, read-only or locked, a warning above every section gives the reason. The app then keeps violations in memory: marks from before don't show, and new ones are lost when you quit. It leaves the file as it is.
+
+If the file is only locked or read-only, fix that and reopen the app. If it is damaged, quit the app, move the file to another folder and reopen. That starts a new database, without the marks in the old one.
+
 ### Missing Config File
 
 If the current workspace has no `.swiftlint.yml`, a `ConfigRecommendationView` banner is shown at the top of the detail area. It offers to create a default config file.
