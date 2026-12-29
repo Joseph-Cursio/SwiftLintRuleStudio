@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Violations says so when an analysis fails or its database can't be read or written to (#393). It showed "No Violations" for a database it couldn't read, or for a first analysis that failed, and a mark that couldn't be saved was dropped without a word. The notification "Analysis Complete" no longer comes after an analysis that failed, and an analysis that a newer one replaced no longer hides the newer one's progress when it fails
 - The app opens when it can't open or update its violations database, such as a damaged one (#383). It quit at every launch until the file was moved. It now keeps violations in memory until you quit, leaves the file as it is, and says so above every section, with the reason and a button that shows the file in Finder
 - The Config Map's list of files counts a file's `analyzer_rules` beside its `only_rules` (#269). SwiftLint runs both, and the notice for the same folder counted both
 - The violations database gets the index that Rule Detail's count of a rule's violations needs, also in a database from before (#184). The app asked for five indexes and got one. The other three would have helped nothing and made storing an analysis slower, so it no longer asks for them
