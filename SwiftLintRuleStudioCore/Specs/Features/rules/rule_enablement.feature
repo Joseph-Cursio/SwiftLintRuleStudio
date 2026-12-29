@@ -492,6 +492,7 @@ Feature: Whether a rule runs under a .swiftlint.yml
     It is a case in issue 128, which says what decides it on both sides.
 
     # Case 4. SwiftLint has no such setting. It warns that the setting is invalid, and runs every one of these rules.
+    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/128
     @undecided
     Scenario: A rule's own settings can turn it off
       Given the .swiftlint.yml:
