@@ -164,4 +164,30 @@ extension ConfigMapPresenterTests {
         try writeConfig(yaml, at: "", in: root)
         #expect(ConfigMapPresenter().treeRows(for: tree(in: root)).first?.badge == badge)
     }
+
+    /// SwiftLint adds `analyzer_rules` to `only_rules` in the same file (issue #269).
+    @Test("the only-rules badge counts the file's analyzer_rules, as the notice does", arguments: [
+        ("only_rules: [force_cast]\nanalyzer_rules: [unused_import]\n", "only 2 rules"),
+        ("only_rules: [force_cast, unused_import]\nanalyzer_rules: [unused_import]\n", "only 2 rules"),
+        ("only_rules: [shorthand_optional_binding]\nanalyzer_rules: [if_let_shadowing]\n", "only 1 rule"),
+        ("only_rules: [force_cast]\nanalyzer_rules: [all]\n", "only 1 rule"),
+        ("only_rules: [force_cast]\nanalyzer_rules: [custom_rules]\n" + twoCustomRules, "only 3 rules"),
+        ("only_rules: [force_cast]\nanalyzer_rules: [no_print]\n" + twoCustomRules, "only 2 rules"),
+        ("only_rules: []\nanalyzer_rules: [unused_import]\n", "1 analyzer"),
+    ])
+    @MainActor
+    func testOnlyRulesBadgeCountsAnalyzerRules(yaml: String, badge: String) throws {
+        let root = try makeWorkspace()
+        defer { cleanup(root) }
+        try writeConfig(yaml, at: "", in: root)
+
+        let configTree = tree(in: root)
+        #expect(ConfigMapPresenter().treeRows(for: configTree).first?.badge == badge)
+        let resolved = ResolvedConfigurationEngine().resolve(at: root, in: configTree, ruleKinds: Self.ruleKinds)
+        let notice = ConfigMapPresenter().display(for: resolved, in: configTree).onlyRulesNotice
+        #expect(notice?.lowercased().hasPrefix(badge) ?? !badge.hasPrefix("only"))
+    }
+
+    nonisolated private static let twoCustomRules =
+        "custom_rules:\n  no_print: {regex: print}\n  no_dump: {regex: dump}\n"
 }

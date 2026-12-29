@@ -53,6 +53,36 @@ struct ConfigMapCustomRulesAgreementTests {
         }
     }
 
+    /// Beside `only_rules`, `analyzer_rules` turn rules on too, whatever their kind (issue #269).
+    @Test("A file's row counts the rules SwiftLint runs", arguments: [
+        "analyzer_rules: [unused_import]\n",
+        "analyzer_rules: [force_cast, unused_import]\n",
+        "analyzer_rules: [all]\n",
+        "analyzer_rules: [custom_rules]\n",
+        "analyzer_rules: [no_print]\n",
+    ])
+    func rowCountsRules(analyzerRules: String) throws {
+        let (repository, workspace) = try ResolvedConfigReferencedAgreementTests.makeWorkspace(.init(
+            name: "",
+            files: [
+                ".swiftlint.yml": "only_rules: [force_cast, todo]\n" + analyzerRules
+                    + "custom_rules:\n  no_print: {regex: print}\n  no_dump: {regex: dump}\n",
+            ],
+            chain: [],
+            runs: false
+        ))
+        defer { try? FileManager.default.removeItem(at: repository) }
+        let probe = "\(workspace.lastPathComponent)/Probe.swift"
+        try "let probe = 1\n".write(
+            to: workspace.appending(path: "Probe.swift"), atomically: true, encoding: .utf8
+        )
+        let swiftLint = try Probe.rulesAndCustomRules(for: probe, in: workspace)
+        let count = swiftLint.rules.subtracting(["custom_rules"]).union(swiftLint.customRules).count
+
+        let rows = ConfigMapPresenter().treeRows(for: ConfigTreeDiscovery().discover(in: workspace))
+        #expect(rows.map(\.badge) == ["only \(count) rules"])
+    }
+
     private static func yaml(_ listing: Listing, defining customRule: String) -> String {
         listing.yaml + "custom_rules:\n  \(customRule):\n    regex: mark\n"
     }
