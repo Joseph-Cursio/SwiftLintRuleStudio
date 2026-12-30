@@ -298,9 +298,12 @@ public extension YAMLConfigurationEngine.ConfigDiff {
     /// for certain which rules are opt-in. Unchanged when the diff carries no summary, the
     /// catalog is empty, or either side doesn't parse.
     func knowing(_ rules: [Rule]) -> Self {
+        let texts = summarized ?? (before, after)
         guard changes != nil, !rules.isEmpty,
-              let old = try? YAMLConfigurationEngine.parse(before).knowingLinks(of: links.before),
-              let new = try? YAMLConfigurationEngine.parse(after).knowingLinks(of: links.after) else { return self }
+              let old = try? YAMLConfigurationEngine.parse(texts.before).knowingLinks(of: links.before),
+              let new = try? YAMLConfigurationEngine.parse(texts.after).knowingLinks(of: links.after) else {
+            return self
+        }
         var knowing = Self(
             addedRules: addedRules,
             removedRules: removedRules,
@@ -310,6 +313,7 @@ public extension YAMLConfigurationEngine.ConfigDiff {
             changes: ConfigChangeSummary(from: old, to: new, knownRules: rules)
         )
         knowing.links = links
+        knowing.summarized = summarized
         return knowing
     }
 }

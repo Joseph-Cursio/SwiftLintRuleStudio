@@ -561,7 +561,7 @@ Feature: Importing a .swiftlint.yml from a URL
       When the user imports it with Merge
       Then the .swiftlint.yml is now:
         """yaml
-        warning_threshold: 10
+        warning_threshold: 10 # for now
         cache_path: .cache
         allow_zero_lintable_files: true
         force_try: error

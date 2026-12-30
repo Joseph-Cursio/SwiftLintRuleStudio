@@ -36,7 +36,7 @@ struct ConfigVersionHistoryDiffDetailView: View {
                 ruleName: "Version Comparison",
                 onSave: {
                     if let backup = viewModel.comparisonBackup {
-                        viewModel.confirmRestore(backup)
+                        viewModel.previewRestore(backup)
                     }
                 },
                 onCancel: {

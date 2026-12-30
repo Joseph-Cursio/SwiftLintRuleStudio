@@ -93,15 +93,18 @@ enum LayoutPreservingEdit {
         for case let candidate? in candidates where sameValue(value(of: candidate), wanted) {
             return candidate
         }
-        // Regenerate the value, but keep the comments around it.
-        return LayoutSection(
+        // Regenerate the value, but keep the comments around it, the one at the end of its first line too.
+        var regenerated = LayoutSection(
             key: section.key,
             leading: section.leading,
-            keyLine: target.keyLine,
+            keyLine: target.keyLine + endComment(of: section.keyLine),
             core: target.core,
             end: YAMLConfigurationEngine.comments(section.end, fittingBelow: [target.keyLine] + target.core),
             tail: section.tail
         )
+        // A text that goes on below the first line would have the comment in it.
+        if !sameValue(value(of: regenerated), wanted) { regenerated.keyLine = target.keyLine }
+        return regenerated
     }
 
     /// A list of scalars, edited by dropping the lines of removed items and adding new items
@@ -131,15 +134,7 @@ enum LayoutPreservingEdit {
             }
         }
         guard sameValue(kept + unmatched, newItems) else { return nil }
-        // A comment directly above a removed item was about that item; left behind, it would
-        // read as a note on the next one.
-        for index in dropped {
-            var above = index - 1
-            while above >= 0, content(of: section.core[above]).hasPrefix("#") {
-                dropped.insert(above)
-                above -= 1
-            }
-        }
+        dropped = withCommentsAbove(dropped, in: section.core)
 
         let indent = itemLines.first.map { indentation(of: section.core[$0]) } ?? "  "
         var edited = section
@@ -153,7 +148,8 @@ enum LayoutPreservingEdit {
     }
 
     /// A one-level mapping of scalars, such as a rule's settings, edited by replacing the lines
-    /// of changed settings, dropping removed ones and adding new ones after the last kept one.
+    /// of changed settings, dropping removed ones and adding new ones after the last kept one. The comment
+    /// at the end of a changed line stays: it may be about the old value, but nothing would say that it went.
     private static func editedMapping(
         _ section: LayoutSection,
         toMatch target: LayoutSection,
@@ -166,20 +162,30 @@ enum LayoutPreservingEdit {
               let targetEntries = entryLines(in: target.core), targetEntries.lines.count == newMap.count,
               let entries = entryKeys(in: section.core, holding: oldMap) else { return nil }
 
+        let removed = entries.keys.filter { newMap[$0.value] == nil }
+        let dropped = withCommentsAbove(Set(removed.keys), in: section.core)
         var edited = section
         edited.core = spliced(
             section.core,
             keeping: { index, line in
-                guard let key = entries.keys[index] else { return line }
-                guard let new = newMap[key] else { return nil }
+                guard !dropped.contains(index) else { return nil }
+                guard let key = entries.keys[index], let new = newMap[key] else { return line }
                 if let old = oldMap[key], sameValue(old, new) { return line }
-                return targetEntries.lines[key].map { entries.indent + $0 }
+                return targetEntries.lines[key].map { entries.indent + $0 + endComment(of: line) }
             },
             adding: targetEntries.order.filter { oldMap[$0] == nil }
                 .compactMap { targetEntries.lines[$0].map { entries.indent + $0 } },
             after: entries.keys.keys.filter { newMap[entries.keys[$0] ?? ""] != nil }.max()
         )
         return edited
+    }
+
+    /// `removed`, the indices of an item's or a setting's line in `core`, and those of the comments directly above
+    /// each. These were about it; left behind, they would read as a note on the next one.
+    private static func withCommentsAbove(_ removed: Set<Int>, in core: [String]) -> Set<Int> {
+        removed.reduce(into: removed) { indices, index in
+            indices.formUnion(core.indices[..<index].reversed().prefix { content(of: core[$0]).hasPrefix("#") })
+        }
     }
 
     /// `core` with each line kept, replaced or dropped (nil) by `keeping`, and `added` inserted
@@ -272,11 +278,6 @@ enum LayoutPreservingEdit {
     static func load(_ yaml: String) -> Any? {
         guard let node = try? ConfigurationYAML.compose(yaml) else { return nil }
         return try? YAMLConfigurationEngine.nodeToAny(node)
-    }
-
-    /// Whether `yaml` is a configuration with no settings: `{}`, or a file with nothing in it.
-    static func isEmptyConfiguration(_ yaml: String) -> Bool {
-        (try? YAMLConfigurationEngine.parse(yaml)) == YAMLConfigurationEngine.YAMLConfig()
     }
 
     // MARK: - Lines

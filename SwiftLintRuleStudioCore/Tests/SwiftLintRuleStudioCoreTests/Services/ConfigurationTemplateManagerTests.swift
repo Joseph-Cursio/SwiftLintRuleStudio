@@ -220,10 +220,9 @@ struct ConfigurationTemplateManagerTests {
             #expect(diff.changes?.isEmpty == false)
             try manager.applyTemplate(template, to: configPath)
 
-            #expect(try String(contentsOf: configPath, encoding: .utf8) == template.yamlContent + "\n")
-            let saved = try YAMLConfigurationEngine.loadConfig(at: configPath)
-            let serialized = try YAMLConfigurationEngine.serialize(saved)
-            #expect(serialized == diff.after)
+            let saved = try String(contentsOf: configPath, encoding: .utf8)
+            #expect(saved == template.yamlContent + "\n")
+            #expect(saved == diff.after)
             let again = try manager.diff(applying: template, to: configPath)
             #expect(again.before == again.after && !again.hasChanges)
         }

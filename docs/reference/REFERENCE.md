@@ -123,17 +123,16 @@ Exiting multi-select clears the selection and hides the Bulk Operation Toolbar.
 
 ### Bulk Operation Toolbar
 
-The Bulk Operation Toolbar is visible only when multi-select mode is active. It shows the count of selected rules and provides four actions:
+The Bulk Operation Toolbar is visible only when multi-select mode is active. It shows the count of selected rules and provides these actions:
 
 | Action | Effect |
 |--------|--------|
 | **Enable All** | Marks all selected rules as enabled in a proposed config; opt-in rules are added to `opt_in_rules` and removed from `disabled_rules` |
 | **Disable All** | Marks all selected rules as disabled; rules are removed from `opt_in_rules` |
 | **Set Severity** | Sets a uniform severity (Warning / Error) for the selected rules that are on. SwiftLint warns about settings for a rule that is off, so those are skipped, and the preview names them. So are rules whose settings a `child_config` has, since SwiftLint reads that file last. The options a `parent_config` gives a rule are written with its severity, because SwiftLint takes a rule's settings from one file |
-| **Preview** | Opens the YAML Diff Preview sheet showing the combined change for all selected rules |
-| **Clear Selection** | Deselects all rules without exiting multi-select mode |
+| **Clear** | Deselects all rules without exiting multi-select mode |
 
-All bulk actions generate a diff and show the YAML Diff Preview sheet before writing anything to disk. Changes are saved as a single atomic write. If the configuration was edited in another app while the preview was open, nothing is saved yet: the preview shows the change to the file as it is now, to review again.
+**Enable All**, **Disable All** and **Set Severity** each open the [YAML Diff Preview](#yaml-diff-preview) with the combined change for all selected rules, before writing anything to disk. Changes are saved as a single atomic write.
 
 ### Rule Preset Picker
 
@@ -177,12 +176,12 @@ Displays a rationale paragraph extracted from the markdown documentation. Shows 
 | **"You have unsaved changes"** warning | Appears whenever `pendingChanges` is non-nil — i.e., any toggle, severity, or parameter change that has not yet been saved. The changes are kept when you select another rule or screen, and the rule list marks the rule "Unsaved changes". Opening another workspace and quitting ask whether to save them. |
 | **Simulate Impact** button | Available when a workspace is open. Runs a background SwiftLint simulation and opens the Impact Simulation sheet. |
 
-The **Preview Changes** and **Save** toolbar buttons appear only when pending changes exist:
+**Discard** and **Save…**, beside that warning, are enabled only when pending changes exist:
 
 | Button | Action |
 |--------|--------|
-| **Preview Changes** (eye icon) | Opens the YAML Diff Preview sheet. |
-| **Save** (checkmark icon) | Writes the pending configuration to `.swiftlint.yml` and [runs SwiftLint again](#re-analysis-triggers). Shows a spinner during the write. |
+| **Discard** | Puts the rule back to what the file has. |
+| **Save…** (⌘S) | Opens the [YAML Diff Preview](#yaml-diff-preview). Its **Save Changes** button writes the change to `.swiftlint.yml` and [runs SwiftLint again](#re-analysis-triggers). **Cancel** keeps the change in the pane, unsaved. |
 
 After a successful save, a "Configuration Saved" alert confirms the write. The alert states that the changes were written to the workspace's `.swiftlint.yml` file. A timestamped backup of the previous config is automatically created before the write.
 
@@ -216,7 +215,7 @@ The Impact Simulation sheet is opened from the Rule Detail panel's **Simulate Im
 
 When violations exist, up to 20 are listed with file path, line number, message, and severity icon. If there are more than 20, a "… and X more violations" note is shown.
 
-When `isSafe` is true (zero violations), an **Enable Rule** button appears in the toolbar. Clicking it enables the rule immediately and closes the sheet.
+When `isSafe` is true (zero violations), an **Enable Rule** button appears in the toolbar. Clicking it turns the rule on in Rule Detail and closes the sheet. Nothing is written until you save it there, with **Save…**.
 
 ### Safe Rules Discovery
 
@@ -228,7 +227,7 @@ Safe Rules Discovery (the **Safe Rules** sidebar link) simulates every disabled 
 | **Discovering** | Progress view showing current rule index, total rules, and the rule ID being tested |
 | **Results list** | Each discovered safe rule is shown as a row with a toggle checkbox and a "Zero violations • Safe to enable" label |
 
-The **Enable Selected** button in the toolbar is enabled only when at least one rule is checked. It opens the standard YAML Diff Preview and save flow for all selected rules.
+In **Rule Audit**, **Enable All Safe Rules** turns on every safe rule at once, and **Enable** beside a rule turns on that one. To turn on several others together, safe or not, check them and click **Enable Selected**, which shows at the bottom right while any are checked. All three open the [YAML Diff Preview](#yaml-diff-preview) first.
 
 ---
 
@@ -361,16 +360,23 @@ The **Export** toolbar menu provides four options:
 
 ### YAML Diff Preview
 
-The YAML Diff Preview sheet appears before any config write. It has two tabs:
+The YAML Diff Preview sheet appears before the app changes a `.swiftlint.yml`, with two exceptions:
+
+- **Create Default Configuration** writes the file at once. It is offered only when the workspace has none, so there is nothing to lose.
+- **Save**, when the app asks about unsaved changes as you open another workspace or quit, saves them without a preview.
+
+If the file was edited in another app while the preview was open, saving writes nothing yet: the preview shows the change to the file as it is now, to review again.
+
+The sheet has two tabs. It opens on **Full Diff** from Rule Detail, Rule Audit, Version Check, Version History and **Review Fix…**:
 
 | Tab | Content |
 |-----|---------|
 | **Summary** | What SwiftLint will check differently: **Rules turned on**, **Rules turned off**, **Settings changed** (one line per setting, e.g. `warning: 160 → 120`), **Paths** (newly excluded or included, or no longer), and **Other changes** (`only_rules`, the reporter, and settings such as `custom_rules` or `warning_threshold`). Rules switched on or off through `opt_in_rules`, `disabled_rules`, `analyzer_rules` or `only_rules` count, not just per-rule settings blocks, following SwiftLint's precedence (`disabled_rules` wins over `opt_in_rules`) and treating renamed rules as the same rule. When nothing SwiftLint checks changes, it says whether the two versions are identical or only their text differs. |
-| **Full Diff** | The raw YAML of the old and new config |
+| **Full Diff** | The file as it is, and as the save will write it, comments and layout included |
 
-**Copy for PR** copies the same summary as Markdown. Where GitHub would change how a path or setting reads, such as the stars in `Sources/**/Generated`, that line's values are in code. SwiftLint's own rules link to their documentation; custom rules have no page there. The sheet has a **Save Changes** (confirm) button and a **Cancel** button. Cancelling leaves the config unchanged.
+**Copy for PR** copies the same summary as Markdown. Where GitHub would change how a path or setting reads, such as the stars in `Sources/**/Generated`, that line's values are in code. SwiftLint's own rules link to their documentation; custom rules have no page there. The sheet has a **Save Changes** button (⌘↩), called **Restore** for a restore, and a **Cancel** button (Esc). Cancelling leaves the config unchanged.
 
-**How the file is written:** a save edits `.swiftlint.yml` rather than rewriting it. Every top-level section the change doesn't touch is kept exactly as written, comments and blank lines included; a changed list gains or loses only the affected items (comments between items stay); a changed rule-settings block has only the changed settings rewritten, in place. New sections go at the end. If an edit can't be made safely, the file is written in full, as before.
+**How the file is written:** a save edits `.swiftlint.yml` rather than rewriting it. Every top-level section the change doesn't touch is kept exactly as written, comments and blank lines included; a changed list gains or loses only the affected items (comments between items stay); a changed rule-settings block has only the changed settings rewritten, in place. A comment at the end of a line stays when the line's value changes, so check that it still holds. A comment directly above a list item or a setting goes when that item or setting does. New sections go at the end. A block that can't be edited in place, such as a rule's settings with a list in them, is written out again without the comments inside it, and if no edit can be made safely, the whole file is. Full Diff shows which comments go.
 
 ### Version History
 
@@ -409,7 +415,7 @@ Click the **→** arrow between the two dates to swap before and after. The rest
 
 **Restore:**
 
-Right-click any backup row (not **Current**) → **Restore This Version**. Before restoring, the service automatically creates a safety backup of the current config in the app's backup folder (with the current Unix timestamp). The restore is a full content replacement.
+Right-click any backup row (not **Current**) → **Restore This Version**. The [YAML Diff Preview](#yaml-diff-preview) shows what that changes in the current file, and **Restore** in it does it. If either version can't be read as a configuration, only the text is compared. Before restoring, the service automatically creates a safety backup of the current config in the app's backup folder (with the current Unix timestamp). The restore is a full content replacement.
 
 **Prune toolbar menu:**
 

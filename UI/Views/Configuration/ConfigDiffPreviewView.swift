@@ -190,18 +190,23 @@ struct ConfigDiffPreviewView: View {
             // `UnifiedDiffContentView` value itself. Wrapping it in a second struct would have
             // produced one whose body is this same call.
             UnifiedDiffContentView(
-                before: diff.before,
-                after: diff.after,
+                before: Self.text(diff.before),
+                after: Self.text(diff.after),
                 beforeLabel: beforeLabel,
                 afterLabel: afterLabel
             )
         }
     }
 
+    /// `yaml` for the diff view, which takes a Windows line ending for two.
+    static func text(_ yaml: String) -> String {
+        yaml.replacingOccurrences(of: "\r\n", with: "\n")
+    }
+
     private var diffActions: some View {
         HStack {
             Button(cancelLabel) { onCancel() }
-                .keyboardShortcut(.escape)
+                .keyboardShortcut(.cancelAction)
             Spacer()
             if showsSave {
                 Button(saveLabel) { onSave() }

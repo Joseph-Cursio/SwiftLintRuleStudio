@@ -18,7 +18,7 @@ extension SwiftLintRuleStudioUITests {
 
     """
 
-    private static let withoutForceCast = """
+    static let withoutForceCast = """
     disabled_rules:
       - force_cast
 
@@ -31,7 +31,7 @@ extension SwiftLintRuleStudioUITests {
 
     """
 
-    private func wait(for element: XCUIElement, toMatch format: String, timeout: TimeInterval = 10) -> Bool {
+    func wait(for element: XCUIElement, toMatch format: String, timeout: TimeInterval = 10) -> Bool {
         let matches = XCTNSPredicateExpectation(predicate: NSPredicate(format: format), object: element)
         return XCTWaiter.wait(for: [matches], timeout: timeout) == .completed
     }
@@ -77,11 +77,16 @@ extension SwiftLintRuleStudioUITests {
         toggle.click()
         XCTAssertTrue(wait(for: save, toMatch: "enabled == true"), "Turning the rule off should offer Save")
         save.click()
-        let saved = app.buttons["OK"].firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), "The app should say that it saved")
-        saved.click()
+        // Cancel leaves the change as it was, and the next preview saves it.
+        let preview = window.sheets.firstMatch
+        XCTAssertTrue(preview.buttons["Cancel"].waitForExistence(timeout: 5), "Save should show the change first")
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(preview.waitForNonExistence(timeout: 5), "Cancel should close the preview")
+        XCTAssertTrue(save.isEnabled, "The change should still be there to save")
+        save.click()
+        saveThePreviewedChange(in: app, window)
 
-        // The backup is the file as it was, and restoring it is confirmed first.
+        // The backup is the file as it was, and restoring it shows the change first.
         findElement(in: window, identifier: "SidebarVersionHistoryLink").click()
         XCTAssertTrue(text(in: window, "Backups (1)").waitForExistence(timeout: 10), "The save should leave a backup")
         XCTAssertTrue(
@@ -93,9 +98,9 @@ extension SwiftLintRuleStudioUITests {
         XCTAssertTrue(backup.waitForExistence(timeout: 10), "The backup should be below the current version")
         backup.rightClick()
         app.menuItems["Restore This Version"].firstMatch.click()
-        let restore = app.buttons["Restore"].firstMatch
-        XCTAssertTrue(restore.waitForExistence(timeout: 5), "Restoring should ask first")
-        restore.click()
+        let restore = preview.buttons["Restore"]
+        XCTAssertTrue(restore.waitForExistence(timeout: 5), "Restoring should show the change first")
+        app.typeKey(.return, modifierFlags: .command)
 
         XCTAssertTrue(
             text(in: window, "Backups (2)").waitForExistence(timeout: 10),
@@ -110,7 +115,7 @@ extension SwiftLintRuleStudioUITests {
     // MARK: - Opening another workspace
 
     /// Opens `folder` with File > Open Workspace.
-    private func open(_ folder: URL, in app: XCUIApplication) {
+    func open(_ folder: URL, in app: XCUIApplication) {
         app.typeKey("o", modifierFlags: .command)
         let panel = app.sheets.firstMatch
         XCTAssertTrue(panel.waitForExistence(timeout: 10), "Open Workspace should ask for a folder")
@@ -123,7 +128,7 @@ extension SwiftLintRuleStudioUITests {
     }
 
     /// A folder the app can open, with this configuration.
-    private func makeWorkspace(_ configuration: String = withoutForceCast) throws -> URL {
+    func makeWorkspace(_ configuration: String = withoutForceCast) throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Other-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
@@ -175,7 +180,7 @@ extension SwiftLintRuleStudioUITests {
         XCTAssertEqual(try configuration(of: third), Self.withoutForceCast, "The third shouldn't have changed")
     }
 
-    private func configuration(of folder: URL) throws -> String {
+    func configuration(of folder: URL) throws -> String {
         try String(contentsOf: folder.appendingPathComponent(".swiftlint.yml"), encoding: .utf8)
     }
 

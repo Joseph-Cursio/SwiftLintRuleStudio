@@ -2,7 +2,7 @@
 //  VersionCompatibilityRenamingTests.swift
 //  SwiftLintRuleStudioTests
 //
-//  What "Fix" writes to the config file: VersionCompatibilityViewModel.applyRenaming
+//  What "Fix" writes to the config file: VersionCompatibilityViewModel.previewRenaming
 //  against the real checker and a real file
 //
 
@@ -32,7 +32,7 @@ struct VersionCompatibilityRenamingTests {
         message: "Renamed"
     )
 
-    /// Writes `yaml` as a workspace's `.swiftlint.yml`, applies the rename as "Fix" does, waits
+    /// Writes `yaml` as a workspace's `.swiftlint.yml`, reviews and saves the rename as "Fix" does, waits
     /// for the re-check, and returns the view model and the saved file's text.
     private func fix(_ yaml: String) async throws -> (VersionCompatibilityViewModel, saved: String) {
         let tempDir = FileManager.default.temporaryDirectory
@@ -47,8 +47,12 @@ struct VersionCompatibilityRenamingTests {
             swiftLintCLI: VersionOnlyCLI(version: "0.65.0"),
             configPath: configPath
         )
-        viewModel.applyRenaming(Self.rename)
+        viewModel.previewRenaming(Self.rename)
+        #expect(try String(contentsOf: configPath, encoding: .utf8) == yaml, "nothing is saved yet")
+        let previewed = viewModel.preview.diff?.after
+        try viewModel.preview.save()
         await viewModel.checkTask?.value
+        #expect(try String(contentsOf: configPath, encoding: .utf8) == previewed)
         return (viewModel, try String(contentsOf: configPath, encoding: .utf8))
     }
 
@@ -121,6 +125,43 @@ struct VersionCompatibilityRenamingTests {
         #expect(viewModel.error == nil)
         #expect(saved.contains("redundant_self: error"))
         #expect(saved.contains("redundant_self_in_closure") == false)
+        #expect(viewModel.report?.renamedRules.isEmpty == true)
+    }
+
+    @Test("Fix All shows every rename at once, and makes them in one save")
+    func fixAllIsOneSave() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("FixAll-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let configPath = folder.appendingPathComponent(".swiftlint.yml")
+        let yaml = """
+            opt_in_rules:
+              - redundant_self_in_closure
+            operator_whitespace: error # ours
+
+            """
+        try yaml.write(to: configPath, atomically: true, encoding: .utf8)
+        let viewModel = VersionCompatibilityViewModel(
+            checker: VersionCompatibilityChecker(),
+            swiftLintCLI: VersionOnlyCLI(version: "0.65.0"),
+            configPath: configPath
+        )
+        viewModel.checkCompatibility()
+        await viewModel.checkTask?.value
+        try #require(viewModel.report?.renamedRules.count == 2)
+
+        viewModel.previewAllFixes()
+        let saved = """
+            opt_in_rules:
+              - redundant_self
+            function_name_whitespace: error # ours
+
+            """
+        #expect(viewModel.preview.diff?.after == saved)
+        try viewModel.preview.save()
+        await viewModel.checkTask?.value
+        #expect(try String(contentsOf: configPath, encoding: .utf8) == saved)
+        #expect(ConfigBackupStore.standard.storedBackups(for: configPath).count == 1)
         #expect(viewModel.report?.renamedRules.isEmpty == true)
     }
 }

@@ -28,6 +28,13 @@ extension RuleAuditView {
         workspace?.configPath
     }
 
+    /// The configuration with rules turned on, not saved yet.
+    struct EnablePlan {
+        let current: YAMLConfigurationEngine.YAMLConfig
+        let proposed: YAMLConfigurationEngine.YAMLConfig
+        let outcome: EnableOutcome
+    }
+
     /// What came of enabling rules.
     struct EnableOutcome {
         let enabled: Set<String>
@@ -36,18 +43,17 @@ extension RuleAuditView {
     }
 
     /// Turns `ruleIds` on in the configuration at `configPath`, routing each by
-    /// its classification in `rules`, backing the file up first, and announcing
-    /// the change so the rest of the app re-reads the configuration.
+    /// its classification in `rules`. Nothing is written.
     ///
     /// A rule that a `child_config` turns off can't be turned on in this file, so
     /// it is left out, and the outcome says why.
-    @discardableResult
-    static func enableRules(
+    static func planEnabling(
         _ ruleIds: Set<String>,
         configPath: URL,
         rules: [Rule]
-    ) throws -> EnableOutcome {
-        var config = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+    ) throws -> EnablePlan {
+        let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+        var config = current
         let selected = rules.filter { ruleIds.contains($0.id) }
         let enabled = ruleIds.subtracting(config.overruledByLinkedConfigs(selected, enabled: true).map(\.id))
         var refusal: (any Error)?
@@ -65,10 +71,57 @@ extension RuleAuditView {
                 optInRuleIds: classification.optInRuleIds,
                 analyzerRuleIds: classification.analyzerRuleIds
             )
-            try YAMLConfigurationEngine.save(config, to: configPath)
-            postRuleChangeNotification(ruleIds: Array(enabled))
         }
-        return EnableOutcome(enabled: enabled, refusal: refusal)
+        return EnablePlan(
+            current: current, proposed: config, outcome: EnableOutcome(enabled: enabled, refusal: refusal)
+        )
+    }
+
+    /// Saves what ``planEnabling(_:configPath:rules:)`` makes of the configuration, backing the file up first, and
+    /// announces the change so the rest of the app re-reads the configuration.
+    @discardableResult
+    static func enableRules(
+        _ ruleIds: Set<String>,
+        configPath: URL,
+        rules: [Rule]
+    ) throws -> EnableOutcome {
+        let plan = try planEnabling(ruleIds, configPath: configPath, rules: rules)
+        if plan.outcome.refusal == nil || !plan.outcome.enabled.isEmpty {
+            try YAMLConfigurationEngine.save(plan.proposed, to: configPath)
+            postRuleChangeNotification(ruleIds: Array(plan.outcome.enabled))
+        }
+        return plan.outcome
+    }
+
+    private static let alreadyOn = "Your .swiftlint.yml has this already, so there is nothing to save."
+
+    /// What enabling `ruleIds` would write, to review first, with why any are left out. Throws when none can be
+    /// turned on in this file. `onEnabled` gets those that were, once it is saved.
+    static func prepareEnabling(
+        _ ruleIds: Set<String>,
+        configPath: URL,
+        rules: [Rule],
+        onEnabled: @escaping (Set<String>) -> Void
+    ) throws -> PreparedConfigChange {
+        let plan = try planEnabling(ruleIds, configPath: configPath, rules: rules)
+        if let refusal = plan.outcome.refusal, plan.outcome.enabled.isEmpty { throw refusal }
+        // SwiftLint rejects such a file, and saving it is refused. Better said before the preview than after.
+        if plan.proposed.hasOnlyRulesConflict { throw YAMLConfigError.onlyRulesConflict }
+        let diff = YAMLConfigurationEngine.diff(from: plan.current, to: plan.proposed, savedTo: configPath)
+        let refusal = plan.outcome.refusal?.localizedDescription
+        // Without a refusal it's about every rule, and with one about the rest.
+        let unchanged = refusal == nil ? alreadyOn : "Your .swiftlint.yml has the other rules on already."
+        let notes = [refusal, diff.before == diff.after ? unchanged : nil].compactMap(\.self)
+        return PreparedConfigChange(
+            diff: diff,
+            note: notes.isEmpty ? nil : notes.joined(separator: "\n\n"),
+            isNeeded: diff.before != diff.after,
+            whenNotNeeded: { onEnabled(plan.outcome.enabled) },
+            write: {
+                let outcome = try enableRules(ruleIds, configPath: configPath, rules: rules)
+                onEnabled(outcome.enabled)
+            }
+        )
     }
 
     /// Splits `rules` into the opt-in and analyzer id sets that both the enable
@@ -139,53 +192,45 @@ extension RuleAuditContent {
         model.auditDuration = 0
         model.auditProgress = nil
         model.isAuditing = false
-        model.isEnabling = false
+        model.preview.cancel()
         model.errorMessage = nil
         model.showError = false
     }
 
-    func selectAndEnableAllSafeRules() {
-        model.selectedRules = Set(RuleAuditView.safeDisabledRuleIds(in: model.auditEntries))
-        enableSelectedRules()
+    func enableAllSafeRules() {
+        previewEnabling(Set(RuleAuditView.safeDisabledRuleIds(in: model.auditEntries)))
+    }
+
+    /// The checked rules, whatever the audit found: the rows show their violations.
+    func enableSelectedRules() {
+        previewEnabling(model.selectedRules)
     }
 
     func enableSingleRule(_ rule: Rule) {
-        model.selectedRules = [rule.id]
-        enableSelectedRules()
+        previewEnabling([rule.id])
     }
 
-    func enableSelectedRules() {
+    /// Shows what enabling the rules would change. The preview's own button saves it.
+    private func previewEnabling(_ ruleIds: Set<String>) {
         guard let configPath = RuleAuditView.enableConfigPath(
             for: dependencies.workspaceManager.currentWorkspace
         ) else {
             return
         }
-
-        model.isEnabling = true
-        let ruleIds = model.selectedRules
         let knownRules = dependencies.ruleRegistry.rules
-
-        Task {
-            do {
-                let outcome = try RuleAuditView.enableRules(ruleIds, configPath: configPath, rules: knownRules)
-
-                // Update entries to reflect newly enabled rules
-                model.auditEntries = RuleAuditView.markEntriesEnabled(
-                    in: model.auditEntries,
-                    ruleIds: outcome.enabled
+        do {
+            try model.preview.show { [model] in
+                try RuleAuditView.prepareEnabling(
+                    ruleIds, configPath: configPath, rules: knownRules, onEnabled: model.markEnabled
                 )
-                if let refusal = outcome.refusal {
-                    model.errorMessage = refusal.localizedDescription
-                    model.showError = true
-                }
-
-                model.selectedRules.removeAll()
-                model.isEnabling = false
-            } catch {
-                model.errorMessage = error.localizedDescription
-                model.showError = true
-                model.isEnabling = false
             }
+        } catch {
+            show(error)
         }
+    }
+
+    func show(_ error: any Error) {
+        model.errorMessage = error.localizedDescription
+        model.showError = true
     }
 }

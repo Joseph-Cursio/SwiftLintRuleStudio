@@ -40,14 +40,17 @@ extension RuleStudioWorld {
         try files.write(text + "\n", to: ".swiftlint.yml.\(seconds).backup")
     }
 
-    /// `When the user restores the backup from …`.
+    /// `When the user restores the backup from …`. A preview that shows something other than what is restored fails
+    /// the step.
     func restoreBackup(from taken: String) throws {
         _ = try requireConfig()
         let listed = history.listBackups(for: files.config)
         guard let backup = listed.first(where: { AppClock.text($0.timestamp) == taken }) else {
             throw StepFailure("Version History has no backup from \(taken).")
         }
+        let preview = try history.diffRestoring(backup, over: files.config)
         try history.restoreBackup(backup, to: files.config)
+        try requireSaved(as: preview)
         try readBack(after: .configurationDidRestore)
     }
 

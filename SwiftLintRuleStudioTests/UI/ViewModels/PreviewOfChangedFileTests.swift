@@ -102,16 +102,18 @@ struct PreviewOfChangedFileTests {
         #expect(try text(at: configPath) == Self.otherEdit + change.saved)
     }
 
-    @Test("a comment the preview doesn't show can be added since: the change is saved, and keeps it",
+    @Test("a comment added since shows in the preview too, so that is reviewed again, and the save keeps it",
           arguments: Change.allCases)
     func commentedSince(change: Change) throws {
         let configPath = try RuleDetailViewModelTestHelpers.createTempConfigFile(content: change.original)
         defer { RuleDetailViewModelTestHelpers.cleanupTempFile(configPath) }
         let holder = holder(of: change, configPath: configPath)
-        // Beside the first setting. One above it is part of the preview.
         func commented(_ text: String) -> String { text.replacing(":\n", with: ": # Ours\n", maxReplacements: 1) }
         try write(commented(change.original), to: configPath)
 
+        #expect(throws: OutdatedPreviewError.self) { try holder.saveUnsavedChange() }
+        #expect(diff(of: holder)?.before == commented(change.original))
+        #expect(diff(of: holder)?.after == commented(change.saved))
         try holder.saveUnsavedChange()
         #expect(holder.unsavedChange == nil)
         #expect(try text(at: configPath) == commented(change.saved))
@@ -131,13 +133,16 @@ struct PreviewOfChangedFileTests {
         #expect(ConfigBackupStore.standard.storedBackups(for: configPath).isEmpty)
     }
 
-    @Test("a rule turned off in its own settings is turned on, though the preview's text can't show it", arguments: [
+    @Test("a rule turned off in its own settings is turned on, and the preview shows its line go", arguments: [
         "force_cast: false\n", "force_cast:\n  enabled: false\n",
     ])
     func turnedOffInItsSettings(yaml: String) throws {
         let configPath = try RuleDetailViewModelTestHelpers.createTempConfigFile(content: "reporter: json\n" + yaml)
         defer { RuleDetailViewModelTestHelpers.cleanupTempFile(configPath) }
-        try holder(of: .enable, configPath: configPath).saveUnsavedChange()
+        let first = holder(of: .enable, configPath: configPath)
+        #expect(diff(of: first)?.before == "reporter: json\n" + yaml)
+        #expect(diff(of: first)?.after == "reporter: json\n")
+        try first.saveUnsavedChange()
         #expect(try text(at: configPath) == "reporter: json\n")
 
         // The same, with an edit to review in between.

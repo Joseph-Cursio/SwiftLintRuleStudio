@@ -69,11 +69,11 @@ extension RuleDetailView {
                 ProgressView()
                     .scaleEffect(0.7)
             } else {
-                Label("Save", systemImage: "checkmark")
+                Label("Save\u{2026}", systemImage: "checkmark")
             }
         }
         .buttonStyle(.borderedProminent)
-        .help("Write unsaved changes to .swiftlint.yml")
+        .help("Shows what changes in your .swiftlint.yml before anything is saved")
         .disabled(!hasPendingChanges || model.isSaving)
         .accessibilityIdentifier("RuleDetailSaveButton")
     }

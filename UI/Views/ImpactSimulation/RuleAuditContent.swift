@@ -65,6 +65,12 @@ struct RuleAuditContent: View {
             model.isAuditing = false
             model.auditProgress = nil
         }
+        .holdsUnsavedChange(model.preview, saved: .first)
+        .previewsConfigChange(
+            model.preview,
+            configPath: dependencies.workspaceManager.currentWorkspace?.configPath,
+            onFailure: show
+        )
         .alert("Error", isPresented: TestGuard.alertBinding($model.showError)) {
             Button("OK") {
                 model.errorMessage = nil

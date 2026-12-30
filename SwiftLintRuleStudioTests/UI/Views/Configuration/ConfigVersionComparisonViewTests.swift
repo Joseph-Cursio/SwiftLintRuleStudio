@@ -84,8 +84,9 @@ struct ConfigVersionComparisonViewTests {
             id: "older", path: URL(fileURLWithPath: "/tmp/a"), timestamp: .distantPast, fileSize: 1
         )
         let newer = ConfigBackup(id: "newer", path: URL(fileURLWithPath: "/tmp/b"), timestamp: .now, fileSize: 1)
+        let service = SpyVersionHistoryService(backups: [older, newer])
         let viewModel = ConfigVersionHistoryViewModel(
-            service: SpyVersionHistoryService(backups: [older, newer]),
+            service: service,
             configPath: URL(fileURLWithPath: "/tmp/none.yml")
         )
         viewModel.selectForComparison(older)
@@ -95,6 +96,7 @@ struct ConfigVersionComparisonViewTests {
         let detail = ConfigVersionHistoryDiffDetailView(viewModel: viewModel)
         try detail.inspect().find(button: "Restore Older Version").tap()
 
-        #expect(viewModel.backupToRestore?.id == older.id)
+        #expect(viewModel.restorePreview.diff != nil)
+        #expect(service.diffCalls.last?.after == older.id)
     }
 }

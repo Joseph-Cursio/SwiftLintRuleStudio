@@ -10,7 +10,7 @@ import SwiftUI
 
 /// How many rules the bulk toolbar is acting on.
 ///
-/// Takes the count. `BulkOperationToolbar` is handed five closures, every one of them freshly
+/// Takes the count. `BulkOperationToolbar` is handed four closures, every one of them freshly
 /// allocated on each update of the browser above it, so the toolbar value never compares equal and
 /// its whole body re-runs — including this label, whose text changes only when the count does.
 private struct BulkSelectionLabel: View {
@@ -29,7 +29,6 @@ struct BulkOperationToolbar: View {
     let onEnableAll: () -> Void
     let onDisableAll: () -> Void
     let onSetSeverity: (Severity) -> Void
-    let onPreview: () -> Void
     let onClearSelection: () -> Void
 
     var body: some View {
@@ -81,15 +80,7 @@ struct BulkOperationToolbar: View {
         .disabled(selectedCount == 0)
     }
 
-    @ViewBuilder
     private var trailingActions: some View {
-        Button("Preview Changes") {
-            onPreview()
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(selectedCount == 0)
-        .accessibilityIdentifier("BulkOperationPreviewChangesButton")
-
         Button {
             onClearSelection()
         } label: {
@@ -105,7 +96,6 @@ struct BulkOperationToolbar: View {
         onEnableAll: {},
         onDisableAll: {},
         onSetSeverity: { _ in },
-        onPreview: {},
         onClearSelection: {}
     )
     .padding()

@@ -50,7 +50,7 @@ struct ConfigVersionHistoryBackupListView: View {
             isComparison: viewModel.comparisonBackup?.id == backup.id,
             isCurrent: isCurrent,
             onSelect: { viewModel.selectForComparison(backup) },
-            onRestore: { viewModel.confirmRestore(backup) }
+            onRestore: { viewModel.previewRestore(backup) }
         )
     }
 }

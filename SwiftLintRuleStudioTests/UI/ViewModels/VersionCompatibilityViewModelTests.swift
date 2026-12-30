@@ -261,9 +261,9 @@ struct VersionCompatibilityViewModelTests {
         #expect(viewModel.isChecking == false)
     }
 
-    // MARK: - applyRenaming()
+    // MARK: - previewRenaming(_:)
 
-    @Test("applyRenaming with nil configPath does nothing")
+    @Test("previewRenaming with nil configPath does nothing")
     func testApplyRenamingNilConfigPathDoesNothing() {
         let viewModel = VersionCompatibilityViewModel(
             checker: SpyCompatibilityChecker(),
@@ -272,12 +272,12 @@ struct VersionCompatibilityViewModelTests {
         )
 
         let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
-        viewModel.applyRenaming(rule)
+        viewModel.previewRenaming(rule)
 
         #expect(viewModel.error == nil)
     }
 
-    @Test("applyRenaming with valid config file updates rule names and does not produce error")
+    @Test("previewRenaming shows the rename, and saves it once it is reviewed")
     func testApplyRenamingSucceedsWithValidFile() throws {
         let yaml = "disabled_rules:\n  - old_rule\nopt_in_rules:\n  - keep_rule\n"
         let (configPath, tempDir) = try makeTempConfigURL(yaml: yaml)
@@ -290,12 +290,20 @@ struct VersionCompatibilityViewModelTests {
         )
 
         let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
-        viewModel.applyRenaming(rule)
+        viewModel.previewRenaming(rule)
 
         #expect(viewModel.error == nil)
+        #expect(viewModel.preview.diff?.before == yaml)
+        let renamed = yaml.replacing("old_rule", with: "new_rule")
+        #expect(viewModel.preview.diff?.after == renamed)
+        #expect(try String(contentsOf: configPath, encoding: .utf8) == yaml, "nothing is saved yet")
+
+        try viewModel.preview.save()
+        #expect(viewModel.preview.diff == nil)
+        #expect(try String(contentsOf: configPath, encoding: .utf8) == renamed)
     }
 
-    @Test("applyRenaming stores error when config file does not exist")
+    @Test("previewRenaming stores error when config file does not exist")
     func testApplyRenamingErrorOnMissingFile() {
         let viewModel = VersionCompatibilityViewModel(
             checker: SpyCompatibilityChecker(),
@@ -304,14 +312,14 @@ struct VersionCompatibilityViewModelTests {
         )
 
         let rule = RenamedRuleInfo(id: "test", oldRuleId: "old_rule", newRuleId: "new_rule", message: "Renamed")
-        viewModel.applyRenaming(rule)
+        viewModel.previewRenaming(rule)
 
         #expect(viewModel.error != nil)
     }
 
-    // MARK: - applyAllFixes()
+    // MARK: - previewAllFixes()
 
-    @Test("applyAllFixes with nil report does nothing")
+    @Test("previewAllFixes with nil report does nothing")
     func testApplyAllFixesNilReportDoesNothing() {
         let viewModel = VersionCompatibilityViewModel(
             checker: SpyCompatibilityChecker(),
@@ -319,7 +327,7 @@ struct VersionCompatibilityViewModelTests {
             configPath: nil
         )
 
-        viewModel.applyAllFixes()
+        viewModel.previewAllFixes()
 
         #expect(viewModel.error == nil)
     }

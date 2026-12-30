@@ -62,6 +62,8 @@ struct VersionCompatibilityView: View {
             .padding()
         }
         .navigationTitle("Version Compatibility")
+        .holdsUnsavedChange(viewModel.preview, saved: .first)
+        .previewsConfigChange(viewModel.preview, configPath: viewModel.configPath) { viewModel.error = $0 }
         .onAppear {
             viewModel.checkCompatibility()
         }
@@ -116,8 +118,8 @@ struct VersionCompatibilityView: View {
 
                 renamedRulesSection(
                     report.renamedRules,
-                    onFix: { viewModel.applyRenaming($0) },
-                    onFixAll: { viewModel.applyAllFixes() }
+                    onFix: { viewModel.previewRenaming($0) },
+                    onFixAll: { viewModel.previewAllFixes() }
                 )
             }
 

@@ -173,21 +173,38 @@ class RuleDetailViewModel {
         guard let yamlEngine else { return nil }
 
         do {
-            try loadConfiguration()
-            var proposedConfig = yamlEngine.getConfig()
-
-            // Delegate to the same mutation saveConfiguration() applies, so the
-            // preview can't diverge from what actually gets written. This used to
-            // duplicate the logic and omitted the disabled_rules / opt_in_rules /
-            // analyzer_rules routing, so the preview of a disabled default rule
-            // showed no change at all.
-            try applyRuleChanges(to: &proposedConfig)
-
-            return yamlEngine.generateDiff(proposedConfig: proposedConfig)
+            return yamlEngine.generateDiff(proposedConfig: try configurationToSave(in: yamlEngine))
         } catch {
             saveError = error
             return nil
         }
+    }
+
+    /// What a save would write, to review first. Throws where the save would be refused.
+    func prepareSave() throws -> PreparedConfigChange {
+        guard let diff = generateDiff() else {
+            throw saveError ?? RuleConfigurationError.noWorkspace
+        }
+        // The edits are none any more once the file has them.
+        return PreparedConfigChange(diff: diff, isNeeded: pendingChanges != nil) { [self] in
+            try saveConfiguration()
+        }
+    }
+
+    /// The configuration in the file as it is now, with the edits made to it. The preview and the save both use
+    /// this, so what is shown is what is written.
+    private func configurationToSave(
+        in yamlEngine: any YAMLConfigurationEngineProtocol
+    ) throws -> YAMLConfigurationEngine.YAMLConfig {
+        // Everything the pane shows is written, so what wasn't edited has to be what the file has now.
+        try loadConfiguration()
+        guard isEnabled || original.isEnabled || pendingChanges == nil else {
+            throw RuleConfigurationError.settingsOfRuleThatIsOff(ruleName: rule.name)
+        }
+        var config = yamlEngine.getConfig()
+        try applyRuleChanges(to: &config)
+        try yamlEngine.validate(config)
+        return config
     }
 
     /// Save configuration changes
@@ -200,14 +217,7 @@ class RuleDetailViewModel {
         defer { isSaving = false }
 
         do {
-            // Everything the pane shows is written, so what wasn't edited has to be what the file has now.
-            try loadConfiguration()
-            guard isEnabled || original.isEnabled || pendingChanges == nil else {
-                throw RuleConfigurationError.settingsOfRuleThatIsOff(ruleName: rule.name)
-            }
-            var config = yamlEngine.getConfig()
-            try applyRuleChanges(to: &config)
-            try yamlEngine.validate(config)
+            let config = try configurationToSave(in: yamlEngine)
             try yamlEngine.save(config: config, createBackup: true)
             linkedSource = config.linkedSource(ofSettingsOf: rule.id)
             finalizeSaveSuccess()

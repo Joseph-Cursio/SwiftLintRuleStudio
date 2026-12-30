@@ -18,7 +18,8 @@ public extension YAMLConfigurationEngine {
     /// Pure: derives entirely from its arguments, so ``parse(_:)`` can call it
     /// without touching engine state.
     internal static func comments(in content: String, holding node: Node) -> [String: String] {
-        let lines = content.components(separatedBy: .newlines)
+        // Split at both halves of `\r\n`, the lines would be counted twice.
+        let lines = content.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: .newlines)
         let texts = hashLinesOfText(among: lines, holding: node)
         let keys = topLevelKeys(in: node)
         var blocks: [String: [String]] = [:]

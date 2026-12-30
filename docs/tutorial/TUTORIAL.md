@@ -146,7 +146,7 @@ Before enabling a rule — especially an opt-in rule in a large codebase — use
    - **Simulation Time** — how long the run took (in seconds)
    - A list of the first 20 violations (file path, line, message, severity)
    - A note like "… and X more violations" if there are more than 20
-5. If the rule is safe (zero violations), an **Enable Rule** button appears — click it to enable the rule immediately without leaving the simulation sheet.
+5. If the rule is safe (zero violations), an **Enable Rule** button appears — click it to turn the rule on in the Rule Detail panel, then save it as in [section 5](#5-enabling-or-disabling-a-rule).
 6. To dismiss without making any changes, close the sheet. Your config is untouched.
 
 ---
@@ -161,8 +161,8 @@ Making a configuration change follows a preview-then-save flow to keep you in co
    - Change the **Severity** (Warning / Error / Hint) using the segmented control
    - Adjust **Parameters** if the rule exposes configurable options
 4. An "You have unsaved changes" warning appears in the panel.
-5. Click **Preview Changes** (eye icon in the toolbar) to see a YAML diff showing the exact lines that will be added, removed, or modified in `.swiftlint.yml`.
-6. Review the diff, then click **Save** (checkmark icon).
+5. Click **Save…** (or press ⌘S) to see a YAML diff showing the exact lines that will be added, removed, or modified in `.swiftlint.yml`, comments included.
+6. Review the diff, then click **Save Changes**, or **Cancel** to go back to your change.
    - The app writes a timestamped backup of your current `.swiftlint.yml` before overwriting it.
    - SwiftLint re-runs automatically in the background.
    - Every count in the app, and the Violation Inspector, then shows the new results. Until then, Rule Detail, the Dashboard and Export Report say that their counts are from before.
@@ -232,9 +232,9 @@ When you want to enable or disable many rules at once, multi-select mode lets yo
    - **Enable All** — enable every selected rule
    - **Disable All** — disable every selected rule
    - **Set Severity** — set a uniform severity across the selected rules that are on (rules that are off are skipped)
-   - **Clear Selection** — deselect everything
-4. Click **Preview** to see the combined YAML diff for all selected rules.
-5. Click **Save** — all changes are written in a single atomic operation with one backup created.
+   - **Clear** — deselect everything
+4. The first three show the combined YAML diff for all selected rules.
+5. Click **Save Changes** — all changes are written in a single atomic operation with one backup created.
 
 ---
 
@@ -245,8 +245,7 @@ Use Batch Simulation (also called Safe Rules Discovery) to quickly find every di
 1. Navigate to the **Safe Rules Discovery** section in the sidebar.
 2. Click **Start Discovery**. The app simulates every disabled rule in sequence, running SwiftLint for each.
 3. A progress indicator tracks completion. Rules with zero violations are collected into a results list as they finish.
-4. Multi-select any rules from the results list that you want to enable.
-5. Click **Enable Selected** to enable them all at once (a YAML diff preview and save flow follows, same as section 5).
+4. Click **Enable All Safe Rules** to enable them all at once, or **Enable** beside a single rule. To enable some of them, check those and click **Enable Selected** at the bottom right. Each shows the YAML diff first, as in section 5.
 
 ---
 
@@ -267,7 +266,7 @@ Open **Version History** from the sidebar or configuration panel. The list start
 
 **Restoring a Version**
 
-The button under the comparison restores the "after" version and says which one: **Restore Older Version** or **Restore Newer Version**. It's hidden when **Current** is the "after" version. You can also right-click any backup row and choose **Restore This Version**. A confirmation alert reminds you that a safety backup of your current config will be created first before the restore happens.
+The button under the comparison restores the "after" version and says which one: **Restore Older Version** or **Restore Newer Version**. It's hidden when **Current** is the "after" version. You can also right-click any backup row and choose **Restore This Version**. Either shows what the restore changes in your current config. Click **Restore** to go ahead: the app backs up the current config first.
 
 **Pruning Old Backups**
 

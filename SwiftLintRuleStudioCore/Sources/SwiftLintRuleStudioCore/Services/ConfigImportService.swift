@@ -79,7 +79,7 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
         if let currentPath = currentConfigPath,
            FileManager.default.fileExists(atPath: currentPath.path) {
             let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: currentPath)
-            diffs = Self.diffs(from: current, importing: parsedConfig, at: currentPath)
+            diffs = Self.diffs(from: current, importing: parsedConfig, writtenAs: yamlContent, at: currentPath)
             mergeNeedsRepair = current.hasOnlyRulesConflict
             // With no file to merge into, the whole import becomes the file.
             optionsLeftOut = current.optionsLeftOut(of: parsedConfig)
@@ -116,14 +116,18 @@ public final class ConfigImportService: ConfigImportServiceProtocol, Sendable {
     private static func diffs(
         from current: YAMLConfigurationEngine.YAMLConfig,
         importing imported: YAMLConfigurationEngine.YAMLConfig,
+        writtenAs text: String,
         at path: URL
     ) -> [ImportMode: YAMLConfigurationEngine.ConfigDiff] {
         guard !imported.hasOnlyRulesConflict else { return [:] }
         let replacement = ConfigTreeDiscovery.knowingLinkedRules(imported, at: path)
-        var diffs = [ImportMode.replace: YAMLConfigurationEngine.diff(from: current, to: replacement)]
+        var diffs: [ImportMode: YAMLConfigurationEngine.ConfigDiff] = [:]
+        diffs[.replace] = YAMLConfigurationEngine.diff(
+            from: current, to: replacement, savedTo: path, keepingLayoutOf: .text(text)
+        )
         if !current.hasOnlyRulesConflict {
             let merged = merge(existing: current, imported: imported, at: path)
-            diffs[.merge] = YAMLConfigurationEngine.diff(from: current, to: merged)
+            diffs[.merge] = YAMLConfigurationEngine.diff(from: current, to: merged, savedTo: path)
         }
         return diffs
     }

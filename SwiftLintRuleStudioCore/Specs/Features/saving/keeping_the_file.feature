@@ -278,14 +278,12 @@ Feature: What a save changes in the file, and what it leaves as it was
           severity: error
         """
 
-    # Should the comment stay? It may be about the old value, but nothing says that it went.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149
-    @undecided
-    Scenario: A comment at the end of a line goes when the line changes
+    # It may be about the old value, but nothing would say that it went.
+    Scenario: A comment at the end of a line stays when the line changes
       Given the .swiftlint.yml:
         """yaml
         line_length:
-          warning: 120 # agreed with the team
+          warning: 120   # agreed with the team
         type_body_length: 300 # agreed with the team
         """
       When the user saves these settings of line_length:
@@ -297,20 +295,46 @@ Feature: What a save changes in the file, and what it leaves as it was
       Then the .swiftlint.yml is now:
         """yaml
         line_length:
-          warning: 140
-        type_body_length: 400
+          warning: 140   # agreed with the team
+        type_body_length: 400 # agreed with the team
         """
 
-    # Should the comment go too, as it does above a rule that leaves a list? It now reads as a note on ignores_urls.
-    # https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149
-    @undecided
-    Scenario: A comment above a setting stays when the setting goes
+    Scenario: A # in a text doesn't start a comment
+      Given the .swiftlint.yml:
+        """yaml
+        file_header:
+          required_string: "# Ours" # as the lawyers want it
+          severity: warning # for now
+        """
+      When the user sets the severity of file_header to error
+      Then the .swiftlint.yml is now:
+        """yaml
+        file_header:
+          required_string: "# Ours" # as the lawyers want it
+          severity: error # for now
+        """
+      When the user saves these settings of file_header:
+        | setting         | value    |
+        | required_string | // Yours |
+      Then the .swiftlint.yml is now:
+        """yaml
+        file_header:
+          required_string: // Yours # as the lawyers want it
+          severity: error # for now
+        """
+
+    # As above a rule that leaves a list. It would read as a note on the next setting.
+    Scenario: The comment directly above a setting goes with it
       Given the .swiftlint.yml:
         """yaml
         line_length:
           warning: 120
-          # They read well as they are
-          ignores_function_declarations: true
+          # About the whole rule
+
+          # They read well as they are,
+          # so leave them
+          ignores_function_declarations: true # for now
+          # They can't be broken
           ignores_urls: true
         """
       When the user saves these settings of line_length:
@@ -320,7 +344,9 @@ Feature: What a save changes in the file, and what it leaves as it was
         """yaml
         line_length:
           warning: 120
-          # They read well as they are
+          # About the whole rule
+
+          # They can't be broken
           ignores_urls: true
         """
 
@@ -397,12 +423,12 @@ Feature: What a save changes in the file, and what it leaves as it was
     Scenario: A severity on its own becomes a section when it changes
       Given the .swiftlint.yml:
         """yaml
-        force_cast: error
+        force_cast: error # no exceptions
         """
       When the user sets the severity of force_cast to warning
       Then the .swiftlint.yml is now:
         """yaml
-        force_cast:
+        force_cast: # no exceptions
           severity: warning
         """
 
@@ -505,12 +531,13 @@ Feature: What a save changes in the file, and what it leaves as it was
 
   Rule: What can't be edited in place is written out again
 
-    The values stay the same. The comments, blank lines and order in what is written out again don't.
+    The values stay the same. The comments, blank lines and order in what is written out again don't, but for a comment
+    at the end of its first line.
 
     Scenario: A rule's settings with a list among them
       Given the .swiftlint.yml:
         """yaml
-        identifier_name:
+        identifier_name: # not in tests
           # Coordinates
           excluded: [x, y]
           min_length: 2
@@ -523,7 +550,7 @@ Feature: What a save changes in the file, and what it leaves as it was
         | min_length | 3     |
       Then the .swiftlint.yml is now:
         """yaml
-        identifier_name:
+        identifier_name: # not in tests
           excluded:
             - x
             - y

@@ -113,7 +113,7 @@ class MigrationAssistantViewModel {
                 self.error = YAMLConfigError.onlyRulesConflict
                 return
             }
-            previewDiff = YAMLConfigurationEngine.diff(from: current, to: config)
+            previewDiff = YAMLConfigurationEngine.diff(from: current, to: config, savedTo: configPath)
         } catch {
             self.error = error
         }

@@ -12,6 +12,8 @@ private struct RuleDetailEventHandlers: ViewModifier {
     let ruleId: String
     @Bindable var viewModel: RuleDetailViewModel
     @Binding var currentRule: Rule
+    /// ⌘S reaches every window, and only the one in front shows a preview.
+    @Environment(\.controlActiveState) private var controlActiveState
     let colorScheme: ColorScheme
     let rules: [Rule]
     let saveAction: () -> Void
@@ -22,7 +24,7 @@ private struct RuleDetailEventHandlers: ViewModifier {
             // Whichever rule changed: most changes don't say, and one rule's can affect another.
             .onConfigurationChange { try? viewModel.loadConfiguration() }
             .onReceive(NotificationCenter.default.publisher(for: .saveConfigurationRequested)) { _ in
-                guard viewModel.pendingChanges != nil else { return }
+                guard controlActiveState == .key else { return }
                 saveAction()
             }
             .onChange(of: rules) { _, newRules in
@@ -84,6 +86,8 @@ struct RuleDetailView: View {
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.dependencies) var dependencies: DependencyContainer
     @Environment(\.appCapabilities) var capabilities: Set<AppCapability>
+    /// This window's own: the edits can be on screen in another one too.
+    @State private var savePreview = ConfigChangePreview(name: "the change being previewed")
     @State private var showSaveConfirmation = false
     @State private var showError = false
     @State private var impactResult: RuleImpactResult?
@@ -151,6 +155,16 @@ struct RuleDetailView: View {
             .onChange(of: dependencies.workspaceManager.configFileMissing) { try? viewModel.loadConfiguration() }
             .id(rule.id)
             .modifier(ruleDetailEventHandlers)
+            .previewsConfigChange(
+                savePreview,
+                configPath: dependencies.workspaceManager.currentWorkspace?.configPath,
+                onSaved: { showSaveConfirmation = true },
+                onFailure: showSaveError
+            )
+            // Saved or let go somewhere else, such as in another window.
+            .onChange(of: viewModel.pendingChanges == nil) { _, isGone in
+                if isGone { savePreview.cancel() }
+            }
             .modifier(RuleDetailSheetsAndAlerts(
                 viewModel: viewModel,
                 showSaveConfirmation: $showSaveConfirmation,
@@ -339,17 +353,21 @@ struct RuleDetailView: View {
     // Read by RuleDetailView+Sections.swift's inline Save button — internal
     // (default) is the minimum access level that allows a cross-file extension
     // on the same type to call it.
+    /// Shows what a save would change. The preview's own button saves it.
     func saveConfigurationAction() {
-        Task {
-            // ⌘S reaches every window, and another one showing this rule may have saved it by now.
-            guard viewModel.pendingChanges != nil else { return }
-            do {
-                try viewModel.saveConfiguration()
-                showSaveConfirmation = true
-            } catch {
-                showError = true
-            }
+        // What is being typed isn't an edit until the field hands it over.
+        dependencies.workspaceManager.unsavedChanges.finishEditing()
+        guard viewModel.pendingChanges != nil, savePreview.diff == nil else { return }
+        do {
+            try savePreview.show(viewModel.prepareSave)
+        } catch {
+            showSaveError(error)
         }
+    }
+
+    private func showSaveError(_ error: any Error) {
+        viewModel.saveError = error
+        showError = true
     }
 
     private func loadViolationCount() async {

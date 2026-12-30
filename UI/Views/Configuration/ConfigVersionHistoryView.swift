@@ -40,11 +40,12 @@ struct ConfigVersionHistoryView: View {
         .navigationTitle("Version History")
         .toolbar { toolbarContent }
         .onAppear { viewModel.loadBackups() }
-        .alert("Restore Configuration?", isPresented: Bindable(viewModel).showRestoreConfirmation) {
-            restoreAlertActions
-        } message: {
-            restoreAlertMessage
-        }
+        .holdsUnsavedChange(viewModel.restorePreview, saved: .first)
+        .previewsConfigChange(
+            viewModel.restorePreview,
+            configPath: viewModel.configPath,
+            saveLabel: "Restore"
+        ) { viewModel.error = $0 }
         .alert("Error", isPresented: Bindable(viewModel).showError) {
             Button("OK") { viewModel.error = nil }
         } message: {
@@ -82,23 +83,6 @@ struct ConfigVersionHistoryView: View {
             }
             .help("Delete older saved versions, keeping the most recent")
             .accessibilityIdentifier("ConfigHistoryPruneMenu")
-        }
-    }
-
-    @ViewBuilder
-    private var restoreAlertActions: some View {
-        Button("Restore", role: .destructive, action: viewModel.restoreVersion)
-        Button("Cancel", role: .cancel) {}
-    }
-
-    @ViewBuilder
-    private var restoreAlertMessage: some View {
-        if let backup = viewModel.backupToRestore {
-            Text(
-                "This will restore the configuration from \(backup.formattedDate)." +
-                " A safety backup of the current configuration will be created first." +
-                (SharedConfigNotice.text(for: viewModel.configPath).map { "\n\n" + $0 } ?? "")
-            )
         }
     }
 }

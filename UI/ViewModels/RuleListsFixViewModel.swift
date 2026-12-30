@@ -43,7 +43,7 @@ final class RuleListsFixViewModel {
                 return
             }
             note = nil
-            diff = YAMLConfigurationEngine.diff(from: current, to: fixed)
+            diff = YAMLConfigurationEngine.diff(from: current, to: fixed, savedTo: configPath)
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -74,7 +74,7 @@ final class RuleListsFixViewModel {
         let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
         let fixed = current.normalizedRuleLists()
         if fixed != current {
-            let now = YAMLConfigurationEngine.diff(from: current, to: fixed)
+            let now = YAMLConfigurationEngine.diff(from: current, to: fixed, savedTo: configPath)
             guard now.showsTheSame(as: reviewed) else {
                 let outdated = OutdatedPreviewError()
                 note = outdated.localizedDescription

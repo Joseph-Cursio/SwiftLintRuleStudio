@@ -119,8 +119,7 @@ struct ConfigVersionHistoryViewModelTests {
         #expect(viewModel.comparisonBackup == nil)
         #expect(viewModel.currentDiff == nil)
         #expect(viewModel.isLoading == false)
-        #expect(viewModel.showRestoreConfirmation == false)
-        #expect(viewModel.backupToRestore == nil)
+        #expect(viewModel.restorePreview.diff == nil)
         #expect(viewModel.error == nil)
     }
 
@@ -242,59 +241,76 @@ struct ConfigVersionHistoryViewModelTests {
         #expect(viewModel.currentDiff == nil)
     }
 
-    // MARK: - confirmRestore / restoreVersion
+    // MARK: - previewRestore
 
-    @Test("confirmRestore sets showRestoreConfirmation and stores backup to restore")
-    func testConfirmRestore() {
+    private static let differingDiff = YAMLConfigurationEngine.ConfigDiff(
+        addedRules: [], removedRules: [], modifiedRules: [], before: "a", after: "b"
+    )
+
+    @Test("previewRestore shows the current file against the backup, and restores nothing yet")
+    func testPreviewRestore() {
         let backup = makeBackup()
-        let service = SpyVersionHistoryService()
+        let service = SpyVersionHistoryService(diffResult: Self.differingDiff)
         let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: Self.configPath)
 
-        viewModel.confirmRestore(backup)
+        viewModel.previewRestore(backup)
 
-        #expect(viewModel.showRestoreConfirmation)
-        #expect(viewModel.backupToRestore?.id == backup.id)
+        #expect(viewModel.restorePreview.diff != nil)
+        #expect(viewModel.restorePreview.note?.contains(backup.formattedDate) == true)
+        #expect(service.diffCalls.map(\.after) == [backup.id])
+        #expect(service.restoreCallCount == 0)
     }
 
-    @Test("restoreVersion delegates to service and reloads backups")
-    func testRestoreVersionCallsService() {
+    @Test("Saving the preview delegates to service and reloads backups")
+    func testRestoreCallsService() throws {
         let backup = makeBackup()
-        let service = SpyVersionHistoryService(backups: [backup])
+        let service = SpyVersionHistoryService(backups: [backup], diffResult: Self.differingDiff)
         let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: Self.configPath)
 
-        viewModel.confirmRestore(backup)
-        viewModel.restoreVersion()
+        viewModel.previewRestore(backup)
+        try viewModel.restorePreview.save()
 
         #expect(service.restoreCallCount == 1)
-        #expect(viewModel.backupToRestore == nil)
+        #expect(viewModel.restorePreview.diff == nil)
         #expect(viewModel.error == nil)
         // loadBackups is called again after restore
         #expect(service.listBackupsCallCount == 1)
     }
 
-    @Test("restoreVersion with nil configPath does nothing")
-    func testRestoreVersionNilPath() {
-        let backup = makeBackup()
+    @Test("A version the file already is has nothing to restore")
+    func testRestoreOfTheSameText() throws {
         let service = SpyVersionHistoryService()
-        let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: nil)
+        let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: Self.configPath)
 
-        viewModel.confirmRestore(backup)
-        viewModel.restoreVersion()
+        viewModel.previewRestore(makeBackup())
+        #expect(viewModel.restorePreview.isNeeded == false)
+        #expect(viewModel.restorePreview.unsavedChange == nil)
+        #expect(viewModel.restorePreview.note?.contains("is the same as") == true)
+        try viewModel.restorePreview.save()
 
         #expect(service.restoreCallCount == 0)
     }
 
-    @Test("restoreVersion on service error stores error and clears backupToRestore")
-    func testRestoreVersionError() {
-        let backup = makeBackup()
-        let service = SpyVersionHistoryService(shouldThrowOnRestore: true)
+    @Test("previewRestore with nil configPath does nothing")
+    func testPreviewRestoreNilPath() {
+        let service = SpyVersionHistoryService(diffResult: Self.differingDiff)
+        let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: nil)
+
+        viewModel.previewRestore(makeBackup())
+
+        #expect(viewModel.restorePreview.diff == nil)
+        #expect(service.restoreCallCount == 0)
+    }
+
+    @Test("A restore that fails throws, and stays under review")
+    func testRestoreError() {
+        let service = SpyVersionHistoryService(diffResult: Self.differingDiff, shouldThrowOnRestore: true)
         let viewModel = ConfigVersionHistoryViewModel(service: service, configPath: Self.configPath)
 
-        viewModel.confirmRestore(backup)
-        viewModel.restoreVersion()
+        viewModel.previewRestore(makeBackup())
+        #expect(throws: (any Error).self) { try viewModel.restorePreview.save() }
 
-        #expect(viewModel.error != nil)
-        #expect(viewModel.backupToRestore == nil)
+        #expect(viewModel.restorePreview.diff != nil)
     }
 
     // MARK: - pruneOld
