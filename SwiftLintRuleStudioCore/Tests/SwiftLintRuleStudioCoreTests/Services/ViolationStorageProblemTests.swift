@@ -12,8 +12,8 @@ import Testing
 
 @MainActor
 struct ViolationStorageProblemTests {
-    private func container(databasePath: URL) throws -> DependencyContainer {
-        let defaults = try #require(UserDefaults(suiteName: "test.ViolationStorageProblem.\(UUID().uuidString)"))
+    private func container(databasePath: URL) -> DependencyContainer {
+        let defaults = IsolatedUserDefaults.create(for: "ViolationStorageProblem")
         return DependencyContainer(
             swiftLintCLI: MockSwiftLintCLIActor(),
             violationDatabasePath: databasePath,
@@ -51,7 +51,7 @@ struct ViolationStorageProblemTests {
         let contents = Data(String(repeating: "This is no database. ", count: 100).utf8)
         try contents.write(to: path)
 
-        let container = try container(databasePath: path)
+        let container = container(databasePath: path)
 
         #expect(container.violationStorageProblem
             == ViolationStorageProblem(databasePath: path, reason: "file is not a database"))
@@ -67,7 +67,7 @@ struct ViolationStorageProblemTests {
         let contents = try Data(contentsOf: path)
         try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path.path)
 
-        let container = try container(databasePath: path)
+        let container = container(databasePath: path)
 
         #expect(container.violationStorageProblem?.reason == "attempt to write a readonly database")
         try await expectWorkingStorage(in: container)
@@ -84,7 +84,7 @@ struct ViolationStorageProblemTests {
             .execute("CREATE INDEX workspace_analyses ON violations(rule_id);")
         let contents = try Data(contentsOf: path)
 
-        let container = try container(databasePath: path)
+        let container = container(databasePath: path)
 
         #expect(container.violationStorageProblem?.reason == "there is already an index named workspace_analyses")
         try await expectWorkingStorage(in: container)
@@ -99,12 +99,12 @@ struct ViolationStorageProblemTests {
         let otherProgram = try SQLiteDatabase.open(at: path, useInMemory: false)
         try otherProgram.execute("BEGIN IMMEDIATE;")
 
-        let duringLock = try container(databasePath: path)
+        let duringLock = container(databasePath: path)
         #expect(duringLock.violationStorageProblem?.reason == "database is locked")
         try await expectWorkingStorage(in: duringLock)
 
         try otherProgram.execute("COMMIT;")
-        #expect(try container(databasePath: path).violationStorageProblem == nil)
+        #expect(container(databasePath: path).violationStorageProblem == nil)
     }
 
     @Test("without the database's folder, violations are kept in memory")
@@ -112,7 +112,7 @@ struct ViolationStorageProblemTests {
         let path = try ViolationStorageTestHelpers.createTempDatabase()
         ViolationStorageTestHelpers.cleanupTempDatabase(path)
 
-        let container = try container(databasePath: path)
+        let container = container(databasePath: path)
 
         #expect(container.violationStorageProblem?.reason.hasPrefix("Database directory does not exist") == true)
         #expect(container.violationStorageProblem?.fileExists == false)
@@ -126,11 +126,11 @@ struct ViolationStorageProblemTests {
         let workspaceId = UUID()
         let violation = ViolationStorageTestHelpers.createTestViolation()
 
-        let earlier = try container(databasePath: path)
+        let earlier = container(databasePath: path)
         #expect(earlier.violationStorageProblem == nil)
         try await earlier.violationStorage.storeViolations([violation], for: workspaceId)
 
-        let later = try container(databasePath: path)
+        let later = container(databasePath: path)
         #expect(later.violationStorageProblem == nil)
         #expect(try await later.violationStorage.fetchViolations(filter: .all, workspaceId: workspaceId).map(\.id)
             == [violation.id])

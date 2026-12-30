@@ -9,6 +9,7 @@
 import Foundation
 import SwiftLintInProcessBackend
 import SwiftLintRuleStudioCore
+import SwiftLintRuleStudioCoreTestSupport
 import Testing
 
 @MainActor
@@ -100,12 +101,10 @@ struct MutualReferencesAgreementTests {
             let output = try await backend.executeLintCommand(configPath: nil, workspacePath: workspace)
             let isLeftOut = try JSONDecoder().decode([Report].self, from: output).contains { $0.rule_id == "todo" }
 
-            let suite = "MutualReferencesAgreementTests-\(UUID().uuidString)"
-            defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
             let app = DependencyContainer(
                 swiftLintCLI: backend,
                 violationStorage: try ViolationStorageActor(useInMemory: true),
-                userDefaults: try #require(UserDefaults(suiteName: suite))
+                userDefaults: IsolatedUserDefaults.create(for: "MutualReferencesAgreement")
             )
             try app.workspaceManager.openWorkspace(at: workspace)
             app.workspaceManager.checkConfigRuleLists()

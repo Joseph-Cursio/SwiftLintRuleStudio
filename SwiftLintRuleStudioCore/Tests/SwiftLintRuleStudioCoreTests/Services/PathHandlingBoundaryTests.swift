@@ -35,8 +35,8 @@ struct PathHandlingBoundaryTests {
         ("App.xcodeproj", true), ("App.xcworkspace", true), ("Package.swift", true), (".swiftpm", true),
         ("App.swift", false), ("Package.resolved", false), ("xcodeproj", false),
     ])
-    func projectMarkers(name: String, isMarker: Bool) throws {
-        let defaults = try #require(UserDefaults(suiteName: "PathHandlingBoundaryTests-\(UUID().uuidString)"))
+    func projectMarkers(name: String, isMarker: Bool) {
+        let defaults = IsolatedUserDefaults.create(for: "PathHandlingBoundary")
         let manager = WorkspaceManager(userDefaults: defaults)
         #expect(manager.isProjectMarker(URL(fileURLWithPath: "/tmp/Project/\(name)")) == isMarker)
     }

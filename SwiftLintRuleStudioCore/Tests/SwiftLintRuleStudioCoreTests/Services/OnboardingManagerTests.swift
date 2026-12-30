@@ -32,9 +32,6 @@ struct OnboardingManagerTests {
         // Swift Testing creates a fresh struct instance for each test
         // Use isolated UserDefaults to ensure complete isolation
         let userDefaults = IsolatedUserDefaults.create(for: "testFirstRunInitialization")
-        defer {
-            IsolatedUserDefaults.cleanup(userDefaults)
-        }
 
         let (hasCompleted, currentStep) = try await withOnboardingManager(userDefaults: userDefaults) { manager in
             (manager.hasCompletedOnboarding, manager.currentStep)
@@ -48,9 +45,6 @@ struct OnboardingManagerTests {
     func testCompletedOnboardingInitialization() async throws {
         // Isolated UserDefaults ensures this test doesn't affect others
         let userDefaults = IsolatedUserDefaults.create(for: "testCompletedOnboardingInitialization")
-        defer {
-            IsolatedUserDefaults.cleanup(userDefaults)
-        }
 
         // Set up state for this test (even though OnboardingManager ignores it)
         userDefaults.set(true, forKey: "com.swiftlintrulestudio.hasCompletedOnboarding")
@@ -70,7 +64,6 @@ struct OnboardingManagerTests {
     @Test("Next step moves forward through onboarding steps")
     func testNextStep() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testNextStep")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         let steps = try await withOnboardingManager(userDefaults: userDefaults) { manager in
             var steps: [OnboardingManager.OnboardingStep] = []
@@ -103,7 +96,6 @@ struct OnboardingManagerTests {
     @Test("Previous step moves backward through onboarding steps")
     func testPreviousStep() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testPreviousStep")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         let steps = try await withOnboardingManager(userDefaults: userDefaults) { manager in
             var steps: [OnboardingManager.OnboardingStep] = []
@@ -137,7 +129,6 @@ struct OnboardingManagerTests {
     @Test("Skip to step changes current step")
     func testSkipToStep() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testSkipToStep")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         let steps = try await withOnboardingManager(userDefaults: userDefaults) { manager in
             var steps: [OnboardingManager.OnboardingStep] = []
@@ -163,7 +154,6 @@ struct OnboardingManagerTests {
     @Test("Complete onboarding marks as completed and persists")
     func testCompleteOnboarding() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testCompleteOnboarding")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         let (beforeCompleted, afterCompleted, afterStep) = try await withOnboardingManager(
             userDefaults: userDefaults
@@ -185,7 +175,6 @@ struct OnboardingManagerTests {
     @Test("Complete onboarding persists across instances")
     func testCompletionPersistence() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testCompletionPersistence")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         // First instance
         try await withOnboardingManager(userDefaults: userDefaults) { manager1 in
@@ -207,7 +196,6 @@ struct OnboardingManagerTests {
     @Test("Reset onboarding clears state")
     func testResetOnboarding() async throws {
         let userDefaults = IsolatedUserDefaults.create(for: "testResetOnboarding")
-        defer { IsolatedUserDefaults.cleanup(userDefaults) }
 
         // Set up initial state
         userDefaults.set(true, forKey: "com.swiftlintrulestudio.hasCompletedOnboarding")

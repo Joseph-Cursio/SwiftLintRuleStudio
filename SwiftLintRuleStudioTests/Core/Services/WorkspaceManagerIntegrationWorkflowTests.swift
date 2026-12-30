@@ -59,9 +59,6 @@ struct WorkspaceManagerIntegrationWorkflowTests {
     @Test("Workspace persistence across app restarts")
     func testWorkspacePersistenceAcrossRestarts() async throws {
         let sharedDefaults = IsolatedUserDefaults.create(for: #function)
-        defer {
-            IsolatedUserDefaults.cleanup(sharedDefaults)
-        }
 
         let tempDir = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
         defer { WorkspaceTestHelpers.cleanupWorkspace(tempDir) }
