@@ -75,9 +75,9 @@ struct LayoutDocument {
     }
 
     /// Nil for anything but a block mapping of unique keys: flow style, several documents, or
-    /// CRLF line endings. A file with nothing in it, no more than comments or a `---`, is all prefix.
+    /// line endings other than `\n`. A file with nothing in it, no more than comments or a `---`, is all prefix.
     init?(_ text: String) {
-        guard !text.isEmpty, !text.contains("\r") else { return nil }
+        guard !text.isEmpty, !text.unicodeScalars.contains("\r") else { return nil }
         var lines = text.components(separatedBy: "\n")
         if lines.last?.isEmpty == true { lines.removeLast() }
         guard let keyLines = Self.keyLines(in: lines, from: Self.bodyStart(in: lines)) else { return nil }

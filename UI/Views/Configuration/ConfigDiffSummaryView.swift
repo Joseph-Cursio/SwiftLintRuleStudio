@@ -100,7 +100,8 @@ struct ConfigDiffSummaryView: View {
         }
 
         if diff.addedRules.isEmpty, diff.removedRules.isEmpty, diff.modifiedRules.isEmpty {
-            Text("No changes detected")
+            // Without a change summary, one of the texts may not be a configuration.
+            Text(diff.before == diff.after ? "No changes detected" : "The text differs. Full Diff shows where.")
                 .foregroundStyle(.secondary)
                 .italic()
         }

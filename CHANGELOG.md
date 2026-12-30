@@ -10,9 +10,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - A warning above every section when a custom rule has the name of one of SwiftLint's own rules. SwiftLint says nothing about it, reports both under that name, and turns off both when `disabled_rules` has it. The warning covers the open workspace's `.swiftlint.yml` and the configs it pulls in, and can be dismissed. The Config Map keeps its own
+- **Enable Selected** in Rule Audit turns on the rules you checked, in one previewed save. The checkboxes were there, but nothing used them. VoiceOver now says which rules are checked
 - A suppressed or resolved violation can be opened again (#283), with **Unsuppress** and **Reopen** in its details, and in the Actions menu for several at once
 
 ### Changed
+- Rule Detail, Rule Audit, Version Check and **Restore This Version** show what will change in `.swiftlint.yml` before they write it, as the guides said (#388). **Save…** and ⌘S in Rule Detail open the preview, and **Fix All Renames** is one preview and one save. **Create Default Configuration** still writes at once, since it's offered only when there is no file to lose
+- Full Diff shows the file itself and the text a save will write. It showed both written out anew, so it couldn't show a comment that was about to go
+- A comment at the end of a line stays when a save changes the line's value, such as the one in `warning: 120 # agreed with the team` (#149). A comment directly above a setting goes when the setting does, as it did above a rule taken out of a list
+- The bulk toolbar no longer has **Preview Changes**, which did nothing (#388). Each bulk action opens its own preview
 - SwiftLint runs when a workspace is opened, not only once you open Violations (#390)
 - Rule Detail, the number on the Dock icon and the notification after an analysis count only open violations, as the Dashboard does (#283). Rule Detail counted resolved ones, and the other two counted suppressed ones too
 - Configuration backups are kept in the app's own folder (`~/Library/Application Support/SwiftLintRuleStudio/Config Backups/`, inside the container for the sandboxed Explorer edition) instead of beside `.swiftlint.yml`, where each save left an untracked `.swiftlint.yml.<timestamp>.backup` in the project. Each configuration keeps 50 backups in all: the oldest, even after it has been restored (#154), plus the 49 newest. Version History still lists backups an earlier version left in the project folder, and offers to move them out (the originals go to the Trash, and the moved copies are never pruned automatically); nothing moves them automatically.
@@ -28,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
 ### Fixed
+- Esc cancels the configuration preview. Its shortcut was ⌘Esc
+- A save keeps the comments, blank lines and line endings of a `.swiftlint.yml` with Windows line endings. With a blank line in it, such a file was written out anew, without most of its comments
 - SwiftLint runs again after a save, a restored version, an import, a template, a migration or a new default configuration, whichever section is on screen (#390). The guides said so, but it ran only when you opened or refreshed Violations. So a rule you had just turned on showed a green "0 violations". Until SwiftLint finishes, or when it fails, Rule Detail, the Dashboard and Export Report say that their counts are from before
 - Opening Violations while SwiftLint is running waits for that run instead of starting it over (#402). If the workspace's `.swiftlint.yml`, or a local file it pulls in, has changed since that run started, it does start over. While a first analysis runs, the Dashboard and Export Report say so, and no longer send you to Violations to start one
 - With two Explorer windows on Violations, both show what an analysis found, or that it failed (#397). Only the window that started the last one did

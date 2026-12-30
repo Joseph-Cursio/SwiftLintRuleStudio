@@ -18,8 +18,8 @@ struct OutdatedPreviewError: LocalizedError {
 }
 
 extension YAMLConfigurationEngine.ConfigDiff {
-    /// Whether someone who has reviewed `other` has reviewed this. What neither shows, such as a comment inside a
-    /// list, can differ: a save keeps what the file has.
+    /// Whether someone who has reviewed `other` has reviewed this. The texts are the file as it is and as a save
+    /// leaves it, so an edit to a comment counts too: the change can take that comment along.
     func showsTheSame(as other: Self) -> Bool {
         before == other.before && after == other.after && changes == other.changes
     }

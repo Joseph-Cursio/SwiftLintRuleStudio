@@ -38,8 +38,8 @@ class ConfigVersionHistoryViewModel {
         get { error != nil }
         set { if !newValue { error = nil } }
     }
-    var showRestoreConfirmation: Bool = false
-    var backupToRestore: ConfigBackup?
+    /// The version being restored, reviewed before it replaces the configuration.
+    let restorePreview = ConfigChangePreview(name: "the version being restored")
     /// Backups an earlier version left in the project folder, beside the configuration.
     var legacyBackupCount: Int = 0
     /// The folder the app keeps this configuration's backups in, once it exists.
@@ -170,28 +170,52 @@ class ConfigVersionHistoryViewModel {
         currentDiff = nil
     }
 
-    func confirmRestore(_ backup: ConfigBackup) {
-        backupToRestore = backup
-        showRestoreConfirmation = true
-    }
-
-    func restoreVersion() {
-        guard let backup = backupToRestore, let configPath else { return }
+    /// Shows what restoring the version would change in the file as it is now. Nothing is written yet.
+    func previewRestore(_ backup: ConfigBackup) {
+        guard let configPath else { return }
         do {
-            try service.restoreBackup(backup, to: configPath)
-            error = nil
-            // The current configuration just changed, so a comparison with it is out of date.
-            clearComparison()
-            // Reload backups list (new safety backup was created)
-            loadBackups()
-            NotificationCenter.default.post(
-                name: .configurationDidRestore,
-                object: nil
-            )
+            try restorePreview.show { [weak self, service] in
+                let diff = try service.diffRestoring(backup, over: configPath)
+                return PreparedConfigChange(
+                    diff: diff,
+                    note: Self.restoreNote(for: backup, over: configPath, showing: diff),
+                    isNeeded: diff.before != diff.after
+                ) {
+                    try service.restoreBackup(backup, to: configPath)
+                    self?.didRestore()
+                }
+            }
         } catch {
             self.error = error
         }
-        backupToRestore = nil
+    }
+
+    private static func restoreNote(
+        for backup: ConfigBackup,
+        over configPath: URL,
+        showing diff: YAMLConfigurationEngine.ConfigDiff
+    ) -> String {
+        guard diff.before != diff.after else {
+            return "Your .swiftlint.yml is the same as the version from \(backup.formattedDate)."
+        }
+        var note = "This restores the version from \(backup.formattedDate)."
+        note += FileManager.default.fileExists(atPath: configPath.path)
+            ? " Version History keeps the current file."
+            : " The project has no .swiftlint.yml now, so this creates it."
+        guard diff.changes == nil else { return note }
+        return note + " One of the two versions can't be read as a configuration, so only the text is compared."
+    }
+
+    private func didRestore() {
+        error = nil
+        // The current configuration just changed, so a comparison with it is out of date.
+        clearComparison()
+        // Reload backups list (new safety backup was created)
+        loadBackups()
+        NotificationCenter.default.post(
+            name: .configurationDidRestore,
+            object: nil
+        )
     }
 
     func pruneOld(keepCount: Int = 10) {

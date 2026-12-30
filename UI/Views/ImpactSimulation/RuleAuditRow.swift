@@ -149,6 +149,7 @@ struct RuleAuditRow: View {
                 .accessibilityLabel(rowAccessibilityLabel)
                 .accessibilityHint(accessibilityHint)
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .accessibilityActions {
                     if isExpandable {
                         Button(isExpanded ? "Collapse details" : "Expand details", action: onToggleExpand)

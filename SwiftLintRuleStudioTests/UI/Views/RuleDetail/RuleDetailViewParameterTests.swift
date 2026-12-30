@@ -158,7 +158,7 @@ struct RuleDetailViewParameterTests {
             let inspector = try result.view.inspect()
             return (
                 (try? inspector.find(text: "Discard")) != nil,
-                (try? inspector.find(text: "Save")) != nil
+                (try? inspector.find(text: "Save\u{2026}")) != nil
             )
         }
 

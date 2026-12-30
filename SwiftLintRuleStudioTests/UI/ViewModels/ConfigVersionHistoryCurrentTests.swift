@@ -108,18 +108,24 @@ struct ConfigVersionHistoryCurrentTests {
     }
 
     @Test("Restoring clears the comparison, which the restore made out of date")
-    func testRestoreClearsComparison() {
+    func testRestoreClearsComparison() throws {
         let older = makeBackup(timestamp: Date(timeIntervalSince1970: 1_000))
         let newer = makeBackup(timestamp: Date(timeIntervalSince1970: 2_000))
         let viewModel = ConfigVersionHistoryViewModel(
-            service: SpyVersionHistoryService(backups: [older, newer]),
+            service: SpyVersionHistoryService(
+                backups: [older, newer],
+                diffResult: YAMLConfigurationEngine.ConfigDiff(
+                    addedRules: [], removedRules: [], modifiedRules: [], before: "a", after: "b"
+                )
+            ),
             configPath: Self.configPath
         )
         viewModel.selectForComparison(older)
         viewModel.selectForComparison(newer)
-        viewModel.confirmRestore(newer)
+        viewModel.previewRestore(newer)
+        #expect(viewModel.currentDiff != nil)
 
-        viewModel.restoreVersion()
+        try viewModel.restorePreview.save()
 
         #expect(viewModel.selectedBackup == nil && viewModel.comparisonBackup == nil && viewModel.currentDiff == nil)
     }

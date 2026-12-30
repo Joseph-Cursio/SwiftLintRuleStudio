@@ -19,11 +19,8 @@ extension RuleStudioWorld {
         try change {
             let preview = try manager.diff(applying: template, to: files.config)
             try manager.applyTemplate(template, to: files.config)
+            try requireSaved(as: preview)
             try readBack()
-            let saved = try YAMLConfigurationEngine.serialize(requireConfig())
-            guard saved == preview.after else {
-                throw StepFailure("The preview showed:\n\(preview.after)\nThe app saved:\n\(saved)")
-            }
         }
     }
 }

@@ -200,6 +200,21 @@ extension SwiftLintRuleStudioUITests {
         return current
     }
 
+    /// Saves the change that Rule Detail's Save is showing, and closes the message that says so.
+    ///
+    /// Uses the button's own shortcut, ⌘↩: the 700×500 preview can hang off the bottom of the display,
+    /// and XCUITest won't click a button it reports as outside every screen.
+    func saveThePreviewedChange(in app: XCUIApplication, _ window: XCUIElement) {
+        let preview = window.sheets.firstMatch
+        XCTAssertTrue(
+            preview.buttons["Save Changes"].waitForExistence(timeout: 5), "Save should show the change first"
+        )
+        app.typeKey(.return, modifierFlags: .command)
+        let saved = app.buttons["OK"].firstMatch
+        XCTAssertTrue(saved.waitForExistence(timeout: 10), "The app should say that it saved")
+        saved.click()
+    }
+
     /// Markers unique to each sidebar destination, used to prove navigation landed.
     enum Marker {
         static let rules = [

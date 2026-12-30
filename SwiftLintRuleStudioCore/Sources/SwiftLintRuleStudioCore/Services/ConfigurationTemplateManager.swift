@@ -213,20 +213,26 @@ public class ConfigurationTemplateManager: ConfigurationTemplateManagerProtocol 
         let replacement = try YAMLConfigurationEngine.parse(template.yamlContent)
         return YAMLConfigurationEngine.diff(
             from: current,
-            to: ConfigTreeDiscovery.knowingLinkedRules(replacement, at: configPath)
+            to: ConfigTreeDiscovery.knowingLinkedRules(replacement, at: configPath),
+            savedTo: configPath,
+            keepingLayoutOf: Self.layout(of: template)
         )
     }
 
     /// The template's comments and layout stay, as those of an imported file do. A project with no file yet gets one.
     public func applyTemplate(_ template: ConfigurationTemplate, to configPath: URL) throws {
-        let text = template.yamlContent
         try YAMLConfigurationEngine.save(
-            YAMLConfigurationEngine.parse(text),
+            YAMLConfigurationEngine.parse(template.yamlContent),
             to: configPath,
-            keepingLayoutOf: .text(text.hasSuffix("\n") ? text : text + "\n"),
+            keepingLayoutOf: Self.layout(of: template),
             backups: backups,
             now: now
         )
+    }
+
+    private static func layout(of template: ConfigurationTemplate) -> YAMLConfigurationEngine.LayoutSource {
+        let text = template.yamlContent
+        return .text(text.hasSuffix("\n") ? text : text + "\n")
     }
 
     public func saveAsTemplate(

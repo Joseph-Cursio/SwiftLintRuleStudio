@@ -208,7 +208,12 @@ public class PRCommentGenerator: PRCommentGeneratorProtocol {
 
         // No changes case
         if !diff.hasChanges {
-            lines.append("*No changes to SwiftLint configuration.*")
+            // Without a summary, one of the two can't be read as a configuration.
+            lines.append(
+                diff.changes == nil && diff.before != diff.after
+                    ? "*The text of the configuration differs. Its rules couldn't be compared.*"
+                    : "*No changes to SwiftLint configuration.*"
+            )
             lines.append("")
         }
 

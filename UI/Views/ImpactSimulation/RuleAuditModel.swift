@@ -19,7 +19,8 @@ final class RuleAuditModel {
     var expandedRuleId: String?
     var totalSwiftFiles: Int
     var auditDuration: TimeInterval
-    var isEnabling = false
+    /// The rules being enabled, reviewed before they are saved.
+    let preview = ConfigChangePreview(name: "the rules being enabled")
     var showError = false
     var errorMessage: String?
     /// Runs the audit, so a new run, a workspace change or leaving the view can cancel it.
@@ -35,5 +36,11 @@ final class RuleAuditModel {
         self.selectedRules = selectedRules
         self.totalSwiftFiles = totalSwiftFiles
         self.auditDuration = auditDuration
+    }
+
+    /// Shows the rules that were just enabled as on, and no longer selected.
+    func markEnabled(_ ruleIds: Set<String>) {
+        auditEntries = RuleAuditView.markEntriesEnabled(in: auditEntries, ruleIds: ruleIds)
+        selectedRules.subtract(ruleIds)
     }
 }

@@ -39,10 +39,7 @@ struct RuleBrowserListView: View {
                     onEnableAll: enableSelectedRules,
                     onDisableAll: disableSelectedRules,
                     onSetSeverity: setSeverityForSelected,
-                    onPreview: {},
-                    onClearSelection: {
-                        viewModel.clearSelection()
-                    }
+                    onClearSelection: viewModel.clearSelection
                 )
             }
             rulesListSection

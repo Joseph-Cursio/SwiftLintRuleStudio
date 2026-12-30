@@ -36,7 +36,15 @@ extension YAMLConfigurationEngine {
     /// result to the same value as `serialize(_:)`; otherwise this returns `serialize(_:)`. A section that uses
     /// another's anchor is copied too, unless the anchor is gone or stands for something else by now.
     /// A file left with comments but no settings is the same as the `{}` regenerated for it.
+    ///
+    /// A file with Windows line endings keeps them.
     static func serialize(_ config: YAMLConfig, preservingLayoutOf existing: String?) throws -> String {
+        if let existing, existing.contains("\r\n") {
+            let edited = try serialize(
+                config, preservingLayoutOf: existing.replacingOccurrences(of: "\r\n", with: "\n")
+            )
+            return edited.replacingOccurrences(of: "\n", with: "\r\n")
+        }
         let regenerated = try serializeWithoutComments(config)
         guard let existing else { return reinsertComments(into: regenerated, config: config) }
         for aliases in LayoutPreservingEdit.Aliases.allCases {

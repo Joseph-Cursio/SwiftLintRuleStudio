@@ -16,14 +16,13 @@ extension RuleBrowserViewModel {
     func saveBulkChanges() throws {
         guard let reviewed = bulkDiff, let (change, yamlEngine) = previewed else { return }
         try yamlEngine.load()
-        let current = yamlEngine.getConfig()
-        var config = current
+        var config = yamlEngine.getConfig()
         let note = try change.apply(to: &config, rules: ruleRegistry.rules)
         let diff = yamlEngine.generateDiff(proposedConfig: config)
 
         if diff.showsTheSame(as: reviewed) {
             try yamlEngine.save(config: config, createBackup: true)
-        } else if diff.before != diff.after || config.turnsOnRuleOffInItsSettings(in: current) {
+        } else if diff.before != diff.after {
             let outdated = OutdatedPreviewError()
             show(diff, note: [outdated.localizedDescription, note].compactMap(\.self).joined(separator: "\n\n"))
             throw outdated
@@ -37,14 +36,6 @@ extension RuleBrowserViewModel {
             object: nil,
             userInfo: ["bulkChange": true]
         )
-    }
-}
-
-private extension YAMLConfigurationEngine.YAMLConfig {
-    /// Whether this turns on a rule that `current` has off in its own settings, as in `force_cast: false`. A diff's
-    /// text leaves those settings out, so it doesn't show the change.
-    func turnsOnRuleOffInItsSettings(in current: Self) -> Bool {
-        current.rules.contains { ruleId, settings in !settings.enabled && rules[ruleId]?.enabled != false }
     }
 }
 

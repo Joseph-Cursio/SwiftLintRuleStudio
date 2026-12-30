@@ -30,6 +30,7 @@ extension RuleStudioWorld {
         let service = try importService()
         try change {
             try service.applyImport(preview: preview, mode: mode, to: files.config)
+            if let diff = preview.diffs[mode] { try requireSaved(as: diff) }
             try readBack()
         }
     }

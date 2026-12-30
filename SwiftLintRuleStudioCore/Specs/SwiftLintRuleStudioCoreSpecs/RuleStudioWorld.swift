@@ -279,11 +279,23 @@ final class RuleStudioWorld {
         }
     }
 
-    /// Saves `changed` over the file as the app does, with a backup, then reads the file back.
+    /// Saves `changed` over the file as the app does, with a backup, then reads the file back. A preview that shows
+    /// something other than what is saved fails the step.
     func save(_ changed: YAMLConfigurationEngine.YAMLConfig) throws {
         try requireRunning()
+        let preview = try YAMLConfigurationEngine.diff(from: requireConfig(), to: changed, savedTo: files.config)
         try YAMLConfigurationEngine.save(changed, to: files.config, backups: backups, now: .fixed(now))
+        try requireSaved(as: preview)
         try readBack()
+    }
+
+    /// Throws unless the file is now what `preview` said it would be.
+    func requireSaved(as preview: YAMLConfigurationEngine.ConfigDiff) throws {
+        let saved = try String(contentsOf: files.config, encoding: .utf8)
+        // The preview leaves out a line break that a save adds at the end, when nothing else changes.
+        guard saved == preview.after || saved == preview.after + "\n" else {
+            throw StepFailure("The preview showed:\n\(preview.after)\nThe app saved:\n\(saved)")
+        }
     }
 
     /// Takes the file as the app left it on disk. The file before it is kept for the change summary.

@@ -62,9 +62,7 @@ extension SwiftLintRuleStudioUITests {
         let save = findElement(in: window, identifier: "RuleDetailSaveButton")
         XCTAssertTrue(save.waitForExistence(timeout: 5) && save.isEnabled, "Turning the rule on should offer Save")
         save.click()
-        let saved = app.buttons["OK"].firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 10), "The app should say that it saved")
-        saved.click()
+        saveThePreviewedChange(in: app, window)
 
         // One is "violation", none is "violations".
         XCTAssertTrue(

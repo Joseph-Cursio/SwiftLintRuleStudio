@@ -17,6 +17,8 @@ class VersionCompatibilityViewModel {
     var isChecking: Bool = false
     var error: Error?
     var currentVersion: String?
+    /// The renames being made, reviewed before they are saved.
+    let preview = ConfigChangePreview(name: "the renamed rules")
 
     /// The in-flight compatibility check, if any. Cancelled and replaced on
     /// re-invocation so a superseded run cannot overwrite the newer one's result.
@@ -68,31 +70,57 @@ class VersionCompatibilityViewModel {
         }
     }
 
-    func applyRenaming(_ rule: RenamedRuleInfo) {
-        guard let configPath else { return }
+    /// Shows what renaming the rule would change in the file, before anything is saved.
+    func previewRenaming(_ rule: RenamedRuleInfo) {
+        previewRenaming([rule])
+    }
 
+    /// The same for every renamed rule in the report, in one save.
+    func previewAllFixes() {
+        guard let report else { return }
+        previewRenaming(report.renamedRules)
+    }
+
+    private func previewRenaming(_ renamed: [RenamedRuleInfo]) {
+        guard let configPath, !renamed.isEmpty else { return }
         do {
-            var config = try YAMLConfigurationEngine.loadConfig(at: configPath)
-            // The rule configurations and all four rule lists, as the migration assistant does.
-            config.renameRule(rule.oldRuleId, to: rule.newRuleId)
-            try YAMLConfigurationEngine.save(config, to: configPath)
-            NotificationCenter.default.post(
-                name: .ruleConfigurationDidChange,
-                object: nil,
-                userInfo: ["renamedRuleId": rule.newRuleId]
-            )
-
-            // Re-run check
-            checkCompatibility()
+            try preview.show { [weak self] in
+                try Self.prepareRenaming(renamed, in: configPath) { self?.checkCompatibility() }
+            }
         } catch {
             self.error = error
         }
     }
 
-    func applyAllFixes() {
-        guard let report else { return }
-        for renamed in report.renamedRules {
-            applyRenaming(renamed)
+    /// What the renames would write, to review first.
+    private static func prepareRenaming(
+        _ renamed: [RenamedRuleInfo],
+        in configPath: URL,
+        onRenamed: @escaping () -> Void
+    ) throws -> PreparedConfigChange {
+        guard FileManager.default.fileExists(atPath: configPath.path) else { throw YAMLConfigError.fileNotFound }
+        let current = try ConfigTreeDiscovery.loadConfigKnowingLinkedRules(at: configPath)
+        var config = current
+        for rule in renamed {
+            // The rule configurations and all four rule lists, as the migration assistant does.
+            config.renameRule(rule.oldRuleId, to: rule.newRuleId)
+        }
+        // Saving a file SwiftLint rejects is refused, so say so before the preview rather than after.
+        guard !config.hasOnlyRulesConflict else { throw YAMLConfigError.onlyRulesConflict }
+        let diff = YAMLConfigurationEngine.diff(from: current, to: config, savedTo: configPath)
+        return PreparedConfigChange(
+            diff: diff,
+            note: diff.before == diff.after ? "Your .swiftlint.yml has the new names already." : nil,
+            isNeeded: diff.before != diff.after,
+            whenNotNeeded: onRenamed
+        ) { [config] in
+            try YAMLConfigurationEngine.save(config, to: configPath)
+            NotificationCenter.default.post(
+                name: .ruleConfigurationDidChange,
+                object: nil,
+                userInfo: ["renamedRuleIds": renamed.map(\.newRuleId)]
+            )
+            onRenamed()
         }
     }
 }

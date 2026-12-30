@@ -72,7 +72,7 @@ extension RuleAuditContent {
 
     private func enableAllSafeButton(safeCount: Int) -> some View {
         Button {
-            selectAndEnableAllSafeRules()
+            enableAllSafeRules()
         } label: {
             VStack(spacing: 6) {
                 Text("Enable All Safe Rules")
@@ -88,7 +88,7 @@ extension RuleAuditContent {
             .frame(width: 160, height: 70)
         }
         .buttonStyle(.borderedProminent)
-        .disabled(safeCount == 0 || model.isEnabling)
+        .disabled(safeCount == 0)
         .accessibilityIdentifier("EnableAllSafeRulesButton")
     }
 
@@ -221,8 +221,12 @@ extension RuleAuditContent {
             Spacer()
 
             if !model.selectedRules.isEmpty {
-                Text("\(model.selectedRules.count) rules selected")
+                Text("\(model.selectedRules.count) rule\(model.selectedRules.count == 1 ? "" : "s") selected")
                     .foregroundStyle(.secondary)
+
+                Button("Enable Selected", action: enableSelectedRules)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("EnableSelectedRulesButton")
             }
         }
         .font(.caption)

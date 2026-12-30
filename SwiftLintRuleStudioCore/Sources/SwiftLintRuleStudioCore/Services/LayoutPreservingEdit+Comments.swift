@@ -9,6 +9,35 @@ import Foundation
 import SwiftLintCLISeam
 
 extension LayoutPreservingEdit {
+    /// The comment at the end of `line`, a `key: value` on its own, with the space before it. Empty without one, and
+    /// when the value goes on below in quotes or braces, where the line alone doesn't say what is a comment.
+    ///
+    /// A `#` in quotes starts no comment, so it is the first one that can go without a change to the value.
+    static func endComment(of line: String) -> String {
+        // An alias has no value without the line its anchor is on. Its name has no spaces.
+        if let colon = colon(in: line),
+           let alias = line[colon.upperBound...].range(of: #"^\s*\*\S+"#, options: .regularExpression) {
+            let rest = line[alias.upperBound...]
+            return rest.drop(while: \.isWhitespace).hasPrefix("#") ? String(rest) : ""
+        }
+        guard line.contains("#"), let value = load(line) else { return "" }
+        for hash in line.indices where line[hash] == "#" {
+            let before = line[..<hash]
+            let kept = before.reversed().drop(while: \.isWhitespace).count
+            guard kept > 0, kept < before.count else { continue }
+            let start = line.index(line.startIndex, offsetBy: kept)
+            if let rest = load(String(line[..<start])), sameValue(rest, value) {
+                return String(line[start...])
+            }
+        }
+        return ""
+    }
+
+    /// Whether `yaml` is a configuration with no settings: `{}`, or a file with nothing in it.
+    static func isEmptyConfiguration(_ yaml: String) -> Bool {
+        (try? YAMLConfigurationEngine.parse(yaml)) == YAMLConfigurationEngine.YAMLConfig()
+    }
+
     /// The sections of `regenerated`, which has no comments, each below the one that `comments` has for its key.
     static func sections(of regenerated: String, below comments: [String: String]) -> [LayoutSection]? {
         // An empty configuration is regenerated as `{}`, which has no sections.

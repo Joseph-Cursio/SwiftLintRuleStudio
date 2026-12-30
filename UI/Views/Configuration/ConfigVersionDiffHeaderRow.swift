@@ -31,7 +31,7 @@ struct ConfigVersionHistoryEmptyState: View {
 /// swaps them.
 ///
 /// Takes the two labels and the swap action rather than the view model, so it does not rebuild
-/// when anything else on the model changes — the backup list, the restore confirmation, the load
+/// when anything else on the model changes — the backup list, the restore preview, the load
 /// state.
 struct ConfigVersionDiffHeaderRow: View {
     let before: String?

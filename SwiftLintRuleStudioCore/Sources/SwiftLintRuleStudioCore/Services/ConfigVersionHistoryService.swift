@@ -130,7 +130,15 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
     ) throws -> YAMLConfigurationEngine.ConfigDiff {
         let firstContent = try String(contentsOf: first.path, encoding: .utf8)
         let secondContent = try String(contentsOf: second.path, encoding: .utf8)
+        return try Self.diff(from: firstContent, to: secondContent, of: configPath)
+    }
 
+    /// The difference between two texts of the configuration at `configPath`. Throws when one can't be read as one.
+    static func diff(
+        from firstContent: String,
+        to secondContent: String,
+        of configPath: URL
+    ) throws -> YAMLConfigurationEngine.ConfigDiff {
         // Both backups are already strings. This used to create a temporary directory, write
         // each string into the same file in turn, and construct an engine per write to read it
         // back — two filesystem round trips to reach a pure parse.
@@ -184,6 +192,31 @@ public final class ConfigVersionHistoryService: ConfigVersionHistoryServiceProto
 
     public func backupsFolder(for configPath: URL) -> URL? {
         backups.directory(for: configPath)
+    }
+}
+
+public extension ConfigVersionHistoryServiceProtocol {
+    /// What restoring `backup` would change in the configuration at `configPath`.
+    ///
+    /// A file that can't be read as a configuration can be the very reason to restore one, so then the difference is
+    /// in the text alone, with no ``YAMLConfigurationEngine/ConfigDiff/changes``. A file that isn't there is an
+    /// empty text, by which SwiftLint goes by its defaults.
+    func diffRestoring(
+        _ backup: ConfigBackup,
+        over configPath: URL
+    ) throws -> YAMLConfigurationEngine.ConfigDiff {
+        let current = ConfigBackup(id: "current", path: configPath, timestamp: .now, fileSize: 0)
+        if let diff = try? diffBetween(current, backup, of: configPath) { return diff }
+        let restored = try loadBackup(backup)
+        if !FileManager.default.fileExists(atPath: configPath.path),
+           let diff = try? ConfigVersionHistoryService.diff(from: "", to: restored, of: configPath) { return diff }
+        return YAMLConfigurationEngine.ConfigDiff(
+            addedRules: [],
+            removedRules: [],
+            modifiedRules: [],
+            before: (try? String(contentsOf: configPath, encoding: .utf8)) ?? "",
+            after: restored
+        )
     }
 }
 

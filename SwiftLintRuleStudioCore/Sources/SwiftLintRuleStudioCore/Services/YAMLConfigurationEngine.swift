@@ -142,6 +142,8 @@ public class YAMLConfigurationEngine {
         public let changes: ConfigChangeSummary?
         /// What each side knows of the configs it pulls in, which its text doesn't say.
         var links = (before: YAMLConfig(), after: YAMLConfig())
+        /// The two sides as ``changes`` was worked out from them, where that isn't ``before`` and ``after``.
+        var summarized: (before: String, after: String)?
 
         public var hasChanges: Bool {
             !addedRules.isEmpty || !removedRules.isEmpty || !modifiedRules.isEmpty
@@ -239,10 +241,11 @@ public class YAMLConfigurationEngine {
     /// A forwarder onto `diff(from:to:)`, kept because `YAMLConfigurationEngineProtocol`
     /// requires it and the two view models that depend on that protocol call it this way.
     public func generateDiff(proposedConfig: YAMLConfig) -> ConfigDiff {
-        Self.diff(from: currentConfig, to: proposedConfig)
+        Self.diff(from: currentConfig, to: proposedConfig, savedTo: configPath)
     }
 
-    /// The difference between two configurations.
+    /// The difference between two configurations, each written out anew, so without most of its comments. For a
+    /// change to be saved, ``diff(from:to:savedTo:keepingLayoutOf:)`` shows those too.
     ///
     /// A total function of its two arguments: no file, no engine, no order dependence beyond
     /// which side is "before". It read one stored property, `currentConfig`, which every
@@ -348,11 +351,7 @@ public class YAMLConfigurationEngine {
         now: DateProvider = .system
     ) throws -> String {
         try validated(config)
-        let layout: String? = switch layoutSource {
-        case .fileBeingReplaced: try? String(contentsOf: url, encoding: .utf8)
-        case .text(let text): text
-        }
-        let yamlContent = try serialize(config, preservingLayoutOf: layout)
+        let yamlContent = try textToSave(config, to: url, keepingLayoutOf: layoutSource)
         if createBackup {
             try backups.backUp(url, at: now())
         }

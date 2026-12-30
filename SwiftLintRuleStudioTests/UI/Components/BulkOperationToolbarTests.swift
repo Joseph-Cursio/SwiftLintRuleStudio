@@ -21,7 +21,6 @@ struct BulkOperationToolbarTests {
                 onEnableAll: {},
                 onDisableAll: {},
                 onSetSeverity: { _ in },
-                onPreview: {},
                 onClearSelection: {}
             )
         }
