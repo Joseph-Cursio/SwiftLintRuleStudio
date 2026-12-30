@@ -59,9 +59,6 @@ struct OnboardingManagerIntegrationTests {
         // Swift Testing gives each test a fresh struct instance;
         // isolated UserDefaults ensures no shared state
         let userDefaults = IsolatedUserDefaults.create(for: "testPersistenceAcrossInstances")
-        defer {
-            IsolatedUserDefaults.cleanup(userDefaults)
-        }
 
         // First container instance with isolated UserDefaults
         let (hasCompleted1, hasCompleted2, hasManager2) = try await withContainer(
@@ -177,9 +174,6 @@ struct OnboardingManagerIntegrationTests {
         // Use isolated UserDefaults for complete test isolation
         // Swift Testing ensures each test runs independently with no shared state
         let userDefaults = IsolatedUserDefaults.create(for: "testContentViewFlow")
-        defer {
-            IsolatedUserDefaults.cleanup(userDefaults)
-        }
 
         let (beforeCompleted, beforeStep, afterCompleted, afterStep, hasManager2) = try await withContainer(
             userDefaults: userDefaults

@@ -70,8 +70,8 @@ struct DependencyContainerTests {
     // MARK: - Service Injection
 
     @Test("the workspace manager goes by what the backend's SwiftLint does, also one that was made before")
-    func testMutualReferencesReachWorkspaceManager() throws {
-        let defaults = try #require(UserDefaults(suiteName: "DependencyContainerTests-\(UUID().uuidString)"))
+    func testMutualReferencesReachWorkspaceManager() {
+        let defaults = IsolatedUserDefaults.create(for: "DependencyContainer")
         let made = WorkspaceManager(userDefaults: defaults)
         let container = DependencyContainer(
             swiftLintCLI: MockSwiftLintCLIActor(mutualReferences: .usedOnEveryRun),
@@ -102,10 +102,8 @@ struct DependencyContainerTests {
     }
 
     @Test("DependencyContainer forwards custom UserDefaults to WorkspaceManager and OnboardingManager")
-    func testCustomUserDefaults() throws {
-        let suiteName = "DependencyContainerTests.\(UUID().uuidString)"
-        let customDefaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { customDefaults.removePersistentDomain(forName: suiteName) }
+    func testCustomUserDefaults() {
+        let customDefaults = IsolatedUserDefaults.create(for: "DependencyContainer")
 
         let container = DependencyContainer(
             swiftLintCLI: MockSwiftLintCLIActor(),

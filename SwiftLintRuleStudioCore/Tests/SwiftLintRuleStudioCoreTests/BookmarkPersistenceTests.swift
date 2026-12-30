@@ -12,16 +12,15 @@
 
 import Foundation
 @testable import SwiftLintRuleStudioCore
+import SwiftLintRuleStudioCoreTestSupport
 import Testing
 
 @Suite("Security-scoped bookmark persistence")
 struct BookmarkPersistenceTests {
 
     /// An isolated defaults suite, so these never touch the real app's state.
-    private static func makeIsolatedDefaults() throws -> (UserDefaults, String) {
-        let suiteName = "SwiftLintRuleExplorerTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        return (defaults, suiteName)
+    private static func makeIsolatedDefaults() -> UserDefaults {
+        IsolatedUserDefaults.create(for: "BookmarkPersistence")
     }
 
     private static func makeTempDirectory() throws -> URL {
@@ -34,8 +33,7 @@ struct BookmarkPersistenceTests {
 
     @Test("A saved bookmark resolves back to the same directory")
     func savedBookmarkResolves() throws {
-        let (defaults, suiteName) = try Self.makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = Self.makeIsolatedDefaults()
 
         let directory = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -51,9 +49,8 @@ struct BookmarkPersistenceTests {
     }
 
     @Test("An unknown path resolves to nothing")
-    func unknownPathResolvesToNil() throws {
-        let (defaults, suiteName) = try Self.makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+    func unknownPathResolvesToNil() {
+        let defaults = Self.makeIsolatedDefaults()
 
         let store = UserDefaultsBookmarkStore(userDefaults: defaults)
 
@@ -62,8 +59,7 @@ struct BookmarkPersistenceTests {
 
     @Test("Bookmarks survive a new store over the same defaults")
     func bookmarksSurviveRelaunch() throws {
-        let (defaults, suiteName) = try Self.makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = Self.makeIsolatedDefaults()
 
         let directory = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -80,8 +76,7 @@ struct BookmarkPersistenceTests {
 
     @Test("Saving two workspaces keeps both resolvable")
     func multipleBookmarksCoexist() throws {
-        let (defaults, suiteName) = try Self.makeIsolatedDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = Self.makeIsolatedDefaults()
 
         let first = try Self.makeTempDirectory()
         let second = try Self.makeTempDirectory()
@@ -100,12 +95,8 @@ struct BookmarkPersistenceTests {
 
     @Test("A store on separate defaults sees nothing")
     func storesAreIsolatedByDefaults() throws {
-        let (defaultsA, suiteA) = try Self.makeIsolatedDefaults()
-        let (defaultsB, suiteB) = try Self.makeIsolatedDefaults()
-        defer {
-            defaultsA.removePersistentDomain(forName: suiteA)
-            defaultsB.removePersistentDomain(forName: suiteB)
-        }
+        let defaultsA = Self.makeIsolatedDefaults()
+        let defaultsB = Self.makeIsolatedDefaults()
 
         let directory = try Self.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

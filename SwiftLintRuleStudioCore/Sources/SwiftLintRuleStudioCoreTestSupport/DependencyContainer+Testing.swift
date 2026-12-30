@@ -22,9 +22,7 @@ public extension DependencyContainer {
         gitBranchDiffService: GitBranchDiffServiceProtocol? = nil
     ) -> DependencyContainer {
         // Create isolated UserDefaults if not provided
-        let testUserDefaults = userDefaults
-            ?? UserDefaults(suiteName: "test.DependencyContainer.\(UUID().uuidString)")
-            ?? .standard
+        let testUserDefaults = userDefaults ?? IsolatedUserDefaults.create(for: "DependencyContainer")
 
         // Create OnboardingManager with isolated UserDefaults if not provided
         let testOnboardingManager = onboardingManager ?? OnboardingManager(userDefaults: testUserDefaults)
