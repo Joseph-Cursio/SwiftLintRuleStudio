@@ -287,10 +287,13 @@ final class RuleStudioWorld {
     }
 
     /// Takes the file as the app left it on disk. The file before it is kept for the change summary.
-    func readBack() throws {
+    ///
+    /// Whichever screen changed it has the app post `change`, which the specs can't reach, so this does it instead.
+    func readBack(after change: Notification.Name = .ruleConfigurationDidChange) throws {
         let before = config
         try write(String(contentsOf: files.config, encoding: .utf8))
         previous = before
+        runningApp?.changes.post(name: change, object: nil)
     }
 
     /// The whole file as it is on disk, for a step that compares it.

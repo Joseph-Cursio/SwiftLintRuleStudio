@@ -81,6 +81,12 @@ public final class RemoteConfigFetches {
         finished(lint)
     }
 
+    /// The workspace's `.swiftlint.yml` and the local files it pulls in, by path, with what each holds. A file that
+    /// isn't there is left out.
+    static func localSources(in workspaceRoot: URL) -> [String: Data] {
+        sources(of: graph(in: workspaceRoot))
+    }
+
     private static func key(for workspaceRoot: URL) -> String {
         workspaceRoot.standardizedFileURL.path
     }

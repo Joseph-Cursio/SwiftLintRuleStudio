@@ -48,6 +48,7 @@ struct SwiftLintRuleExplorerApp: App {
             swiftLintCLI: backend, ruleRegistry: registry, cacheManager: cacheManager,
             workspaceManager: workspaceManager
         )
+        container.automaticAnalysis.start()
 
         _ruleRegistry = State(initialValue: registry)
         _dependencyContainer = State(initialValue: container)

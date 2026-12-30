@@ -123,6 +123,19 @@ struct ExportReportLoadTests {
         #expect(try !isExportDisabled())
     }
 
+    @Test("while SwiftLint runs, or once it has failed, the form says so")
+    func notes() {
+        #expect(ExportReportContent.notAnalyzedNote(.idle) == Self.notAnalyzed)
+        #expect(ExportReportContent.outOfDateNote(.idle) == nil)
+        // Opening Violations isn't what an analysis under way needs (issue #402).
+        #expect(!ExportReportContent.notAnalyzedNote(.running).contains("Open Violations"))
+        #expect(ExportReportContent.outOfDateNote(.running)?.contains("from before") == true)
+        let failed = AutomaticAnalysis.State.failed("No disk space")
+        for note in [ExportReportContent.notAnalyzedNote(failed), ExportReportContent.outOfDateNote(failed)] {
+            #expect(note?.contains("Open Violations to see why") == true)
+        }
+    }
+
     @Test("a project that was analyzed and has no violations still says that there are 0")
     func cleanProject() async throws {
         let storage = try await ViolationStorageTestHelpers.createIsolatedStorage()

@@ -61,6 +61,7 @@ So far:
 - [health/health_score.feature](Features/health/health_score.feature): the grade of each score, what raises and lowers each of its five parts, and which recommendations appear.
 - [auditing/rule_audit.feature](Features/auditing/rule_audit.feature): which violations Rule Audit counts for a rule that is off, which rules it calls safe, and when it counts nothing and says why.
 - [violations/marking_violations.feature](Features/violations/marking_violations.feature): which violations are listed after an analysis, how long a violation stays suppressed or resolved, how the user takes that back, and what the Dashboard and Rule Detail count.
+- [violations/running_swiftlint.feature](Features/violations/running_swiftlint.feature): when the app runs SwiftLint without being asked, so that those counts follow each change to the `.swiftlint.yml`.
 - [workspaces/opening_projects.feature](Features/workspaces/opening_projects.feature): which folders the app opens, what Recent Workspaces lists, when the app offers to create a `.swiftlint.yml`, and what it asks about unsaved changes when the user opens another project or quits.
 
 The parser and runner are [SwiftGherkin](https://github.com/Joseph-Cursio/SwiftGherkin)'s, not Cucumber's: a package with no dependencies of its own, which only the specs' target uses, so neither the app nor the `SwiftLintInProcessBackend` package fetches it. It reads English keywords only, and its step phrases are a subset of Cucumber Expressions (STEPS.md says which). It is stricter than Cucumber wherever a slip would let a scenario pass having checked nothing: a scenario with no steps fails, an outline needs at least one example row, and a line under a Scenario, Background or Examples that looks like a step or keyword written wrongly (`then` in lower case, `Scenario` without its colon) is a parse error, not description.
@@ -85,4 +86,4 @@ Import Config's scenarios about links fetch from `StandInWeb.swift`, not the web
 
 Branch Diff's scenarios run the real `git`, in a repository `ScenarioRepository.swift` makes in the scenario's own folder.
 
-The scenarios about violations give SwiftLint's report themselves, and the same stand-in hands it to the app. The database is the app's own, in the scenario's folder.
+The scenarios about violations give SwiftLint's report themselves, and the same stand-in hands it to the app. Those about when SwiftLint runs give the project's Swift files instead, as for Rule Audit, so that the report follows the `.swiftlint.yml`. Each screen that changes the file has to tell the app so. The specs can't reach the screens and do it for them, so a screen that forgets isn't noticed here. The database is the app's own, in the scenario's folder.

@@ -41,9 +41,14 @@ private final class ControllableWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     var isAnalyzing: Bool { analyzing.value }
     var isAnalyzingPublisher: AnyPublisher<Bool, Never> { analyzing.eraseToAnyPublisher() }
     var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { Just(nil).eraseToAnyPublisher() }
+    var outcomePublisher: AnyPublisher<AnalysisOutcome, Never> { Empty().eraseToAnyPublisher() }
 
     func analyze(workspace _: Workspace, configPath _: URL?) throws -> AnalysisResult {
         AnalysisResult(violations: [], filesAnalyzed: 0, duration: 0, startedAt: .now, completedAt: .now)
+    }
+
+    func analyzeUnlessRunning(workspace: Workspace, configPath: URL?) throws -> AnalysisResult {
+        try analyze(workspace: workspace, configPath: configPath)
     }
 }
 
@@ -110,9 +115,12 @@ struct RuleDetailViewViolationCountTests {
         await UIAsyncTestHelpers.waitForConditionOnMainActor(timeout: 3.0) { count.state == expected }
     }
 
-    private static func texts(for state: RuleViolationCount.State) throws -> [String] {
+    private static func texts(
+        for state: RuleViolationCount.State,
+        analysis: AutomaticAnalysis.State = .idle
+    ) throws -> [String] {
         try RuleDetailView(rule: rule)
-            .violationsCountView(state: state)
+            .violationsCountView(state: state, analysis: analysis)
             .inspect()
             .findAll(ViewType.Text.self)
             .map { try $0.string() }
@@ -202,6 +210,35 @@ struct RuleDetailViewViolationCountTests {
     func sectionShowsFailure() throws {
         let texts = try Self.texts(for: .failed("Couldn't load violations: database is locked"))
         #expect(texts == ["Current Violations", "Couldn't load violations: database is locked"])
+    }
+
+    @Test("The section says when a count is from before an analysis that is running or failed")
+    func sectionShowsCountFromBefore() throws {
+        let count = ["Current Violations", "0", "violations"]
+        #expect(try Self.texts(for: .loaded(0), analysis: .running)
+            == count + ["From before. SwiftLint is running\u{2026}"])
+        #expect(try Self.texts(for: .loaded(0), analysis: .failed("No disk space"))
+            == count + ["From before, as the last analysis failed. Open Violations to see why."])
+    }
+
+    @Test("A count is green or orange only while it is current", arguments: [0, 3])
+    func countColor(count: Int) throws {
+        func color(_ analysis: AutomaticAnalysis.State) throws -> Color? {
+            let section = RuleDetailView(rule: Self.rule)
+                .violationsCountView(state: .loaded(count), analysis: analysis)
+            return try section.inspect().find(text: "\(count)").attributes().foregroundColor()
+        }
+        #expect(try color(.idle) == (count == 0 ? .green : .orange))
+        #expect(try color(.running) == .secondary)
+        #expect(try color(.failed("No disk space")) == .secondary)
+    }
+
+    @Test("The section says why a workspace has no count yet")
+    func sectionShowsFirstAnalysis() throws {
+        #expect(try Self.texts(for: .notAnalyzed, analysis: .running)
+            == ["Current Violations", "SwiftLint is running\u{2026}"])
+        #expect(try Self.texts(for: .notAnalyzed, analysis: .failed("No disk space"))
+            == ["Current Violations", "Not analyzed yet", "The analysis failed. Open Violations to see why."])
     }
 
     // MARK: - When the view loads it

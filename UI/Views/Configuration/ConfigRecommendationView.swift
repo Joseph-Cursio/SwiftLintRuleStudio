@@ -74,6 +74,8 @@ private struct RecommendationBenefits: View {
 
 struct ConfigRecommendationView: View {
     var workspaceManager: WorkspaceManager
+    /// Where this says that it created the file.
+    var notifications = NotificationCenter.default
     /// Test-only seam to capture the opened URL without launching a browser.
     /// Production leaves this nil and uses the environment's `openURL`.
     var openURLOverride: ((URL) -> Void)?
@@ -147,8 +149,8 @@ struct ConfigRecommendationView: View {
         Task { @MainActor in
             do {
                 _ = try workspaceManager.createDefaultConfigFile()
-                // Config file created successfully
-                // The published property will update automatically
+                // The banner goes by itself. The rest of the app reads the new file, and SwiftLint runs with it.
+                notifications.post(name: .ruleConfigurationDidChange, object: nil)
             } catch {
                 errorMessage = error.localizedDescription
                 showError = true

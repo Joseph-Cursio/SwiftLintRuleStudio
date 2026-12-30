@@ -23,8 +23,8 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
         var errorDescription: String? { "SwiftLint stopped on \(configurationFile?.path ?? "a config")." }
     }
 
-    /// Something SwiftLint does and this doesn't. The audit would show it as a simulation that failed, so the step that
-    /// asks for the audit fails with it instead: see ``notCovered``.
+    /// Something SwiftLint does and this doesn't. The app would show it as a simulation or an analysis that failed, so
+    /// the step that asks for one fails with it instead: see ``notCovered``.
     nonisolated struct NotCovered: LocalizedError {
         let what: String
         var errorDescription: String? { "The specs' stand-in for SwiftLint doesn't do \(what)." }
@@ -34,11 +34,13 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
     let rules: [SwiftLintRuleStudioCore.Rule]
     /// What an analysis reports, as JSON. Without it, an analysis fails.
     var report: Data?
+    /// Whether an analysis reports what the project's files break under its configs, instead of `report`.
+    var lintsProject = false
     /// What `swiftlint rules` prints for a rule, by the rule's name.
     var ruleDetails: [String: String] = [:]
     /// What `swiftlint generate-docs` writes for a rule, by the rule's name.
     var ruleDocs: [String: String] = [:]
-    /// What the audit asked for in vain, if anything.
+    /// What the app asked for in vain, if anything.
     private(set) var notCovered: NotCovered?
 
     init(swiftFiles: [SwiftFile], rules: [SwiftLintRuleStudioCore.Rule]) {
@@ -47,15 +49,20 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
     }
 
     func executeSimulationLintCommand(workspacePath: URL, onlyRule: String?) throws -> Data {
+        try JSONSerialization.data(withJSONObject: violations(in: workspacePath, onlyRule: onlyRule))
+    }
+
+    /// The violations SwiftLint would report, keeping what this can't do in ``notCovered``.
+    private func violations(in workspacePath: URL, onlyRule: String?) throws -> [[String: String]] {
         do {
-            return try JSONSerialization.data(withJSONObject: violations(in: workspacePath, onlyRule: onlyRule))
+            return try foundViolations(in: workspacePath, onlyRule: onlyRule)
         } catch let error as NotCovered {
             notCovered = error
             throw error
         }
     }
 
-    private func violations(in workspacePath: URL, onlyRule: String?) throws -> [[String: String]] {
+    private func foundViolations(in workspacePath: URL, onlyRule: String?) throws -> [[String: String]] {
         let tree = ConfigTreeDiscovery().discover(in: workspacePath)
         let ignoresPaths = try dropsRootConfig(in: workspacePath)
         var violations: [[String: String]] = []
@@ -128,7 +135,14 @@ final class StandInSwiftLint: SwiftLintCLIProtocol {
         guard let docs = ruleDocs[ruleId] else { throw NotCovered(what: "the documentation of \(ruleId)") }
         return docs
     }
-    func executeLintCommand(configPath _: URL?, workspacePath _: URL) throws -> Data {
+    func executeLintCommand(configPath _: URL?, workspacePath: URL) throws -> Data {
+        guard !lintsProject else {
+            // An analysis also needs a place for each. Which line it is doesn't matter to a count.
+            let found = try violations(in: workspacePath, onlyRule: nil).enumerated().map { index, violation in
+                (violation as [String: Any]).merging(["line": 1, "character": index + 1]) { first, _ in first }
+            }
+            return try JSONSerialization.data(withJSONObject: found)
+        }
         guard let report else { throw Stop(configurationFile: nil) }
         return report
     }

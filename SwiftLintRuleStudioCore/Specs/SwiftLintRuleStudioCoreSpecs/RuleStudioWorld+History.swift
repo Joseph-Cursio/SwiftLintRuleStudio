@@ -48,7 +48,7 @@ extension RuleStudioWorld {
             throw StepFailure("Version History has no backup from \(taken).")
         }
         try history.restoreBackup(backup, to: files.config)
-        try readBack()
+        try readBack(after: .configurationDidRestore)
     }
 
     /// `When the user keeps only the last … backups`.

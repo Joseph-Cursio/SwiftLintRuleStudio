@@ -1,6 +1,6 @@
 # Desired outcomes
 
-What people should be able to do with SwiftLint Rule Studio, the features that serve each outcome, and what is missing. **Seven of the eight outcomes have features, and one has none:** getting to a project's rules and violations for the first time. In six outcomes the docs also promise something the app doesn't do: [2](#2-i-can-change-a-rule-without-damaging-the-file-people-wrote), [3](#3-i-know-what-a-change-will-do-before-i-make-it), [5](#5-i-can-work-through-the-violations-that-matter), [6](#6-i-can-start-from-a-good-config-or-borrow-one-and-tell-how-good-mine-is), [7](#7-my-config-keeps-working-when-swiftlint-changes) and [8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
+What people should be able to do with SwiftLint Rule Studio, the features that serve each outcome, and what is missing. **Seven of the eight outcomes have features, and one has none:** getting to a project's rules and violations for the first time. In five outcomes the docs also promise something the app doesn't do: [2](#2-i-can-change-a-rule-without-damaging-the-file-people-wrote), [3](#3-i-know-what-a-change-will-do-before-i-make-it), [6](#6-i-can-start-from-a-good-config-or-borrow-one-and-tell-how-good-mine-is), [7](#7-my-config-keeps-working-when-swiftlint-changes) and [8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
 
 Use this page to choose what to do next. [What to work on next](#what-to-work-on-next) has the most serious things, of any kind. [What to write next](#what-to-write-next), at the end, is only about features, and the order to write them in.
 
@@ -8,17 +8,16 @@ SwiftLint Rule Studio is for people who look after a `.swiftlint.yml` and want t
 
 Passing scenarios show that the app does what its specs say, not that an outcome is met. So each outcome also has a *met when*, with the evidence so far.
 
-**How far to trust the evidence.** Nearly all of it was measured inside this project, between October and December 2026, and often in one run whose test code wasn't kept. It is about `main`, which is far ahead of the latest release, v1.2.1. One other person has filed issues, two of them, about earlier versions. The gaps and mismatches were found by reading the docs, the features and the code on 29 December 2026, not by using the app. Where something was tried, the page says so.
+**How far to trust the evidence.** Nearly all of it was measured inside this project, between October and December 2026, and often in one run whose test code wasn't kept. It is about `main`, which is far ahead of the latest release, v1.2.1. One other person has filed issues, two of them, about earlier versions. The gaps and mismatches were found by reading the docs, the features and the code on 29 December 2026, not by using the app. Outcome 5 was brought up to date on 30 December, when [#390](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/390) was fixed. Where something was tried, the page says so.
 
 ## What to work on next
 
 The most serious first, as judged from this page on 29 December 2026. The order is a suggestion.
 
-1. **After a save, the app shows old violation counts.** Turn a rule on, and Rule Detail can go on saying "0 violations" in green, though SwiftLint hasn't run with that rule yet. The counts stay old until the user opens or refreshes Violations. This was read in the code, so see it happen in the app first. *Decision first:* should SwiftLint run after every save, as the docs say, or should the app say that its counts are from before the save? *Then a fix, medium if SwiftLint is to run:* only the Violations screen starts it today, and opening that screen must then not start it over. [Issue 390](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/390), [outcome 5](#5-i-can-work-through-the-violations-that-matter).
-2. **A save in Rule Detail can remove what people wrote, without showing it first.** Change the number in `warning: 120 # agreed with the team`, and the comment goes, though the user guide says comments stay. Turn a rule off, and its settings go. Version History has the file from before, for someone who notices. *Two decisions first:* should the comment stay when its line changes? And which of the five places that save without a preview should get one: Rule Detail, Rule Audit, Version Check, creating a default config, or restoring a version? *Then a fix:* small for the comment, which is one file of code, and medium for a preview in all five. Rule Detail is the least work, as the preview window and the code that works out the change are there already. Issues [149](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149) and [388](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/388), outcomes [2](#2-i-can-change-a-rule-without-damaging-the-file-people-wrote) and [3](#3-i-know-what-a-change-will-do-before-i-make-it).
-3. **There is no safe copy of the app to download.** The latest release has no app with it, so someone new has to build it, and the README's address for the code is a placeholder. The only app on the releases page is the old 1.1.2, and a save with it deletes custom rules and comments. *Fix, small:* correct one line of the README, and take down one file. *Decision, for the next release:* should it have an app to download? The [launch checklist](../../docs/LAUNCH_CHECKLIST.md#before-posting) puts the App Store edition first, and leaves this optional. No issue yet, [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
-4. **The first-launch wizard suggests installing SwiftLint with Mint, and then doesn't find it.** The rest of the app probably doesn't either, so there would be no rules to show. This stops only a few people, as the wizard recommends Homebrew, which it does look for. *Fix, small:* add Mint's folder to the two places in the code that look for SwiftLint, or stop suggesting Mint. Read in the code, not tried. [Issue 387](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/387), [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
-5. **No check is recorded that the App Store edition can open a project again after a restart.** macOS lets that edition, called Explorer, read only the folders its user has chosen. If it lost that permission, its users would be stopped the second time they open it. *A check by hand, before it goes to the App Store:* the project's tests can't show it. The [launch checklist](../../docs/LAUNCH_CHECKLIST.md#build-and-verify) says what to try, and [issue 121](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/121) has more checks of the same kind, [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
+1. **A save in Rule Detail can remove what people wrote, without showing it first.** Change the number in `warning: 120 # agreed with the team`, and the comment goes, though the user guide says comments stay. Turn a rule off, and its settings go. Version History has the file from before, for someone who notices. *Two decisions first:* should the comment stay when its line changes? And which of the five places that save without a preview should get one: Rule Detail, Rule Audit, Version Check, creating a default config, or restoring a version? *Then a fix:* small for the comment, which is one file of code, and medium for a preview in all five. Rule Detail is the least work, as the preview window and the code that works out the change are there already. Issues [149](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/149) and [388](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/388), outcomes [2](#2-i-can-change-a-rule-without-damaging-the-file-people-wrote) and [3](#3-i-know-what-a-change-will-do-before-i-make-it).
+2. **There is no safe copy of the app to download.** The latest release has no app with it, so someone new has to build it, and the README's address for the code is a placeholder. The only app on the releases page is the old 1.1.2, and a save with it deletes custom rules and comments. *Fix, small:* correct one line of the README, and take down one file. *Decision, for the next release:* should it have an app to download? The [launch checklist](../../docs/LAUNCH_CHECKLIST.md#before-posting) puts the App Store edition first, and leaves this optional. No issue yet, [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
+3. **The first-launch wizard suggests installing SwiftLint with Mint, and then doesn't find it.** The rest of the app probably doesn't either, so there would be no rules to show. This stops only a few people, as the wizard recommends Homebrew, which it does look for. *Fix, small:* add Mint's folder to the two places in the code that look for SwiftLint, or stop suggesting Mint. Read in the code, not tried. [Issue 387](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/387), [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
+4. **No check is recorded that the App Store edition can open a project again after a restart.** macOS lets that edition, called Explorer, read only the folders its user has chosen. If it lost that permission, its users would be stopped the second time they open it. *A check by hand, before it goes to the App Store:* the project's tests can't show it. The [launch checklist](../../docs/LAUNCH_CHECKLIST.md#build-and-verify) says what to try, and [issue 121](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/121) has more checks of the same kind, [outcome 8](#8-i-can-get-to-my-projects-rules-and-violations-or-a-plain-reason-why-not).
 
 For features, see [What to write next](#what-to-write-next).
 
@@ -66,11 +65,10 @@ For features, see [What to write next](#what-to-write-next).
 
 ## 5. I can work through the violations that matter
 
-- **Features:** [marking_violations](Features/violations/marking_violations.feature).
-- **Mismatch:** SwiftLint [isn't run again after a save](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/390), a restore, an import or a template, so the list and the counts are out of date until the user opens Violations or refreshes it. Opening Violations while SwiftLint is still running [starts it over](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/402).
+- **Features:** [marking_violations](Features/violations/marking_violations.feature) and [running_swiftlint](Features/violations/running_swiftlint.feature).
 - **Gaps:**
   - [filtering the list](../../docs/reference/REFERENCE.md#filter-controls), its counts, and [exporting it](../../docs/reference/REFERENCE.md#export);
-  - [Open in Xcode](../../docs/reference/REFERENCE.md#open-in-xcode), which goes to the line, not to the exact column as the docs say;
+  - [Open in Xcode](../../docs/reference/REFERENCE.md#open-in-xcode), which goes to the line;
   - marking several at once, and that [suppressing](../../docs/reference/REFERENCE.md#suppress-action) never touches the code.
 - **Met when:** someone gets through a real project's list, fixing or setting aside each one, and their marks last as long as they should. Not measured.
 
@@ -108,15 +106,14 @@ For features, see [What to write next](#what-to-write-next).
 
 This is about features only. [What to work on next](#what-to-work-on-next) has the most serious things of any kind.
 
-Two decisions come first, because the scenarios depend on them:
+One decision comes first, because the scenarios depend on it:
 
-1. Should SwiftLint run again after a save? ([#390](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/390), outcome 5)
-2. Which changes get a preview? ([#388](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/388), outcome 3)
+1. Which changes get a preview? ([#388](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/issues/388), outcome 3)
 
 These need no decision, and their code is where the specs can reach it:
 
-3. What an import that replaces the file backs up (outcome 4)
-4. A remote config once SwiftLint has fetched it, and that the warning then goes away (outcome 1)
-5. That a mark never touches the code, and that Open in Xcode goes to the line (outcome 5)
+2. What an import that replaces the file backs up (outcome 4)
+3. A remote config once SwiftLint has fetched it, and that the warning then goes away (outcome 1)
+4. That a mark never touches the code, and that Open in Xcode goes to the line (outcome 5)
 
 The first launch (outcome 8) matters most to someone new, but what needs a scenario, finding SwiftLint and not going on without a project, is in the app, which the specs can't reach. It has to move into the Core package first, or be stood in for, as do the rule and violation filters.

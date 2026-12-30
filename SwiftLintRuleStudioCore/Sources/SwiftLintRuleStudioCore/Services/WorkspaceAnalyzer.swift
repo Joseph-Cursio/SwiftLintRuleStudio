@@ -22,13 +22,24 @@ public protocol WorkspaceAnalyzerProtocol: AnyObject {
     var isAnalyzingPublisher: AnyPublisher<Bool, Never> { get }
     /// Publishes how far the running analysis has got, or nil when none is running.
     var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { get }
-    /// Analyze a workspace for violations.
+    /// Publishes how each analysis ended, whoever started it. One that was cancelled, or that a newer one took the
+    /// place of, isn't among them.
+    var outcomePublisher: AnyPublisher<AnalysisOutcome, Never> { get }
+    /// Analyze a workspace for violations. Takes the place of any analysis that is running.
     func analyze(workspace: Workspace, configPath: URL?) async throws -> AnalysisResult
+    /// Waits for the analysis of `workspace` that is running, if it goes by the settings the workspace has now.
+    /// Otherwise analyzes it.
+    func analyzeUnlessRunning(workspace: Workspace, configPath: URL?) async throws -> AnalysisResult
 }
 
 /// Service for analyzing workspaces with SwiftLint
 @MainActor
 public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
+    private struct PendingAnalysis {
+        let task: Task<AnalysisResult, any Error>
+        let workspaceID: UUID
+        let settings: AnalyzedSettings
+    }
 
     // MARK: - Properties
 
@@ -46,13 +57,19 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
         $currentProgress.eraseToAnyPublisher()
     }
 
+    /// Publishes how each analysis ended, for protocol-based subscribers.
+    public var outcomePublisher: AnyPublisher<AnalysisOutcome, Never> {
+        outcomes.eraseToAnyPublisher()
+    }
+
     public let swiftLintCLI: SwiftLintCLIProtocol
     public let violationStorage: ViolationStorageProtocol
     public let fileTracker: FileTracker
     private let remoteConfigFetches: RemoteConfigFetches
+    private let outcomes = PassthroughSubject<AnalysisOutcome, Never>()
     // The in-flight analyze() call, so that cancelAnalysis() can reach it even
     // though analyze() returns a value.
-    private var pendingAnalysis: Task<AnalysisResult, any Error>?
+    private var pendingAnalysis: PendingAnalysis?
 
     /// The clock this analyzer reads.
     ///
@@ -101,6 +118,8 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
     ) async throws -> AnalysisResult {
         cancelAnalysis()
         let startedAt = now()
+        // Read before SwiftLint reads them, so that a change in between counts as one.
+        let settings = AnalyzedSettings(of: workspace.path)
         beginAnalysis()
 
         // Wrap the body in a Task so cancelAnalysis() can reach it externally.
@@ -135,21 +154,21 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
                     warningThresholdError: report.warningThresholdError
                 )
                 self.finalizeAnalysisSuccess(result: result, violationsCount: violations.count)
-                return result
+                return self.publish(result, of: workspace)
             } catch {
                 // Superseded — leave the newer run's state and results untouched. An in-process lint
                 // can't be stopped, so it may end with an error of its own.
                 if error is CancellationError || Task.isCancelled { throw CancellationError() }
                 self.finalizeAnalysisFailure()
-                throw WorkspaceAnalyzerError.analysisFailed(error.localizedDescription)
+                throw self.publish(error, of: workspace)
             }
         }
 
         // Keep the task so cancelAnalysis() can cancel it directly. By the time a superseded
         // run ends, a newer one is there in its place.
-        pendingAnalysis = task
+        pendingAnalysis = PendingAnalysis(task: task, workspaceID: workspace.id, settings: settings)
         defer {
-            if pendingAnalysis == task {
+            if pendingAnalysis?.task == task {
                 pendingAnalysis = nil
                 // Cancelled by its caller: no newer run is there to say that this one ended.
                 if task.isCancelled { finalizeAnalysisFailure() }
@@ -162,6 +181,33 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
         } onCancel: {
             task.cancel()
         }
+    }
+
+    /// Tells everyone what an analysis found.
+    private func publish(_ result: AnalysisResult, of workspace: Workspace) -> AnalysisResult {
+        outcomes.send(AnalysisOutcome(workspaceID: workspace.id, result: .success(result)))
+        return result
+    }
+
+    /// Tells everyone that an analysis failed, and returns the error it ends with.
+    private func publish(_ error: any Error, of workspace: Workspace) -> WorkspaceAnalyzerError {
+        let failure = WorkspaceAnalyzerError.analysisFailed(error.localizedDescription)
+        outcomes.send(AnalysisOutcome(workspaceID: workspace.id, result: .failure(failure)))
+        return failure
+    }
+
+    /// Waits for the analysis of `workspace` that is running, if it goes by the settings the workspace has now, and
+    /// returns its result. Otherwise analyzes the workspace.
+    ///
+    /// Settings that changed since that analysis started get a new one, or the results would be for the old ones. Code
+    /// that changed doesn't: ``analyze(workspace:configPath:)`` always starts from the beginning.
+    public func analyzeUnlessRunning(workspace: Workspace, configPath: URL?) async throws -> AnalysisResult {
+        // One that is done stays pending until `analyze` hears of it, and one whose caller gave up until its lint ends.
+        if let pendingAnalysis, isAnalyzing, !pendingAnalysis.task.isCancelled,
+           pendingAnalysis.workspaceID == workspace.id, pendingAnalysis.settings.areCurrent {
+            return try await pendingAnalysis.task.value
+        }
+        return try await analyze(workspace: workspace, configPath: configPath)
     }
 
     /// Analyze specific files incrementally
@@ -231,7 +277,7 @@ public class WorkspaceAnalyzer: ObservableObject, WorkspaceAnalyzerProtocol {
 
     /// Cancel current analysis
     public func cancelAnalysis() {
-        pendingAnalysis?.cancel()
+        pendingAnalysis?.task.cancel()
         pendingAnalysis = nil
         isAnalyzing = false
         currentProgress = nil

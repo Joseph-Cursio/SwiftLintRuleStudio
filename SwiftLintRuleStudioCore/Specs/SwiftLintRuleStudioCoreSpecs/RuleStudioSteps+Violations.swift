@@ -14,6 +14,9 @@ extension RuleStudioSteps {
         try registry.define("the user analyzes the project, and SwiftLint fails") { @MainActor world, _ in
             try await world.analyze(reporting: nil)
         }
+        try registry.define("the user opens the project, and the app runs SwiftLint") { @MainActor world, _ in
+            try world.openProjectRunningSwiftLint()
+        }
         try registry.define("the user suppresses {word} at {word}, since {string}") { @MainActor world, context in
             let words = context.arguments.map(\.text)
             try await world.suppress(words[0], at: ViolationPlace(words[1]), reason: words[2])
@@ -58,6 +61,10 @@ extension RuleStudioSteps {
         try registry.define("Rule Detail shows {string} for the violations of {word}") { @MainActor world, step in
             let count = try await world.ruleDetailCount(of: step.arguments[1].text)
             try expectEqual(count, step.arguments[0].text, what: "Current Violations")
+        }
+        try registry.define("the app says that the counts are from before, as the last analysis failed") { world, _ in
+            let failure = try await world.analysisFailure()
+            try expect(failure != nil, "The last analysis didn't fail, so the app says no such thing.")
         }
         try registry.define("the app says SwiftLint fails the project: {string}") { @MainActor world, step in
             guard let message = try world.warningThresholdBanner() else {

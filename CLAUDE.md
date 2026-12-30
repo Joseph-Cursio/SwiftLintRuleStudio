@@ -65,6 +65,7 @@ Located in `Core/Services/`:
 
 - **RuleRegistry** - Central manager for SwiftLint rules metadata, caches rules from CLI
 - **WorkspaceAnalyzer** - Background analysis engine, runs SwiftLint and parses violations
+- **AutomaticAnalysis** - Analyzes a workspace when it is opened and after each change the app makes to its config. Whatever writes a `.swiftlint.yml` has to post `.ruleConfigurationDidChange` or `.configurationDidRestore`, or the counts go stale
 - **ViolationStorage** - Actor-based SQLite database for violations with thread safety
 - **YAMLConfigurationEngine** - Safe YAML editing with comment preservation, diffs, validation
 - **ConfigBackupStore** - Backups taken before each save, kept in Application Support (never in the user's project)
@@ -170,7 +171,7 @@ resolves under the App Store sandbox — still needs a manual check before submi
 4. YAMLConfigurationEngine generates new YAML with diff
 5. User confirms changes in diff preview
 6. Engine writes to .swiftlint.yml (atomic write; the previous file is backed up into ConfigBackupStore first)
-7. Notification triggers re-analysis
+7. `.ruleConfigurationDidChange` has `AutomaticAnalysis` run SwiftLint again
 8. WorkspaceAnalyzer runs SwiftLint
 9. ViolationStorage updated with new violations
 10. UI refreshes via Combine bindings

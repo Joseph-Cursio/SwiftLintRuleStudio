@@ -14,6 +14,27 @@ extension RuleStudioStepsTests {
 
         """
 
+    nonisolated private static let opens = "the user opens the project, and the app runs SwiftLint"
+    nonisolated private static let failed =
+        "the app says that the counts are from before, as the last analysis failed"
+
+    /// One file, which breaks `empty_count`, a rule that is off.
+    nonisolated private static let linted = """
+            Given the .swiftlint.yml:
+              \"""
+              disabled_rules: [todo]
+              \"""
+            And SwiftLint has these rules:
+              | rule        | kind     |
+              | todo        | standard |
+              | empty_count | opt-in   |
+            And the project's Swift files break these rules:
+              | file    | breaks      |
+              | A.swift | empty_count |
+            And \(opens)
+
+        """
+
     nonisolated static let listing: [FailingCase] = [
         FailingCase(
             testDescription: "a violation and its mark, left out",
@@ -80,6 +101,35 @@ extension RuleStudioStepsTests {
             steps: analyzed + "    Then Violations lists nothing\n",
             failingStep: "Violations lists nothing",
             message: "Violations shows todo: A.swift:3:4; todo: A.swift:3:9."
+        ),
+        FailingCase(
+            testDescription: "a failed analysis, where SwiftLint finished",
+            steps: linted + "    Then \(failed)\n",
+            failingStep: failed,
+            message: "The last analysis didn't fail"
+        ),
+        FailingCase(
+            testDescription: "a count from before a change",
+            steps: linted + """
+                    When the user turns on the opt-in rule empty_count
+                    Then Rule Detail shows "0" for the violations of empty_count
+
+                """,
+            failingStep: "Rule Detail shows \"0\" for the violations of empty_count",
+            message: "1"
+        ),
+        FailingCase(
+            testDescription: "a config that the stand-in for SwiftLint can't go by, taken for a failure of SwiftLint",
+            steps: linted.replacing("disabled_rules: [todo]", with: "excluded: [\"**/Pods\"]")
+                + "    Then \(failed)\n",
+            failingStep: failed,
+            message: "The specs' stand-in for SwiftLint doesn't do patterns"
+        ),
+        FailingCase(
+            testDescription: "an app that is running already, opened",
+            steps: linted + "    When \(opens)\n",
+            failingStep: opens,
+            message: "The app is running already"
         ),
     ]
 

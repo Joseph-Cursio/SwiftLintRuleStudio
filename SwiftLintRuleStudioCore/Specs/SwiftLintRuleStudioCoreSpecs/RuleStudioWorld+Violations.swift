@@ -28,6 +28,26 @@ extension RuleStudioWorld {
         return workspace
     }
 
+    /// `When the user opens the project, and the app runs SwiftLint`. SwiftLint goes by the project's files, as in Rule
+    /// Audit, and by the .swiftlint.yml as it is each time it runs.
+    func openProjectRunningSwiftLint() throws {
+        guard runningApp == nil else {
+            throw StepFailure("The app is running already: this step starts it.")
+        }
+        guard !swiftFiles.isEmpty else {
+            throw StepFailure("The project has no Swift files, so SwiftLint has nothing to lint.")
+        }
+        let swiftLint = try StandInSwiftLint(swiftFiles: swiftFiles, rules: requireKnownRules())
+        swiftLint.lintsProject = true
+        try launch().run(swiftLint, now: .fixed(now))
+        try openProject()
+    }
+
+    /// Why the last analysis that the app started failed, or nil if it didn't.
+    func analysisFailure() async throws -> String? {
+        try await app().waitForSwiftLint()
+    }
+
     /// `When the user analyzes the project, and SwiftLint reports …`. Nil is a SwiftLint that fails.
     func analyze(reporting report: [ReportedViolation]?) async throws {
         let app = try app()
@@ -76,6 +96,7 @@ extension RuleStudioWorld {
     /// Every violation the app has of the project, by file, line, column and rule.
     func storedViolations() async throws -> [(place: ViolationPlace, violation: Violation)] {
         let app = try app()
+        try await app.waitForSwiftLint()
         return try await app.storage
             .fetchViolations(filter: .all, workspaceId: workspace(in: app).id)
             .map { (ViolationPlace($0, in: files), $0) }
@@ -133,6 +154,7 @@ extension RuleStudioWorld {
     /// The Dashboard's Errors and Warnings tiles.
     func dashboardCounts() async throws -> (errors: String, warnings: String) {
         let app = try app()
+        try await app.waitForSwiftLint()
         guard try await app.storage.hasAnalysis(of: workspace(in: app).id) else { return ("—", "—") }
         let open = try await storedViolations().map(\.violation).filter(\.isOpen)
         return (
@@ -144,6 +166,7 @@ extension RuleStudioWorld {
     /// Rule Detail's Current Violations.
     func ruleDetailCount(of rule: String) async throws -> String {
         let app = try app()
+        try await app.waitForSwiftLint()
         let identifier = try workspace(in: app).id
         guard try await app.storage.hasAnalysis(of: identifier) else { return "Not analyzed yet" }
         return try await String(app.storage.getViolationCount(filter: .current(of: rule), workspaceId: identifier))

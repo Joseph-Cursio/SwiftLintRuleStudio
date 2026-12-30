@@ -114,6 +114,14 @@ public protocol SwiftLintCLIProtocol: Sendable {
         workspacePath: URL,
         progress: @escaping LintProgressHandler
     ) async throws -> Data
+    /// Lints as ``executeLintCommand(configPath:workspacePath:progress:)`` does, calling `onStart` right before
+    /// SwiftLint starts to read files, which a backend that lints one workspace at a time may put off.
+    func executeLintCommand(
+        configPath: URL?,
+        workspacePath: URL,
+        onStart: @escaping @Sendable () -> Void,
+        progress: @escaping LintProgressHandler
+    ) async throws -> Data
     func getVersion() async throws -> String
 
     /// Lints a rule simulation's throwaway mirror at `workspacePath`, discovering its
@@ -146,6 +154,18 @@ public extension SwiftLintCLIProtocol {
         progress _: @escaping LintProgressHandler
     ) async throws -> Data {
         try await executeLintCommand(configPath: configPath, workspacePath: workspacePath)
+    }
+
+    /// Starts at once.
+    func executeLintCommand(
+        configPath: URL?,
+        workspacePath: URL,
+        // swiftlint:disable:next unneeded_escaping - must match the requirement it implements
+        onStart: @escaping @Sendable () -> Void,
+        progress: @escaping LintProgressHandler
+    ) async throws -> Data {
+        onStart()
+        return try await executeLintCommand(configPath: configPath, workspacePath: workspacePath, progress: progress)
     }
 
     /// A backend with nothing to set apart for a simulation lints it like analysis, every rule

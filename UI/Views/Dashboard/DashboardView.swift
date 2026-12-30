@@ -113,7 +113,9 @@ struct DashboardView: View {
     }
 
     private func statTiles(_ stats: DashboardStats) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+        // As in Rule Detail, a count that isn't current has no color.
+        let isCurrent = dependencies.automaticAnalysis.state == .idle
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
             DashboardStatTile(
                 title: "Rules enabled",
                 value: stats.enabledRules.map { "\($0) of \(stats.totalRules)" } ?? Self.unknown
@@ -122,12 +124,12 @@ struct DashboardView: View {
             DashboardStatTile(
                 title: "Errors",
                 value: Self.display(stats.errors),
-                tint: (stats.errors ?? 0) > 0 ? .red : .primary
+                tint: Self.tint(stats.errors, .red, isCurrent: isCurrent)
             )
             DashboardStatTile(
                 title: "Warnings",
                 value: Self.display(stats.warnings),
-                tint: (stats.warnings ?? 0) > 0 ? .orange : .primary
+                tint: Self.tint(stats.warnings, .orange, isCurrent: isCurrent)
             )
         }
     }
@@ -139,17 +141,45 @@ struct DashboardView: View {
         count.map(String.init) ?? unknown
     }
 
+    private static func tint(_ count: Int?, _ color: Color, isCurrent: Bool) -> Color {
+        guard isCurrent else { return .secondary }
+        return (count ?? 0) > 0 ? color : .primary
+    }
+
+    /// What the errors and warnings are of, or why there are none.
+    static func violationsNote(hasCounts: Bool, analysis: AutomaticAnalysis.State) -> String {
+        switch (hasCounts, analysis) {
+        case (false, .idle):
+            "This workspace hasn't been analyzed yet. Open Violations to analyze it."
+
+        case (false, .running):
+            "SwiftLint is running. The errors and warnings show when it finishes."
+
+        case (false, .failed):
+            "This workspace hasn't been analyzed yet, as the analysis failed. Open Violations to see why."
+
+        case (true, .idle):
+            "Errors and warnings are open violations from the last analysis."
+
+        case (true, .running):
+            "SwiftLint is running. Until it finishes, the errors and warnings are from before."
+
+        case (true, .failed):
+            "The last analysis failed, so the errors and warnings are from before. Open Violations to see why."
+        }
+    }
+
     @ViewBuilder
     private func notes(for viewModel: DashboardViewModel) -> some View {
-        if viewModel.stats?.errors == nil {
-            Label(
-                "This workspace hasn't been analyzed yet. Open Violations to analyze it.",
-                systemImage: "info.circle"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        let hasCounts = viewModel.stats?.errors != nil
+        let analysis = dependencies.automaticAnalysis.state
+        let violationsNote = Self.violationsNote(hasCounts: hasCounts, analysis: analysis)
+        if hasCounts, analysis == .idle {
+            Text(violationsNote)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         } else {
-            Text("Errors and warnings are open violations from the last analysis.")
+            Label(violationsNote, systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

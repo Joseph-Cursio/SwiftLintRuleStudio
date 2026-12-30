@@ -5,6 +5,7 @@
 //  Interaction tests for ConfigRecommendationView
 //
 
+import Combine
 import Foundation
 @testable import SwiftLintRuleStudio
 @testable import SwiftLintRuleStudioCore
@@ -108,6 +109,27 @@ struct ConfigRecommendationViewInteractionTests {
             configFileMissingAfter == true || configExists == true,
             "Create button should create config file"
         )
+    }
+
+    @Test("creating the file counts as a change, so that SwiftLint runs with it (issue #390)")
+    func testCreateButtonPostsTheChange() async throws {
+        let tempDir = try WorkspaceTestHelpers.createMinimalSwiftWorkspace()
+        defer { WorkspaceTestHelpers.cleanupWorkspace(tempDir) }
+        let workspaceManager = WorkspaceManager.createForTesting(testName: #function)
+        try workspaceManager.openWorkspace(at: tempDir)
+        // One of its own: other tests post the same change to the default one.
+        let notifications = NotificationCenter()
+        var fileExisted: [Bool] = []
+        let config = tempDir.appendingPathComponent(".swiftlint.yml").path
+        let changes = notifications.publisher(for: .ruleConfigurationDidChange).sink { _ in
+            fileExisted.append(FileManager.default.fileExists(atPath: config))
+        }
+        defer { changes.cancel() }
+
+        let view = ConfigRecommendationView(workspaceManager: workspaceManager, notifications: notifications)
+        try findButton(in: view, label: "Create Default Configuration").tap()
+
+        #expect(await UIAsyncTestHelpers.waitForConditionOnMainActor(timeout: 3.0) { fileExisted == [true] })
     }
 
     @Test("ConfigRecommendationView Create button shows loading state")
