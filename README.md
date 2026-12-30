@@ -64,7 +64,7 @@ SwiftLint Rule Studio calls the SwiftLint CLI under the hood. It works with any 
 ### Build from Source
 
 ```bash
-git clone https://github.com/yourusername/SwiftLintRuleStudio.git
+git clone https://github.com/Joseph-Cursio/SwiftLintRuleStudio.git
 cd SwiftLintRuleStudio
 open SwiftLintRuleStudio.xcodeproj
 ```

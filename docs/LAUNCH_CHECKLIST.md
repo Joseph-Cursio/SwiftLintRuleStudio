@@ -105,7 +105,7 @@ January, pointing at a new release that has a download. The rest depended on thr
 **README:**
 - [ ] Replace the "vibe-coding" WARNING with an honest line, e.g. "Built with heavy AI assistance and covered by
       1,400+ tests."
-- [ ] Fix the clone URL (`github.com/yourusername/...` → `github.com/Joseph-Cursio/SwiftLintRuleStudio`)
+- [x] Fix the clone URL (`github.com/yourusername/...` → `github.com/Joseph-Cursio/SwiftLintRuleStudio`)
 - [ ] Fix "Project Structure": it lists a `Core/` folder that no longer exists
 - [ ] Add 2–3 screenshots (reuse the App Store ones)
 - [ ] Explain the two editions: Studio (direct download, uses your `swiftlint` CLI, measures every rule) and Explorer
