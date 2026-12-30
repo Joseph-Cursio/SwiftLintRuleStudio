@@ -90,10 +90,16 @@ struct ContentView: View {
         .onChange(of: dependencies.workspaceManager.currentWorkspace?.id) {
             dependencies.workspaceManager.checkConfigFileExists()
             dependencies.workspaceManager.checkConfigRuleLists()
+            // Until SwiftLint is done with this workspace, the badge would be the last one's.
+            Task { await DockBadge.update(for: dependencies) }
         }
         .onAppear(perform: handleOnAppear)
         // The banners, and the edits no pane shows, follow the file on every screen.
         .onConfigurationChange(perform: followConfigurationChange)
+        // Violations keeps the badge while it is on screen. SwiftLint also runs while it isn't.
+        .onReceive(dependencies.workspaceAnalyzer.analysisFinishedPublisher) {
+            Task { await DockBadge.update(for: dependencies) }
+        }
         .alert("Error Loading Rules", isPresented: TestGuard.alertBinding($showError)) {
             errorAlertActions
         } message: {

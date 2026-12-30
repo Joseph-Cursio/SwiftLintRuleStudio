@@ -158,6 +158,7 @@ struct SwiftLintRuleStudioApp: App {
             swiftLintCLI: swiftLintCLI, ruleRegistry: registry, cacheManager: cacheManager,
             urlConfigFetcher: UITestConfigFetcher.requested
         )
+        container.automaticAnalysis.start()
 
         _ruleRegistry = State(initialValue: registry)
         _dependencyContainer = State(initialValue: container)

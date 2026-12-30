@@ -26,6 +26,8 @@ public class DependencyContainer {
     public let violationStorageProblem: ViolationStorageProblem?
     /// Background analysis engine that runs SwiftLint
     public let workspaceAnalyzer: any WorkspaceAnalyzerProtocol
+    /// Runs the analysis engine when a workspace is opened and after each change to its configuration
+    public let automaticAnalysis: AutomaticAnalysis
     /// Service for workspace selection and recent workspace history
     public let workspaceManager: WorkspaceManager
     /// Manages first-run onboarding flow
@@ -126,6 +128,11 @@ public class DependencyContainer {
             swiftLintCLI: cli,
             violationStorage: self.violationStorage,
             remoteConfigFetches: self.workspaceManager.remoteConfigFetches
+        )
+
+        self.automaticAnalysis = AutomaticAnalysis(
+            analyzer: self.workspaceAnalyzer,
+            workspaceManager: self.workspaceManager
         )
 
         // Initialize Xcode integration service

@@ -174,18 +174,40 @@ extension ExportReportContent {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("ExportReportLoadError")
         } else if !model.isAnalyzed {
-            Label(
-                "This workspace hasn't been analyzed yet. Open Violations to analyze it.",
-                systemImage: "info.circle"
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("ExportReportNotAnalyzed")
-        } else {
-            Text("\(model.violations.count) violations available for export")
+            Label(Self.notAnalyzedNote(dependencies.automaticAnalysis.state), systemImage: "info.circle")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("ExportReportNotAnalyzed")
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(model.violations.count) violations available for export")
+                if let outOfDateNote = Self.outOfDateNote(dependencies.automaticAnalysis.state) {
+                    Text(outOfDateNote)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("ExportReportOutOfDate")
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Why there are no violations to export.
+    static func notAnalyzedNote(_ analysis: AutomaticAnalysis.State) -> String {
+        switch analysis {
+        case .idle: "This workspace hasn't been analyzed yet. Open Violations to analyze it."
+        case .running: "SwiftLint is running. The violations can be exported when it finishes."
+        case .failed: "This workspace hasn't been analyzed yet, as the analysis failed. Open Violations to see why."
+        }
+    }
+
+    /// Why the violations may not be the project's current ones, if so.
+    static func outOfDateNote(_ analysis: AutomaticAnalysis.State) -> String? {
+        switch analysis {
+        case .idle: nil
+        case .running: "They are from before. SwiftLint is running\u{2026}"
+        case .failed: "They are from before, as the last analysis failed. Open Violations to see why."
         }
     }
 

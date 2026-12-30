@@ -19,7 +19,7 @@ extension ViolationInspectorViewModel {
 
     /// The violations left to deal with, on the app's icon in the Dock.
     var dockBadgeLabel: String? {
-        openViolationCount == 0 ? nil : "\(openViolationCount)"
+        DockBadge.label(forOpen: openViolationCount)
     }
 
     /// What the notification after an analysis says.

@@ -41,8 +41,11 @@ extension ViolationInspectorViewModel {
         var outcome: Result<AnalysisResult, any Error>?
         if let target = workspace ?? currentWorkspace,
            let analyzer = workspaceAnalyzer {
-            subscribeToAnalyzer(analyzer)
-            outcome = await analyze(target, with: analyzer)
+            follow(analyzer)
+            // Not over again: opening this screen while the project's first analysis runs would never let it finish.
+            outcome = await result(for: target) {
+                try await analyzer.analyzeUnlessRunning(workspace: target, configPath: target.configPath)
+            }
         }
 
         try await showStoredViolations(for: workspaceId, after: outcome, run: run)
@@ -57,7 +60,9 @@ extension ViolationInspectorViewModel {
         }
 
         let run = startRun()
-        let outcome = await analyze(workspace, with: analyzer)
+        let outcome = await result(for: workspace) {
+            try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath)
+        }
         // Not `loadViolations`: it analyzes too, and a refresh linted the workspace twice.
         // After a failure too: the analysis may have replaced the stored violations before it failed,
         // and a mark on one that is gone changes nothing.
@@ -65,15 +70,16 @@ extension ViolationInspectorViewModel {
         _ = try outcome.get()
     }
 
-    /// Shows the violations stored for `workspaceId`, badges the dock with the count of the open ones and
-    /// announces that the analysis finished.
+    /// Shows the violations stored for `workspaceId`, badges the dock with the count of the open ones and, if
+    /// `isAnnounced`, announces that the analysis finished.
     ///
     /// After an analysis that failed, or that a newer one superseded, the stored violations are another
     /// analysis's, and so is the threshold error, which stays as it is.
     private func showStoredViolations(
         for workspaceId: UUID,
         after outcome: Result<AnalysisResult, any Error>?,
-        run: Int
+        run: Int,
+        isAnnounced: Bool = true
     ) async throws {
         let fetched = try await readViolations(of: workspaceId)
         // A newer load may have switched the active workspace while we awaited
@@ -87,7 +93,10 @@ extension ViolationInspectorViewModel {
         case .success(let analysis):
             warningThresholdError = analysis.warningThresholdError
             problem = nil
-            await announceAnalysis(analysisCompleteMessage)
+            if isAnnounced, Self.lastAnnounced[workspaceId] != analysis.startedAt {
+                Self.lastAnnounced[workspaceId] = analysis.startedAt
+                await announceAnalysis(analysisCompleteMessage)
+            }
 
         case .failure(let error) where !(error is CancellationError):
             problem = .analysisFailed(error.localizedDescription)
@@ -102,13 +111,24 @@ extension ViolationInspectorViewModel {
         return latestRun
     }
 
-    private func analyze(
-        _ workspace: Workspace,
-        with analyzer: any WorkspaceAnalyzerProtocol
+    /// How `analysis`, one of `workspace`, went. If one started elsewhere took its place and is done already, how that
+    /// one went: nothing else is going to show it.
+    private func result(
+        for workspace: Workspace,
+        of analysis: () async throws -> AnalysisResult
     ) async -> Result<AnalysisResult, any Error> {
+        waitingRuns += 1
+        defer {
+            waitingRuns -= 1
+            if waitingRuns == 0 { overheardOutcome = nil }
+        }
         do {
-            return .success(try await analyzer.analyze(workspace: workspace, configPath: workspace.configPath))
+            return .success(try await analysis())
         } catch {
+            if error is CancellationError, waitingRuns == 1, let overheardOutcome,
+               overheardOutcome.workspaceID == workspace.id {
+                return overheardOutcome.result
+            }
             return .failure(error)
         }
     }
@@ -133,7 +153,7 @@ extension ViolationInspectorViewModel {
         }
         violations = fetched
         updateFilteredViolations()
-        showDockBadge(dockBadgeLabel)
+        if let workspaceId, isOpen(workspaceId) { showDockBadge(dockBadgeLabel) }
     }
 
     func clearViolations() {
@@ -161,7 +181,29 @@ extension ViolationInspectorViewModel {
 }
 
 private extension ViolationInspectorViewModel {
-    func subscribeToAnalyzer(_ analyzer: any WorkspaceAnalyzerProtocol) {
+    /// Shows what an analysis found that was started elsewhere: by a change to the configuration, or in another
+    /// window. The loads and refreshes that wait for one show it themselves.
+    func hear(_ outcome: AnalysisOutcome) {
+        guard outcome.workspaceID == workspaceId else { return }
+        guard waitingRuns == 0 else {
+            overheardOutcome = outcome
+            return
+        }
+        let run = latestRun
+        Task {
+            try? await showStoredViolations(
+                for: outcome.workspaceID, after: outcome.result, run: run, isAnnounced: false
+            )
+        }
+    }
+
+    func follow(_ analyzer: any WorkspaceAnalyzerProtocol) {
+        guard followedAnalyzer !== analyzer else { return }
+        followedAnalyzer = analyzer
+        cancellables.removeAll()
+        analyzer.outcomePublisher
+            .sink { [weak self] in self?.hear($0) }
+            .store(in: &cancellables)
         analyzer.isAnalyzingPublisher
             .receive(on: RunLoop.main)
             .sink { [weak self] analyzing in

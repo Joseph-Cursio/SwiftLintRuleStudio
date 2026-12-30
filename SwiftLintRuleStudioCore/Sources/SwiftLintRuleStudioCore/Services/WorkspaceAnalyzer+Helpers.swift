@@ -7,6 +7,7 @@
 
 import Foundation
 import LintStudioCore
+import os
 import SwiftLintCLISeam
 
 /// What one lint of a workspace reported.
@@ -68,7 +69,7 @@ public extension WorkspaceAnalyzer {
         detectedAt: Date
     ) async throws -> ParsedLintReport {
         // Not `detectedAt`, since a test sets that clock and the file system goes by its own.
-        let lintStart = Date.now
+        let lintStart = OSAllocatedUnfairLock(initialState: Date.now)
         // The lint reports once per file, one report at a time, from whichever thread finished
         // it. The stream keeps the reports in order and, holding only the newest, never queues
         // more than the main actor can draw.
@@ -94,10 +95,11 @@ public extension WorkspaceAnalyzer {
                 defer { continuation.finish() }
                 return try await swiftLintCLI.executeLintCommand(
                     configPath: configPath,
-                    workspacePath: workspacePath
-                ) { report in
-                    continuation.yield(report)
-                }
+                    workspacePath: workspacePath,
+                    // It may have waited for another lint. A file saved meanwhile was read as it is now.
+                    onStart: { lintStart.withLock { $0 = .now } },
+                    progress: { continuation.yield($0) }
+                )
             } onCancel: {
                 display.cancel()
             }
@@ -114,7 +116,7 @@ public extension WorkspaceAnalyzer {
             violations: await ViolationSource.fingerprinting(
                 report.violations,
                 in: workspacePath,
-                lintedSince: lintStart
+                lintedSince: lintStart.withLock { $0 }
             ),
             warningThresholdError: report.warningThresholdError
         )

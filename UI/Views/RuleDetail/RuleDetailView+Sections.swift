@@ -78,7 +78,11 @@ extension RuleDetailView {
         .accessibilityIdentifier("RuleDetailSaveButton")
     }
 
-    func violationsCountView(state: RuleViolationCount.State) -> some View {
+    /// `analysis` says whether the count is of the rules as they are now.
+    func violationsCountView(
+        state: RuleViolationCount.State,
+        analysis: AutomaticAnalysis.State = .idle
+    ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Current Violations")
                 .font(.headline)
@@ -89,12 +93,25 @@ extension RuleDetailView {
                     .scaleEffect(0.8)
 
             case .notAnalyzed:
-                Text("Not analyzed yet")
+                Text(analysis == .running ? "SwiftLint is running\u{2026}" : "Not analyzed yet")
                     .font(.body)
                     .foregroundStyle(.secondary)
+                if case .failed = analysis {
+                    countNote("The analysis failed. Open Violations to see why.")
+                }
 
             case .loaded(let violationCount):
-                violationCountRow(violationCount)
+                violationCountRow(violationCount, isCurrent: analysis == .idle)
+                switch analysis {
+                case .idle:
+                    EmptyView()
+
+                case .running:
+                    countNote("From before. SwiftLint is running\u{2026}")
+
+                case .failed:
+                    countNote("From before, as the last analysis failed. Open Violations to see why.")
+                }
 
             case .failed(let message):
                 Text(message)
@@ -104,12 +121,21 @@ extension RuleDetailView {
         }
     }
 
-    private func violationCountRow(_ violationCount: Int) -> some View {
-        HStack(spacing: 8) {
+    private func countNote(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("RuleDetailViolationCountNote")
+    }
+
+    /// A count that isn't current has no color: a green 0 would say that the rule is clean.
+    private func violationCountRow(_ violationCount: Int, isCurrent: Bool) -> some View {
+        let color: Color = violationCount > 0 ? .orange : .green
+        return HStack(spacing: 8) {
             Text("\(violationCount)")
                 .font(.title2)
                 .fontWeight(.bold)
-                .foregroundStyle(violationCount > 0 ? .orange : .green)
+                .foregroundStyle(isCurrent ? color : .secondary)
 
             Text(violationCount == 1 ? "violation" : "violations")
                 .font(.body)

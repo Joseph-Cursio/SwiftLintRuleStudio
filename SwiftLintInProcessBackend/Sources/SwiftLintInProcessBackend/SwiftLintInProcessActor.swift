@@ -24,7 +24,7 @@ import SwiftLintFramework
 /// A GUI `.app` doesn't inherit shell env, so these are set via `setenv` at
 /// startup, before any SwiftLintFramework symbol is touched.
 /// Declared as a `final class` rather than an `actor`, deliberately. It has no mutable
-/// stored state — only constants and function-local values — so there is nothing for
+/// stored state of its own — only constants and function-local values — so there is nothing for
 /// actor isolation to serialize, and the isolation was decorative. It also has to conform to
 /// `SwiftLintCLIProtocol`, which is `nonisolated` so that every backend and test double can
 /// implement it; an actor conforming to that seam is accepted by one Swift version and
@@ -55,6 +55,9 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
     /// The security scopes each lint keeps open until it's done; see ``HeldSecurityScopes``.
     private let securityScopes: HeldSecurityScopes
 
+    /// Keeps the lints of a workspace from running side by side. The app has one backend.
+    private let workspaceLints = WorkspaceLintQueue()
+
     public init(securityScopes: HeldSecurityScopes = .shared) {
         self.securityScopes = securityScopes
     }
@@ -78,6 +81,16 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
         try await executeLintCommand(configPath: configPath, workspacePath: workspacePath) { _ in }
     }
 
+    public func executeLintCommand(
+        configPath: URL?,
+        workspacePath: URL,
+        progress: @escaping LintProgressHandler
+    ) async throws -> Data {
+        try await executeLintCommand(
+            configPath: configPath, workspacePath: workspacePath, onStart: {}, progress: progress
+        )
+    }
+
     /// Lints the workspace as SwiftLint run in it does — its `.swiftlint.yml` and the nested
     /// configs beneath it — as the subprocess backend's `.effective` mode does. `configPath`
     /// isn't forced: the app names only the workspace's own `.swiftlint.yml`, which SwiftLint
@@ -85,18 +98,20 @@ public final class SwiftLintInProcessActor: SwiftLintCLIProtocol {
     public func executeLintCommand(
         configPath _: URL?,
         workspacePath: URL,
+        onStart: @escaping @Sendable () -> Void,
         progress: @escaping LintProgressHandler
     ) async throws -> Data {
         // SwiftLint lints synchronously and keeps every core busy. As a synchronous witness
         // for this async requirement, the lint ran on the caller's executor — the main actor
-        // when the UI called in — and froze the app until it finished. A detached task runs
-        // it on the cooperative pool instead, so the UI stays live and can show progress.
-        try await Task.detached(priority: .userInitiated) { [securityScopes] in
+        // when the UI called in — and froze the app until it finished. The queue runs it on
+        // the cooperative pool instead, so the UI stays live and can show progress.
+        try await workspaceLints.run { [securityScopes] in
+            onStart()
             // A workspace closed or replaced meanwhile stays readable until the lint is done.
-            try securityScopes.keepingOpen {
+            return try securityScopes.keepingOpen {
                 try Self.lint(configPath: nil, workspacePath: workspacePath, progress: progress)
             }
-        }.value
+        }
     }
 
     /// Lints a rule simulation's mirror, as ``executeLintCommand(configPath:workspacePath:)``

@@ -122,6 +122,7 @@ struct ViolationInspectorView: View {
     private func handleAppear() {
         viewModel.violationStorage = dependencies.violationStorage
         viewModel.workspaceAnalyzer = dependencies.workspaceAnalyzer
+        viewModel.isOpen = { [manager = dependencies.workspaceManager] in manager.currentWorkspace?.id == $0 }
         if let workspace = dependencies.workspaceManager.currentWorkspace {
             Task {
                 try? await viewModel.loadViolations(for: workspace.id, workspace: workspace)
@@ -140,9 +141,9 @@ struct ViolationInspectorView: View {
     }
 
     private func handleConfigMissingChange(_: Bool, _ isMissing: Bool) {
-        guard !isMissing, dependencies.workspaceManager.currentWorkspace != nil else { return }
+        guard !isMissing, let workspace = dependencies.workspaceManager.currentWorkspace else { return }
         Task {
-            try? await viewModel.refreshViolations()
+            try? await viewModel.loadViolations(for: workspace.id, workspace: workspace)
         }
     }
 

@@ -165,7 +165,7 @@ Making a configuration change follows a preview-then-save flow to keep you in co
 6. Review the diff, then click **Save** (checkmark icon).
    - The app writes a timestamped backup of your current `.swiftlint.yml` before overwriting it.
    - SwiftLint re-runs automatically in the background.
-   - The Violation Inspector refreshes with updated results.
+   - Every count in the app, and the Violation Inspector, then shows the new results. Until then, Rule Detail, the Dashboard and Export Report say that their counts are from before.
 
 A "Configuration Saved" confirmation appears when the write succeeds. If an error occurs, an alert describes the problem.
 
@@ -303,7 +303,7 @@ The mark stays with its line of code, also when you add or remove lines above it
 |-----|--------|
 | **Always simulate before enabling** | Use Simulate Impact for any rule before enabling — especially opt-in rules in large codebases. The simulation leaves your config untouched. |
 | **Backups are automatic** | Every config save creates a timestamped backup. You can browse and restore any backup in Version History. |
-| **Violations refresh automatically** | After any config change, SwiftLint re-runs in the background. You don't need to manually trigger a refresh. |
+| **Violations refresh automatically** | After any config change you make in the app, SwiftLint re-runs in the background. After a change to your code, or to the config in another app, click Refresh in the Violation Inspector. |
 | **Use multi-select for large changes** | Batch operations let you preview all changes in a single YAML diff before writing anything. |
 | **Your comments are preserved** | The YAML engine preserves existing comments and key ordering in your `.swiftlint.yml`. |
 | **Missing config** | If your workspace has no `.swiftlint.yml`, the app will offer to create a default one for you. |

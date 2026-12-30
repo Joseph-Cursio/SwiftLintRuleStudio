@@ -75,12 +75,24 @@ class ViolationInspectorViewModel {
     var currentWorkspace: Workspace?
     /// Puts a label on the app's icon in the Dock, or takes it off.
     @ObservationIgnored var showDockBadge: (String?) -> Void = { NSApp.dockTile.badgeLabel = $0 }
+    /// Whether the app still has the workspace with this id open. A load goes on after its screen is gone, and the
+    /// badge is the open workspace's.
+    @ObservationIgnored var isOpen: (UUID) -> Bool = { _ in true }
     /// Tells the user that an analysis finished, with what it found.
     @ObservationIgnored var announceAnalysis: (String) async -> Void = {
         await ViolationInspectorViewModel.postNotification(analysisCompleteMessage: $0)
     }
+    /// When the last analysis that was announced started, by its workspace. Several of these can wait for the same one:
+    /// two windows, or a screen that was left and opened again.
+    static var lastAnnounced: [UUID: Date] = [:]
     /// The number of the last load or refresh that was started.
     @ObservationIgnored var latestRun = 0
+    /// How many loads and refreshes are waiting for an analysis.
+    @ObservationIgnored var waitingRuns = 0
+    /// How the last analysis ended that did so while a load or a refresh was waiting for one, which may be another.
+    @ObservationIgnored var overheardOutcome: AnalysisOutcome?
+    /// The analyzer this follows.
+    @ObservationIgnored weak var followedAnalyzer: (any WorkspaceAnalyzerProtocol)?
     @ObservationIgnored var isInitialized = false
     @ObservationIgnored var isUpdatingSelection = false
 

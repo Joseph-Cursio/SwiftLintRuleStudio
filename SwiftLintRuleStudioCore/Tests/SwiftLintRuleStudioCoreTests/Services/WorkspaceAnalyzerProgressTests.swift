@@ -35,6 +35,31 @@ private struct ReportingLintBackend: SwiftLintCLIProtocol {
     func getVersion() -> String { "0.0.0" }
 }
 
+/// A backend whose lint has to wait, while the user saves `file`. It then finds one violation there.
+private struct WaitingLintBackend: SwiftLintCLIProtocol {
+    let file: URL
+
+    func executeLintCommand(
+        configPath _: URL?,
+        workspacePath _: URL,
+        onStart: @Sendable () -> Void,
+        progress _: LintProgressHandler
+    ) throws -> Data {
+        try "let value = 1\n".write(to: file, atomically: true, encoding: .utf8)
+        onStart()
+        return Data(
+            #"[{"file":"A.swift","line":1,"character":1,"severity":"Warning","rule_id":"todo","reason":"m"}]"#.utf8
+        )
+    }
+
+    func executeLintCommand(configPath _: URL?, workspacePath _: URL) -> Data { Data("[]".utf8) }
+    func detectSwiftLintPath() -> URL { URL(fileURLWithPath: "/usr/bin/true") }
+    func executeRulesCommand() -> Data { Data() }
+    func executeRuleDetailCommand(ruleId _: String) -> Data { Data() }
+    func generateDocsForRule(ruleId _: String) -> String { "" }
+    func getVersion() -> String { "0.0.0" }
+}
+
 /// Holds a lint mid-file until the test lets it go. Deterministic — no sleeps.
 private actor LintGate {
     private var entered = false
@@ -114,5 +139,22 @@ struct WorkspaceAnalyzerProgressTests {
         #expect(afterCancel.isEmpty, "a superseded run must not report into the next run's progress")
         #expect(analyzer.currentProgress == nil)
         withExtendedLifetime(watch) {}
+    }
+
+    /// Without its line's fingerprint, a violation loses its mark once the line moves.
+    @Test("a file saved while the lint waits for another one was read as it is, so its lines are known")
+    func savedWhileWaiting() async throws {
+        let folder = TestTempDirectory.make("waiting-lint")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let analyzer = WorkspaceAnalyzer(
+            swiftLintCLI: WaitingLintBackend(file: folder.appendingPathComponent("A.swift")),
+            violationStorage: WorkspaceAnalyzerTestHelpers.createMockViolationStorage(),
+            fileTracker: FileTracker.createForTesting()
+        )
+
+        let result = try await analyzer.analyze(workspace: Workspace(path: folder))
+
+        #expect(result.violations.map(\.ruleID) == ["todo"])
+        #expect(result.violations.first?.lineFingerprint != nil)
     }
 }

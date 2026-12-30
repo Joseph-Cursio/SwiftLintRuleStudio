@@ -182,13 +182,13 @@ The **Preview Changes** and **Save** toolbar buttons appear only when pending ch
 | Button | Action |
 |--------|--------|
 | **Preview Changes** (eye icon) | Opens the YAML Diff Preview sheet. |
-| **Save** (checkmark icon) | Writes the pending configuration to `.swiftlint.yml` and triggers re-analysis. Shows a spinner during the write. |
+| **Save** (checkmark icon) | Writes the pending configuration to `.swiftlint.yml` and [runs SwiftLint again](#re-analysis-triggers). Shows a spinner during the write. |
 
 After a successful save, a "Configuration Saved" alert confirms the write. The alert states that the changes were written to the workspace's `.swiftlint.yml` file. A timestamped backup of the previous config is automatically created before the write.
 
 ### Current Violations Count
 
-Shows how many open violations the rule has in the workspace, neither suppressed nor resolved, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange.
+Shows how many open violations the rule has in the workspace, neither suppressed nor resolved, loaded from `ViolationStorage`. Displays a spinner while counting. A count of zero is shown in green; any positive count is shown in orange. While SwiftLint runs, or after an analysis that failed, the count is from before: it is gray, and a note says so. A workspace without a finished analysis has no count.
 
 ### Related Rules
 
@@ -324,11 +324,11 @@ To mark violations as resolved, use the button in the detail panel, or **Actions
 
 A suppressed or resolved violation keeps its mark for as long as SwiftLint reports the same rule in the same line of code of the same file. The line can move, and its indentation and the numbers in SwiftLint's message can change. An edit to the line itself, or a new name for the file, makes it a new violation. If a file has several equal lines with violations of the rule, the app goes by how the lines before and after your edit moved. If it is still unclear which line is which, for example because you deleted one of them, they can count as new.
 
-The app keeps a hash of the line for this, not its text. If it can't read the file, or you saved the file while the analysis ran, the line number and the message have to be the same instead.
+The app keeps a hash of the line for this, not its text. If it can't read the file, or you saved the file while SwiftLint was linting, the line number and the message have to be the same instead.
 
 ### Open in Xcode
 
-The **Open in Xcode** button in the violation detail panel opens the file at the exact line and column. The integration tries the following methods in order:
+The **Open in Xcode** button in the violation detail panel opens the file at the violation's line. The integration tries the following methods in order:
 
 1. `/usr/bin/xed --line <N> <path>` — preferred, most reliable
 2. `xcode://file?path=<path>&line=<N>&column=<N>` URL scheme — fallback
@@ -429,7 +429,7 @@ The **Dashboard** sidebar link summarizes the open workspace:
 |------|---------------|
 | **Rules enabled** | Rules the workspace's `.swiftlint.yml` runs, out of all rules, e.g. "120 of 253" |
 | **Opt-in rules enabled** | How many opt-in rules the configuration turns on |
-| **Errors** / **Warnings** | Open violations from the last analysis: neither suppressed nor resolved. Shown in red / orange when above zero, and as "—" until the workspace has been analyzed (open **Violations** to analyze it). |
+| **Errors** / **Warnings** | Open violations from the last analysis: neither suppressed nor resolved. Shown in red / orange when above zero, and as "—" until the workspace's first analysis finishes. While SwiftLint runs, or after an analysis that failed, they are from before: they are gray, and a note below the score says so. |
 
 Below the tiles is the [Configuration Health Score](#configuration-health-score) for the workspace's `.swiftlint.yml`, with its breakdown and recommendations. If the workspace has no `.swiftlint.yml`, the score reflects SwiftLint's defaults and the Dashboard says so. If `.swiftlint.yml` can't be read, the rule tiles show "—" and the Dashboard says why. It recalculates when the workspace changes, when a rule is enabled or disabled, when the workspace gains or loses its `.swiftlint.yml`, when you come back to the app from another one, when an analysis finishes, and from its **Refresh** toolbar button.
 
@@ -566,15 +566,20 @@ If none of these are present, a `notASwiftProject` error is shown with a descrip
 
 ### Re-Analysis Triggers
 
-SwiftLint re-runs in the background after:
+SwiftLint runs in the background, whichever section is on screen, after:
 
+- Opening a workspace
 - Saving a rule configuration change (single rule or bulk)
 - Restoring a config version from Version History
 - Importing a config via the Import panel
-- Applying a template
-- The workspace changing
+- Applying a template or a migration
+- Creating a default `.swiftlint.yml`
 
-Results are stored in `ViolationStorage` (a SQLite-backed actor) and the Violation Inspector refreshes automatically via Combine bindings.
+Opening **Violations** runs it too, and so does its Refresh button. If SwiftLint is already running, opening Violations waits for that run. It starts over if the workspace's `.swiftlint.yml`, or a local file that one pulls in, has changed since the run started. It doesn't notice a change to your code, or to the `.swiftlint.yml` of a folder further down: for those, press Refresh, which always starts over.
+
+Changes to the code don't run SwiftLint, and neither do [changes to `.swiftlint.yml` in another app](#editing-swiftlintyml-in-another-app).
+
+Results are stored in `ViolationStorage` (a SQLite-backed actor). Violations, Rule Detail, the Dashboard, Export Report and the number on the Dock icon then show them. Until SwiftLint finishes, Rule Detail, the Dashboard and Export Report say that what they show is from before. The notification after an analysis comes only for one that Violations started or waited for.
 
 ### Violations Database Problems
 
@@ -588,7 +593,7 @@ Some problems show only when the file is used. Then **Violations** gives the rea
 - If an analysis fails, or its results can't be stored, a banner above the violations of an earlier one says so. Without any to show, that too is said in place of the list.
 - If a mark can't be saved, an alert says so, and the violation stays as it was.
 
-**Export Report** gives the reason too, in place of the number of violations, when it can't read them. For a workspace that hasn't been analyzed yet, it says that instead of 0.
+**Export Report** gives the reason too, in place of the number of violations, when it can't read them. For a workspace that hasn't been analyzed yet, it says that instead of 0. While SwiftLint runs, or after an analysis that failed, it says that the violations are from before.
 
 ### Missing Config File
 

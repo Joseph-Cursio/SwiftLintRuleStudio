@@ -14,6 +14,7 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
     var isAnalyzing = false
     var isAnalyzingPublisher: AnyPublisher<Bool, Never> { Just(false).eraseToAnyPublisher() }
     var progressPublisher: AnyPublisher<AnalysisProgress?, Never> { Just(nil).eraseToAnyPublisher() }
+    var outcomePublisher: AnyPublisher<AnalysisOutcome, Never> { Empty().eraseToAnyPublisher() }
     /// Fires during `analyze`, letting a test simulate work that happens while an
     /// analysis is in flight (e.g. the user switching to another workspace).
     var onAnalyze: (@MainActor () async -> Void)?
@@ -21,6 +22,10 @@ final class MockWorkspaceAnalyzer: WorkspaceAnalyzerProtocol {
 
     init(mockStorage: MockViolationStorageForViewModel) {
         self.mockStorage = mockStorage
+    }
+
+    func analyzeUnlessRunning(workspace: Workspace, configPath: URL?) async throws -> AnalysisResult {
+        try await analyze(workspace: workspace, configPath: configPath)
     }
 
     func analyze(workspace: Workspace, configPath _: URL?) async throws -> AnalysisResult {

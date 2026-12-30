@@ -183,7 +183,7 @@ struct RuleDetailView: View {
                 Divider()
                 whyThisMattersView
                 Divider()
-                violationsCountView(state: violationCount.state)
+                violationsCountView(state: violationCount.state, analysis: dependencies.automaticAnalysis.state)
                 Divider()
                 relatedRulesView
                 Divider()

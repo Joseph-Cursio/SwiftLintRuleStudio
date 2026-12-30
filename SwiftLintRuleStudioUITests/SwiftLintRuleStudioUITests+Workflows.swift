@@ -116,10 +116,10 @@ extension SwiftLintRuleStudioUITests {
             )
         }
 
-        // The test's workspace is new, so no analysis has finished: a count of 0 would read as clean.
+        // SwiftLint runs when a workspace is opened, so a new one has its counts without a visit to Violations.
         XCTAssertTrue(
-            text(in: window, "Not analyzed yet").waitForExistence(timeout: 5),
-            "Current Violations should say the new workspace isn't analyzed yet"
+            text(in: window, "violations").waitForExistence(timeout: 20),
+            "Current Violations should count the new workspace's"
         )
     }
 

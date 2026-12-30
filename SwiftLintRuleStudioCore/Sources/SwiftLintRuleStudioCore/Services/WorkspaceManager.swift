@@ -92,6 +92,9 @@ public class WorkspaceManager {
     /// The changes ``openWorkspace(at:)`` and ``canQuit()`` ask about before they leave the open workspace.
     public let unsavedChanges = UnsavedChanges()
 
+    /// Called once a workspace is open, also for one that already was. ``AutomaticAnalysis`` sets it.
+    @ObservationIgnored var workspaceOpened: () -> Void = { /* Nobody to tell yet. */ }
+
     /// UserDefaults key for persisting recent workspaces
     public let recentWorkspacesKey = "SwiftLintRuleStudio.recentWorkspaces"
     /// Maximum number of recent workspaces to persist
@@ -240,6 +243,7 @@ public class WorkspaceManager {
 
         // Check if config file exists
         checkConfigFileExists()
+        workspaceOpened()
     }
 
     /// Whether the app can quit: nothing is unsaved, or the user, when asked, has saved it or let it go.
