@@ -9,7 +9,7 @@ A native macOS application that puts a friendly graphical interface on top of th
 **Platform:** macOS 14.0 (Sonoma) or later
 **License:** MIT
 **Swift:** 6.0 with strict concurrency checking
-**Latest release:** [v1.2.1 — Config Map & nested config support](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/releases/tag/v1.2.1)
+**Latest release:** [v1.3.0](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/releases/tag/v1.3.0)
 
 ---
 
@@ -37,29 +37,38 @@ SwiftLint's power comes with a learning curve: hundreds of rules, a hand-edited 
 
 ---
 
-## What's New in v1.2.1
+## What's New in v1.3.0
 
-**Nested `.swiftlint.yml` support and safer config editing.**
+**The first release with an app to download, and saves that change only what you changed.**
 
-- **Config Map** — a new view showing a sparse tree of every nested `.swiftlint.yml` in your project, alongside the effective resolved config for any folder, with per-rule "set by" attribution (which layer turned a rule on/off or set its value).
-- **Correct nested-config analysis** — analysis now respects nested configs the way SwiftLint and CI do, instead of forcing the root config. This fixes over-reported violations in folders that relax rules (e.g. a `Tests/.swiftlint.yml` that disables `force_unwrapping`).
-- **Config editor fidelity** — editing and saving a config no longer drops `custom_rules` or scalar rule shorthands like `line_length: 120`; those values are now understood and preserved exactly.
+- **Safer saving:** a save edits only the part of `.swiftlint.yml` you changed, keeps the comments and layout of the rest, and shows the change first.
+- **Rule Audit counts are right.** Version 1.2.1 reported 0 violations for rules that were off, so run the audit again if you relied on it.
+- **A real Dashboard,** with a health score for your configuration, and a **Template Library**.
+- **Counts that keep up:** SwiftLint runs when you open a project and after each change the app makes to its config.
 
-See the [full release notes](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/releases/tag/v1.2.1).
+See the [full release notes](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/releases/tag/v1.3.0).
 
 ---
 
 ## Requirements
 
 - **macOS 14.0 (Sonoma)** or later
-- **SwiftLint** installed and available on your `$PATH` (see [SwiftLint installation](https://github.com/realm/SwiftLint#installation))
-- Xcode 15 or later (to build from source)
+- **SwiftLint** 0.57.1 or later. Installing it with Homebrew (`brew install swiftlint`) is easiest, and Mint and SwiftLint's own installer work too
+- Xcode 26 or later, only to build from source
 
-SwiftLint Rule Studio calls the SwiftLint CLI under the hood. It works with any SwiftLint version that supports `swiftlint rules --format json`.
+SwiftLint Rule Studio calls the SwiftLint CLI under the hood. Use SwiftLint 0.57.1 or later: Rule Audit and Simulate Impact need its `--only-rule` option. This version was tested with 0.65.1.
 
 ---
 
 ## Installation
+
+### Download
+
+1. Install SwiftLint if you haven't: `brew install swiftlint`.
+2. Download `SwiftLintRuleStudio-1.3.0.dmg` from the [latest release](https://github.com/Joseph-Cursio/SwiftLintRuleStudio/releases/latest).
+3. Open it and drag **SwiftLintRuleStudio** to **Applications**, then open it from there.
+
+A short wizard checks that it finds SwiftLint and asks for your project's folder. SwiftLint then runs on it: choose **Enabled Rule Violations** in the sidebar to see what it finds.
 
 ### Build from Source
 
@@ -80,10 +89,12 @@ xcodebuild -scheme SwiftLintRuleStudio -configuration Release build
 ## Running Tests
 
 ```bash
+swift test --package-path SwiftLintRuleStudioCore
+swift test --package-path SwiftLintInProcessBackend
 xcodebuild test -scheme SwiftLintRuleStudio -destination 'platform=macOS'
 ```
 
-The test suite uses the [Swift Testing](https://developer.apple.com/xcode/swift-testing/) framework (500+ tests).
+It takes all three to run every test: `xcodebuild` leaves out the two packages' own. There are over 3,000, and nearly all use the [Swift Testing](https://developer.apple.com/xcode/swift-testing/) framework.
 
 ### Specs: what the app does, as examples that run
 
@@ -99,15 +110,13 @@ swift test --package-path SwiftLintRuleStudioCore --filter '^SwiftLintRuleStudio
 
 ```
 SwiftLintRuleStudio/
-├── App/                     # Application entry point
-├── Core/
-│   ├── Models/              # Rule, Violation, Configuration models
-│   ├── Services/            # RuleRegistry, WorkspaceAnalyzer, ViolationStorage, etc.
-│   └── Utilities/
-└── UI/
-    ├── Components/          # Reusable SwiftUI components
-    ├── ViewModels/          # MVVM view models
-    └── Views/               # Feature views (RuleBrowser, ViolationInspector, etc.)
+├── App/                        # Studio's entry point
+├── ExplorerApp/                # Entry point of the sandboxed Explorer edition
+├── UI/                         # Components, view models and views, shared by both
+├── SwiftLintRuleStudioCore/    # Package: models and services, with their tests and specs
+├── SwiftLintInProcessBackend/  # Package: runs SwiftLint inside the Explorer
+├── SwiftLintRuleStudioTests/   # App unit tests
+└── SwiftLintRuleStudioUITests/ # UI tests
 ```
 
 For a full architectural overview, see [CLAUDE.md](CLAUDE.md).

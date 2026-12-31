@@ -87,6 +87,11 @@ struct ContentView: View {
             }
         }
         .task { await loadRulesOnLaunch() }
+        .onChange(of: dependencies.onboardingManager.hasCompletedOnboarding) { _, isComplete in
+            // SwiftLint may have been installed while the wizard was open.
+            guard isComplete, ruleRegistry.rules.isEmpty, !ruleRegistry.isLoading else { return }
+            Task { await loadRulesOnLaunch() }
+        }
         .onChange(of: dependencies.workspaceManager.currentWorkspace?.id) {
             dependencies.workspaceManager.checkConfigFileExists()
             dependencies.workspaceManager.checkConfigRuleLists()
@@ -216,6 +221,8 @@ struct ContentView: View {
         do {
             _ = try await ruleRegistry.loadRules()
         } catch {
+            // The wizard says itself when SwiftLint is missing or doesn't run.
+            guard dependencies.onboardingManager.hasCompletedOnboarding else { return }
             errorMessage = error.localizedDescription
             showError = true
         }

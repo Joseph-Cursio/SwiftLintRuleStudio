@@ -26,7 +26,7 @@ SwiftLint Rule Studio is a native macOS app that gives you a visual interface fo
 ### Prerequisites
 
 - **macOS 14.0 (Sonoma)** or later
-- **SwiftLint installed and on your `$PATH`** — the app calls `swiftlint rules` and `swiftlint lint` under the hood. If you don't have SwiftLint yet, the onboarding wizard will show you installation options.
+- **SwiftLint 0.57.1 or later, installed** — the app calls `swiftlint rules` and `swiftlint lint` under the hood. If you don't have SwiftLint yet, the onboarding wizard will show you installation options.
 
 ### First Launch — Onboarding Wizard
 
@@ -38,7 +38,7 @@ You'll see an overview of the app's three main features: Browse Rules, Inspect V
 
 **Step 2 — SwiftLint Installation**
 
-The app checks your `$PATH` for a SwiftLint installation and displays the detected version and path. If SwiftLint is not found, you'll see three installation options:
+The app looks for SwiftLint where Homebrew, its own installer and Mint put it, and then on the `$PATH` your shell gives every command, and shows the version and path it finds. If SwiftLint is not found, you'll see three installation options:
 
 | Method | Command |
 |--------|---------|

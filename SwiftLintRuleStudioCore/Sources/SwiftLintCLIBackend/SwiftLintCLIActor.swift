@@ -36,6 +36,7 @@ public actor SwiftLintCLIActor: SwiftLintCLIProtocol {
         commandRunner: SwiftLintCommandRunner? = nil,
         fileExists: SwiftLintFileExists? = nil,
         docsRootDirectory: URL? = nil,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         timeoutSeconds: UInt64 = 300
     ) {
         // Store the injected cache through its protocol. `CacheManagerProtocol` is
@@ -67,6 +68,7 @@ public actor SwiftLintCLIActor: SwiftLintCLIProtocol {
 
         self.tool = CLIToolActor(
             toolName: "swiftlint",
+            searchPaths: Self.searchPaths(home: homeDirectory),
             installMessage: SwiftLintError.notFound.errorDescription,
             timeoutSeconds: timeoutSeconds,
             allowShellFallback: true,
@@ -74,6 +76,13 @@ public actor SwiftLintCLIActor: SwiftLintCLIProtocol {
             fileExists: fileExists,
             commandRunner: bridgedRunner
         )
+    }
+
+    /// Where SwiftLint is looked for before the shell's `PATH`, which leaves out `~/.mint/bin`
+    /// for an app opened from the Finder. Homebrew's come first, as they always did.
+    private static func searchPaths(home: URL) -> [String] {
+        CLIToolActor.defaultSearchPaths(for: "swiftlint")
+            + [home.appendingPathComponent(".mint/bin/swiftlint").path]
     }
 
     // MARK: - SwiftLintCLIProtocol
@@ -136,7 +145,7 @@ public actor SwiftLintCLIActor: SwiftLintCLIProtocol {
             )
         }
         // Not where it's usually installed: found through the shell's PATH, as `CLIToolActor`'s
-        // fallback does — a swiftlint from Mint, mise, asdf or Nix — and cancellable all the same.
+        // fallback does — a swiftlint from mise, asdf or Nix — and cancellable all the same.
         return try await CancellableSwiftLintRun.run(
             binary: URL(fileURLWithPath: "/bin/zsh"),
             arguments: ["-c", CLIToolActor.buildShellCommand(command: "swiftlint", arguments: arguments)],
