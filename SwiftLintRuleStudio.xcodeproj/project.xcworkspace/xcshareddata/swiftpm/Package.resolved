@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Joseph-Cursio/LintStudioUI.git",
       "state" : {
-        "revision" : "9308b17d13953d38bec521925d0ea88c73a943ac",
-        "version" : "1.5.1"
+        "revision" : "2deb25e00b5cc9dee051ec90edc9c0c68d859797",
+        "version" : "1.5.2"
       }
     },
     {

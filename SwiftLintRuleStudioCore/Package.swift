@@ -35,7 +35,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", from: "6.2.1"),
-        .package(url: "https://github.com/Joseph-Cursio/LintStudioUI.git", from: "1.5.1"),
+        .package(url: "https://github.com/Joseph-Cursio/LintStudioUI.git", from: "1.5.2"),
         // Test-only: property-law checking for the model value types. Wired into
         // the test target ONLY — the app links the SwiftLintRuleStudioCore product,
         // which must stay free of PropertyBased/Testing (putting this on the library
