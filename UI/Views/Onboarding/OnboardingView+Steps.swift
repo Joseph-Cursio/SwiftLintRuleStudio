@@ -71,6 +71,9 @@ extension OnboardingView {
                 case let .installed(path, version):
                     installedStatus(path: path, version: version)
 
+                case let .unusable(path, reason):
+                    unusableStatus(path: path, reason: reason, onCheckAgain: onCheckAgain)
+
                 case .notInstalled:
                     notInstalledStatus(onCheckAgain: onCheckAgain)
                 }
@@ -175,7 +178,7 @@ extension OnboardingView {
         }
     }
 
-    private func installedStatus(path: URL, version: String) -> some View {
+    private func installedStatus(path: URL?, version: String?) -> some View {
         VStack(spacing: 16) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: iconSizeMedium))
@@ -187,13 +190,47 @@ extension OnboardingView {
                 .fontWeight(.semibold)
 
             VStack(alignment: .leading, spacing: 8) {
-                infoRow(label: "Version", value: version)
-                infoRow(label: "Path", value: path.path)
+                if let version { infoRow(label: "Version", value: version) }
+                if let path { infoRow(label: "Path", value: path.path) }
             }
             .padding()
             .background(Color(NSColor.controlBackgroundColor))
             .clipShape(.rect(cornerRadius: 8))
         }
+    }
+
+    private func unusableStatus(path: URL, reason: String, onCheckAgain: @escaping () -> Void) -> some View {
+        VStack(spacing: 20) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: iconSizeMedium))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+
+            Text("SwiftLint Doesn't Run")
+                .font(.title2)
+                .fontWeight(.semibold)
+
+            VStack(alignment: .leading, spacing: 8) {
+                infoRow(label: "Path", value: path.path)
+                Text(reason)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            .padding()
+            .background(Color(NSColor.controlBackgroundColor))
+            .clipShape(.rect(cornerRadius: 8))
+            .padding(.horizontal, 40)
+
+            checkAgainButton(action: onCheckAgain)
+        }
+    }
+
+    private func checkAgainButton(action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label("Check Again", systemImage: "arrow.clockwise")
+        }
+        .buttonStyle(.bordered)
     }
 
     private func notInstalledStatus(onCheckAgain: @escaping () -> Void) -> some View {
@@ -215,10 +252,7 @@ extension OnboardingView {
 
             installationOptions
 
-            Button(action: onCheckAgain) {
-                Label("Check Again", systemImage: "arrow.clockwise")
-            }
-            .buttonStyle(.bordered)
+            checkAgainButton(action: onCheckAgain)
         }
     }
 

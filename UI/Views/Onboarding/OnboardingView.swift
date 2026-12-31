@@ -38,14 +38,15 @@ struct OnboardingView: View {
 
     enum SwiftLintStatus: Equatable {
         case checking
-        case installed(URL, String) // path and version
+        case installed(URL?, String?) // path and version, where known
+        case unusable(URL, String) // found, but it doesn't run, and why
         case builtIn(String?) // in-process edition: the bundled SwiftLint's version, if known
         case notInstalled
 
         var isReady: Bool {
             switch self {
             case .installed, .builtIn: true
-            case .checking, .notInstalled: false
+            case .checking, .unusable, .notInstalled: false
             }
         }
     }
@@ -113,6 +114,11 @@ struct OnboardingView: View {
 
     private func checkSwiftLintInstallation() async {
         swiftLintStatus = .checking
+        // Finding it is enough for Next, which needn't wait for the version.
+        if capabilities.contains(.detectInstalledSwiftLint),
+           let path = try? await swiftLintCLI.detectSwiftLintPath() {
+            swiftLintStatus = .installed(path, nil)
+        }
         swiftLintStatus = await detectSwiftLint()
     }
 

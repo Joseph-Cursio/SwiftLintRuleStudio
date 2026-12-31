@@ -74,7 +74,7 @@ extension OnboardingView {
     }
 
     // MARK: - SwiftLint Check
-    /// Where SwiftLint is: built in, installed at a common path, or not found.
+    /// Where SwiftLint is: built in, installed where the app can run it, or not found.
     @MainActor
     func detectSwiftLint() async -> SwiftLintStatus {
         // Sandboxed / in-process edition: SwiftLint is linked in, not detected on
@@ -85,27 +85,13 @@ extension OnboardingView {
             return .builtIn(version)
         }
 
-        // Run file checks in background to avoid blocking UI
-        let result: URL? = await Task.detached(priority: .userInitiated) { @Sendable () -> URL? in
-            // Check common paths directly - no actor, no async, just file checks
-            let possiblePaths = [
-                "/opt/homebrew/bin/swiftlint",  // Apple Silicon Homebrew (most common)
-                "/usr/local/bin/swiftlint",     // Intel Homebrew
-                "/usr/bin/swiftlint",            // System installation
-            ]
-
-            // Synchronous file checks - should be instant for local paths
-            for pathString in possiblePaths where FileManager.default.fileExists(atPath: pathString) {
-                return URL(fileURLWithPath: pathString)
-            }
-
-            return nil
-        }.value
-
-        if let path = result {
-            return .installed(path, "Installed")
+        let path = try? await swiftLintCLI.detectSwiftLintPath()
+        do {
+            // Without a path this goes by the shell's `PATH`, as the rest of the app does.
+            return .installed(path, try await swiftLintCLI.getVersion())
+        } catch {
+            return path.map { .unusable($0, error.localizedDescription) } ?? .notInstalled
         }
-        return .notInstalled
     }
 
     /// The button that moves onboarding on: Complete, Get Started or Next, by step.

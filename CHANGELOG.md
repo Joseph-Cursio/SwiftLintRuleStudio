@@ -8,12 +8,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+---
+
+## [1.3.0] — 2026-12-30
+
+The first release with an app to download. Saving a `.swiftlint.yml` changes only what you changed, and shows it first. **Run Rule Audit again if you used it in 1.2.1:** it reported 0 violations for rules that were off, so they looked safe to turn on.
+
 ### Added
+- The Dashboard shows how many rules are on, and the open errors and warnings. It was an empty page
+- A health score for the configuration on the Dashboard, with the five parts it is made of, and recommendations
+- A **Type** filter in the Rules list (All, Default, Opt-In), which combines with **Status**. Opt-In was a status before
+- The change preview's Summary tab lists the rules a change turns on and off, and the settings and paths it changes, as SwiftLint will apply them. It listed only rules' own settings
+- Version History has the present file at the top, as **Current**, to compare with any backup, and can swap the two sides
+- Rules that only `swiftlint analyze` runs are tagged "Not checked in this app"
+- The licence of Yams, the open-source package in the app, is in the About panel
 - A warning above every section when a custom rule has the name of one of SwiftLint's own rules. SwiftLint says nothing about it, reports both under that name, and turns off both when `disabled_rules` has it. The warning covers the open workspace's `.swiftlint.yml` and the configs it pulls in, and can be dismissed. The Config Map keeps its own
 - **Enable Selected** in Rule Audit turns on the rules you checked, in one previewed save. The checkboxes were there, but nothing used them. VoiceOver now says which rules are checked
 - A suppressed or resolved violation can be opened again (#283), with **Unsuppress** and **Reopen** in its details, and in the Actions menu for several at once
 
 ### Changed
+- The app needs macOS 14 or later. Version 1.2.1 was built for macOS 26.2 and later, though its README said 13
+- A save changes only the sections of `.swiftlint.yml` that the change is in, and leaves the comments, blank lines and layout of the rest. It wrote the whole file out again, and kept only comments above a top-level key. It still does so for a few files it can't edit in place
+- A preset in the Rules list stays on while you filter or sort, and can be turned off
+- Compare Configs and Branch Diff compare the rules that run, the paths and the other settings. They listed only differences in rules' own settings
 - Rule Detail, Rule Audit, Version Check and **Restore This Version** show what will change in `.swiftlint.yml` before they write it, as the guides said (#388). **Save…** and ⌘S in Rule Detail open the preview, and **Fix All Renames** is one preview and one save. **Create Default Configuration** still writes at once, since it's offered only when there is no file to lose
 - Full Diff shows the file itself and the text a save will write. It showed both written out anew, so it couldn't show a comment that was about to go
 - A comment at the end of a line stays when a save changes the line's value, such as the one in `warning: 120 # agreed with the team` (#149). A comment directly above a setting goes when the setting does, as it did above a rule taken out of a list
@@ -29,10 +46,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sandboxed Explorer edition no longer offers Suppress in the Violation Inspector. Suppress only marks a violation in the app's own database, so SwiftLint still reports it everywhere else. Studio keeps it, and its documentation no longer says that it adds a `// swiftlint:disable:next` comment.
 - The Suppress dialog says that suppressing a violation is a temporary mark in the app, which doesn't change the code or what SwiftLint reports
 - Violation details no longer show a Code Context section, which only said that loading code snippets was not yet implemented.
-- The preset menu no longer lists "Browse All Presets…", which was greyed out until a later release. Every preset is in the menu itself.
 - The export form no longer lists "Historical trend comparison (future feature)", which couldn't be chosen.
 
+### Removed
+- The Settings window. Its four switches did nothing, among them "Check for updates automatically" and "Send anonymous usage data". The app has never sent any
+
 ### Fixed
+- A SwiftLint installed with Mint is found (#387), and the welcome wizard looks in the same places as the rest of the app. It shows SwiftLint's version, where it said "Installed", and says so when SwiftLint is there but doesn't run
+- A project whose path has a character such as `&`, `;`, `$` or a bracket is linted when SwiftLint comes from mise, asdf or Nix. The shell that finds SwiftLint there acted on the character, so the analysis failed for a folder called `R&D`, and part of a folder's name could run as a command
+- The rules load after the welcome wizard when SwiftLint was installed while it was open. The Rules list stayed empty until you reloaded it. An error about the missing SwiftLint no longer covers the wizard, which says so itself
+- Rule Audit and Simulate Impact in Rule Detail count the violations of a rule that is off. They ran SwiftLint without turning the rule on, so it had 0 and looked safe to turn on. A run that failed counted as safe too, and now shows as an error
+- SwiftLint runs in the project's folder, so it applies `excluded` as it does in Terminal. Opened from the Finder, the app linted folders such as `.build` too, so expect lower counts where they are excluded
+- **Disable Rule** in the Rules list, for one rule or several, turns off a rule that SwiftLint has on by default. The save went through, but the rule stayed on
+- Rule Detail's Current Violations shows the rule's open violations. It always showed 0
+- Suppressed and resolved marks last. Each analysis forgot them, and marking a violation started one
+- The app has its icon
+- The status bar no longer covers the bottom of Violations, Version History and the Config Map
+- A CSV export from Violations keeps a file path with a comma in one column
 - Esc cancels the configuration preview. Its shortcut was ⌘Esc
 - A save keeps the comments, blank lines and line endings of a `.swiftlint.yml` with Windows line endings. With a blank line in it, such a file was written out anew, without most of its comments
 - SwiftLint runs again after a save, a restored version, an import, a template, a migration or a new default configuration, whichever section is on screen (#390). The guides said so, but it ran only when you opened or refreshed Violations. So a rule you had just turned on showed a green "0 violations". Until SwiftLint finishes, or when it fails, Rule Detail, the Dashboard and Export Report say that their counts are from before
@@ -428,7 +458,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
-[Unreleased]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.2.1...v1.3.0
 [1.0.0]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.0.0-beta.5...v1.0.0
 [1.0.0-beta.5]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.0.0-beta.4...v1.0.0-beta.5
 [1.0.0-beta.4]: https://github.com/Joseph-Cursio/SwiftLintRuleStudio/compare/v1.0.0-beta.3...v1.0.0-beta.4

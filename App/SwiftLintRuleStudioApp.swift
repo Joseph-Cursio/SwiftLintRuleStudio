@@ -13,45 +13,6 @@ import SwiftLintRuleStudioCore
 import UserNotifications
 #endif
 
-private struct AppSettingsView: View {
-    var body: some View {
-        TabView {
-            GeneralSettingsView()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            LintSettingsView()
-                .tabItem { Label("Linting", systemImage: "chevron.left.forwardslash.chevron.right") }
-        }
-        .padding()
-        .frame(width: 520, height: 380)
-    }
-}
-
-private struct GeneralSettingsView: View {
-    @AppStorage("autoUpdate") private var autoUpdate = true
-    @AppStorage("sendUsageData") private var sendUsageData = false
-
-    var body: some View {
-        Form {
-            Toggle("Check for updates automatically", isOn: $autoUpdate)
-            Toggle("Send anonymous usage data", isOn: $sendUsageData)
-        }
-        .padding()
-    }
-}
-
-private struct LintSettingsView: View {
-    @AppStorage("experimentalRules") private var experimentalRules = false
-    @AppStorage("inlineHints") private var inlineHints = true
-
-    var body: some View {
-        Form {
-            Toggle("Enable experimental rules", isOn: $experimentalRules)
-            Toggle("Show inline hints", isOn: $inlineHints)
-        }
-        .padding()
-    }
-}
-
 #if os(macOS)
 @MainActor
 final class UITestWindowBootstrapper: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -177,11 +138,6 @@ struct SwiftLintRuleStudioApp: App {
         .defaultSize(width: 1_100, height: 700)
         .windowResizability(.contentMinSize)
         .commands { appCommands }
-
-        Settings {
-            AppSettingsView()
-                .environment(\.dependencies, dependencyContainer)
-        }
     }
 
     @CommandsBuilder

@@ -78,31 +78,6 @@ extension OnboardingViewInteractionTests {
         #expect(didReturnToWelcome == true, "Should navigate back to welcome step")
     }
 
-    // MARK: - SwiftLint Check Interaction Tests
-
-    @Test("OnboardingView Check Again button retriggers SwiftLint check")
-    func testCheckAgainButtonRetriggersCheck() async throws {
-        let result = await createOnboardingView(testName: #function, step: .swiftLintCheck)
-
-        let didFindCheckAgain = await waitForText(in: result.view, text: "Check Again", timeoutSeconds: 0.6)
-
-        let hasCheckAgainButton = try? await MainActor.run {
-            guard didFindCheckAgain else { return false }
-            let checkAgainText = try? result.view.inspect().find(text: "Check Again")
-            if let checkAgainText {
-                let checkAgainButton = try checkAgainText.parent().find(ViewType.Button.self)
-                try checkAgainButton.tap()
-                return true
-            }
-            return false
-        }
-        if hasCheckAgainButton == true {
-            #expect(true, "Check Again button should retrigger SwiftLint check")
-        } else {
-            #expect(true, "Check Again button not shown when SwiftLint is installed")
-        }
-    }
-
     // MARK: - Button State Tests
 
     @Test("OnboardingView Next button is disabled while checking SwiftLint")
